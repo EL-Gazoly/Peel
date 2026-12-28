@@ -33,3 +33,28 @@
 - Placeholder ADC groups and supports in `spikes/groups.json`.
 - README, documentation and how-it-works (plan task 7) are left to stage 5, as the roadmap says.
 - Self-review only, no separate reviewer, to save tokens (owner asked for no subagents).
+
+## Stage 2: champion select (2026-12-28)
+
+**Done**
+- `peel-core`: settings and role, champion catalog and traits, bot lane guess, OP.GG client with disk cache,
+  Data Dragon WebP cache, pick rules, support suggestion, rune checks, Claude requests, champion select engine,
+  League rune page and spell writes, and a runner that ties them together.
+- App: keychain for the API key, cached-image protocol, champion select, waiting and settings screens.
+- Plan: `docs/superpowers/plans/2026-12-28-peel-stage-2-champion-select.md`. Results: `stage-2.md`.
+
+**Not verified:** `owner-checks.md`, checks 6 to 9. No real League client, keychain or Claude request.
+
+**For the next stage**
+- `engine.rs` is a synchronous state machine returning `Effect`s; `runner.rs` does the I/O. Add live-game
+  behaviour the same way, so it stays testable without League.
+- `view.rs` and `app/src/types.ts` must change together. Add new screens or states to `app/src/scenes.ts`
+  and `app/e2e/layout.test.js`.
+- The strip still shows sample lines. It already takes its width from the screen size setting.
+- To run the whole app without League: point `PEEL_LOCKFILE` at a fake HTTPS server (stage 2 used a short
+  Python one; `crates/peel-core/tests/runner.rs` does the same in-process).
+- On Linux the app needs `libwebkit2gtk-4.1-dev` and friends to build.
+- WebKit draws native form controls light; style any new one.
+- CI's Rust is newer than the container's may be: check `rustup` before relying on a local Clippy pass.
+- Before the live features: read Riot's policy pages (still not read).
+

@@ -43,6 +43,43 @@ In the same Practice Tool scene, three times without Peel and three times with i
 note: average frame rate, and memory and CPU in Activity Monitor (include the "Peel" web content processes).
 Proposed limits: 250 MB in total, frame rate loss under 3%. Add the numbers to `stage-1.md`.
 
+## Stage 2: champion select
+None of this has touched a real League client, a Mac, the keychain or the Anthropic API.
+Set up: open Peel, then **Settings**: your three ADC groups, your support's Riot ID (`name#tag`) and the
+champions they play, your screen size, and which key Flash is on.
+
+### 6. Champion select without a key (free)
+Play a draft game (a custom lobby works for a first look; a normal draft for the rest).
+- [ ] The window moves from "Waiting" to the champion select screen within 1 s.
+- [ ] Only champions from your groups are suggested; a banned or picked one drops out.
+- [ ] The enemy bot lane guess is right or can be corrected with the two dropdowns.
+- [ ] Your support is named in the header once they show a champion.
+- [ ] Champion, rune, spell pictures appear (the first start downloads about 1.3 MB of pictures).
+- [ ] When you are not assigned ADC, Peel says so and suggests nothing.
+- [ ] Leave a lobby (dodge): the screen returns to waiting with nothing left over.
+- [ ] Your region: the support's and your own profile numbers appear ("Comfort: ..."). OP.GG region names for
+      some servers may differ from the client's; tell a session your server if they never appear.
+
+### 7. Runes and spells (free)
+- [ ] **Apply all** creates or updates a page named "Peel: <champion>", selects it, and sets both spells.
+- [ ] Flash is on the key you chose.
+- [ ] With every rune page slot full, Peel asks which page to use and changes nothing before you answer.
+- [ ] With **Auto-apply** on: applied once after the last lock; your own later edit to the page stays.
+- [ ] After a champion trade it applies once for the new champion.
+
+### 8. With Claude (spends money, only if you want it)
+In **Settings**, save an Anthropic API key (check it appears in Keychain Access as `com.elgazoly.peel`, or in
+Windows Credential Manager). A champion select makes a pick request each time the draft changes in a way that
+matters and a rune request after you lock; I have not measured the cost.
+- [ ] The pick's caption changes to "Claude's choice" and the reason makes sense.
+- [ ] Runes show "Claude's page" within 8 s of the last lock, or stay on the most played page.
+- [ ] Changed slots carry a ◆.
+- [ ] Remove the key: the keychain entry is gone and Peel says advice comes from data and rules.
+Also still worth running: check 3 above (response times).
+
+### 9. Windows
+Repeat 6 and 7 on Windows. If League is not in `C:\Riot Games`, set `PEEL_LOCKFILE`.
+
 ## Installers
 GitHub → Actions → latest `build` run → Artifacts (`peel-macOS`, `peel-Windows`). They are not signed:
 on a Mac, open it with right-click → Open (or System Settings → Privacy & Security → Open Anyway);
