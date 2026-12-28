@@ -26,3 +26,7 @@ The owner asked for `pbakaus/impeccable` in the polish stage.
 2. Install into the project (`.claude/`), pinned to the reviewed commit, and record that commit here.
 3. Run its audit and polish steps on every screen and the strip. The design's rules override its suggestions.
 4. Commit it separately from the UI changes it leads to.
+
+**Done in stage 4b**, pinned to commit `4216d6b1d942f86182a098b63badabaff4019138`, text only: the playbooks are
+in `.claude/skills/impeccable/`. Its launcher (downloads and runs a binary), hooks and browser scripts were not
+installed; its binary checks for updates daily and can send telemetry. Say if you want the full tool anyway.
