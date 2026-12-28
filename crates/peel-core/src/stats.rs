@@ -64,3 +64,62 @@ pub enum Data {
     /// Why there is nothing.
     Missing(String),
 }
+
+/// Everything fetched for the current game.
+#[derive(Debug, Clone, Default)]
+pub struct Facts {
+    data: std::collections::HashMap<Query, Data>,
+}
+
+impl Facts {
+    pub fn insert(&mut self, query: Query, data: Data) {
+        self.data.insert(query, data);
+    }
+
+    pub fn has(&self, query: &Query) -> bool {
+        self.data.contains_key(query)
+    }
+
+    pub fn missing(&self, query: &Query) -> Option<&str> {
+        match self.data.get(query) {
+            Some(Data::Missing(why)) => Some(why),
+            _ => None,
+        }
+    }
+
+    fn rows(&self, wanted: impl Fn(&Query) -> bool) -> Option<&[Row]> {
+        self.data.iter().find_map(|(q, d)| match d {
+            Data::Rows(rows) if wanted(q) => Some(rows.as_slice()),
+            _ => None,
+        })
+    }
+
+    pub fn matchups(&self, champion: &str, position: &str) -> Option<&[Row]> {
+        self.rows(|q| {
+            matches!(q, Query::Matchups { champion: c, position: p, .. } if c == champion && p == position)
+        })
+    }
+
+    pub fn synergies(&self, champion: &str, partner: &str) -> Option<&[Row]> {
+        self.rows(|q| {
+            matches!(q, Query::Synergies { champion: c, partner: p, .. } if c == champion && p == partner)
+        })
+    }
+
+    pub fn pool(&self, riot_id: &str) -> Option<&[Row]> {
+        self.rows(|q| matches!(q, Query::Pool { riot_id: id, .. } if id == riot_id))
+    }
+
+    pub fn pages(&self, query: &Query) -> Option<&[BuildPage]> {
+        match self.data.get(query) {
+            Some(Data::Pages(pages)) => Some(pages),
+            _ => None,
+        }
+    }
+}
+
+/// The row for a champion, whichever way the source spells the name.
+pub fn find<'a>(rows: &'a [Row], champion: &str) -> Option<&'a Row> {
+    let key = crate::name_key(champion);
+    rows.iter().find(|r| crate::name_key(&r.champion) == key)
+}

@@ -89,3 +89,35 @@ pub fn build(keystone: u32, spells: [u32; 2], games: u32) -> BuildPage {
         wins: games / 2,
     }
 }
+
+use peel_core::stats::{Data, Facts, Query};
+
+pub fn name(id: u32) -> String {
+    catalog().champion(id).unwrap().name.clone()
+}
+
+pub fn matchups(facts: &mut Facts, champion: u32, position: &str, rows: Vec<Row>) {
+    let query = Query::Matchups {
+        champion: name(champion),
+        position: position.into(),
+        opponent: String::new(),
+    };
+    facts.insert(query, Data::Rows(rows));
+}
+
+pub fn synergies(facts: &mut Facts, champion: u32, partner: &str, rows: Vec<Row>) {
+    let query = Query::Synergies {
+        champion: name(champion),
+        position: if partner == "adc" { "support" } else { "adc" }.into(),
+        partner: partner.into(),
+    };
+    facts.insert(query, Data::Rows(rows));
+}
+
+pub fn pool(facts: &mut Facts, riot_id: &str, rows: Vec<Row>) {
+    let query = Query::Pool {
+        riot_id: riot_id.into(),
+        region: "EUW".into(),
+    };
+    facts.insert(query, Data::Rows(rows));
+}

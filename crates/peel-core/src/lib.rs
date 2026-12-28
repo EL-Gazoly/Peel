@@ -5,6 +5,7 @@ pub mod lane;
 pub mod lcu;
 pub mod lockfile;
 pub mod opgg;
+pub mod picks;
 pub mod role;
 pub mod runes;
 pub mod settings;
