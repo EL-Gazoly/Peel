@@ -12,6 +12,20 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 tauri = { version = "2", features = ["macos-private-api"] }
+peel-core = { path = "../../crates/peel-core" }
+tokio = { version = "1.55.1", features = ["sync"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSWindow", "NSResponder"] }
+
+[target.'cfg(target_os = "macos")'.dependencies.keyring]
+version = "3"
+features = ["apple-native"]
+
+[target.'cfg(windows)'.dependencies.keyring]
+version = "3"
+features = ["windows-native"]
+
+# Development on Linux only: keys last as long as the process.
+[target.'cfg(not(any(target_os = "macos", windows)))'.dependencies.keyring]
+version = "3"
