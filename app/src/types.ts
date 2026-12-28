@@ -17,6 +17,8 @@ export type Build = {
   starter: ItemCost[];
   order: ItemCost[];
   games: number;
+  notes: string[];
+  source: string;
   max_order: { key: string; name: string; image: string }[];
   upgrade: boolean;
 };
@@ -43,6 +45,7 @@ export type Runes = {
 };
 
 export type View = {
+  art?: string | null;
   status: "waiting" | "quiet" | "in_game" | "select";
   message: string | null;
   notices: string[];
@@ -65,6 +68,7 @@ export type View = {
 export type ItemIcon = { id: number; name: string; image: string };
 
 export type Live = {
+  art?: string | null;
   patch: string;
   champion: Champ | null;
   message: string | null;

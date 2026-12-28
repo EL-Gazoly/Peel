@@ -30,6 +30,14 @@
       {@render items(build.order, true)}
     </div>
   {/if}
+  {#if build.notes.length}
+    <div class="why">
+      <h3>{build.source === "ai" ? "Claude's changes" : "Changed for this team"}</h3>
+      <ul>
+        {#each build.notes as note (note)}<li>{note}</li>{/each}
+      </ul>
+    </div>
+  {/if}
   {#if build.max_order.length}
     <div>
       <h3>{build.upgrade ? "Upgrade order" : "Max skills"}</h3>
@@ -53,6 +61,9 @@
     justify-content: space-between;
     gap: var(--space-2);
     padding-block: var(--space-1);
+  }
+  .why {
+    flex-basis: 100%;
   }
   h3 {
     color: var(--accent);

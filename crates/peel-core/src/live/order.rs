@@ -3,6 +3,7 @@
 use crate::{
     live::{feed, items::ItemBook},
     stats::ItemBuild,
+    traits::{Style, Traits},
 };
 
 /// Slots 0 to 5; the trinket has its own.
@@ -10,6 +11,14 @@ const SLOTS: usize = 6;
 /// An item at or above this price counts as finished.
 const FINISHED: u32 = 2000;
 
+/// What the rules may bring in beyond the statistics' own lists.
+pub(crate) const COUNTERS: [u32; 5] = [
+    MORTAL_REMINDER,
+    LORD_DOMINIKS,
+    GUARDIAN_ANGEL,
+    MERCURIAL,
+    MAW,
+];
 const MORTAL_REMINDER: u32 = 3033;
 const LORD_DOMINIKS: u32 = 3036;
 const MAW: u32 = 3156;
@@ -63,6 +72,67 @@ fn step(id: u32) -> Step {
         reason: None,
         alternative: None,
     }
+}
+
+/// What the enemy champions call for by what they are, before anything happens.
+pub fn team_threats(traits: &Traits, enemies: &[String]) -> Threats {
+    let team: Vec<_> = enemies
+        .iter()
+        .filter_map(|name| Some((name, traits.get(name)?)))
+        .collect();
+    let first = |wanted: &dyn Fn(&crate::traits::Trait) -> bool| {
+        team.iter()
+            .find(|(_, t)| wanted(t))
+            .map(|(name, _)| (*name).clone())
+    };
+    let tanks = team.iter().filter(|(_, t)| t.front >= 2).count();
+    let diver = first(&|t| t.dive == 3 && t.magic == 0);
+    Threats {
+        // A tank that wins long lanes is not thereby a healer.
+        healer: first(&|t| t.style == Style::Sustain && t.front < 3),
+        armoured: first(&|t| t.front == 3).filter(|_| tanks >= 2),
+        // One defensive item from the draft is enough.
+        // A tank that reaches you is no burst threat.
+        magic: first(&|t| t.dive >= 2 && t.magic == 2 && t.front < 2).filter(|_| diver.is_none()),
+        diver,
+        control: None,
+    }
+}
+
+/// The order as champion select shows it.
+pub fn draft_order(
+    book: &ItemBook,
+    data: &ItemBuild,
+    threats: &Threats,
+    chosen: &[(u32, String)],
+) -> Vec<Step> {
+    plan(book, data, &[], 0.0, threats, false, chosen).steps
+}
+
+/// Claude's order first, then the usual items in whatever room is left.
+fn ordered(
+    book: &ItemBook,
+    data: &ItemBuild,
+    held: &[u32],
+    slots: usize,
+    chosen: &[(u32, String)],
+) -> Vec<Step> {
+    let mut steps: Vec<Step> = Vec::new();
+    for (id, reason) in chosen {
+        if steps.len() < slots && fits(book, *id, held, &steps) {
+            steps.push(Step {
+                reason: Some(reason.clone()).filter(|r| !r.is_empty()),
+                ..step(*id)
+            });
+        }
+    }
+    for usual in usual(book, data, held, slots) {
+        let boots_there = book.is_boots(usual.id) && steps.iter().any(|s| book.is_boots(s.id));
+        if steps.len() < slots && !boots_there && fits(book, usual.id, held, &steps) {
+            steps.push(usual);
+        }
+    }
+    steps
 }
 
 /// Whether `id` can join what is owned and already planned.
@@ -147,17 +217,24 @@ fn adjust(book: &ItemBook, steps: &mut Vec<Step>, held: &[u32], threats: &Threat
         swap_in(book, steps, held, at, MORTAL_REMINDER, why);
     } else if let Some(who) = &threats.armoured {
         let at = free(steps);
-        let why = format!("{who} is stacking armour.");
+        let why = format!("{who} brings armour.");
         swap_in(book, steps, held, at, LORD_DOMINIKS, why);
+        // Against armour it cannot wait: third after the boots.
+        if let Some(i) = steps.iter().position(|s| s.id == LORD_DOMINIKS) {
+            if i > 3 && !steps[3].owned {
+                let item = steps.remove(i);
+                steps.insert(3, item);
+            }
+        }
     }
     for (who, id, why) in [
-        (&threats.diver, GUARDIAN_ANGEL, "is fed and can reach you."),
+        (&threats.diver, GUARDIAN_ANGEL, "can reach you."),
         (
             &threats.control,
             MERCURIAL,
-            "is fed: this breaks their hold.",
+            "holds you down: this breaks it.",
         ),
-        (&threats.magic, MAW, "is fed and deals magic damage."),
+        (&threats.magic, MAW, "can burst you with magic."),
     ] {
         if let Some(who) = who {
             let at = free(steps);
@@ -174,6 +251,8 @@ pub fn plan(
     threats: &Threats,
     // Boots are bought, but in the quest slot, which the feed leaves out.
     boots_unseen: bool,
+    // Claude's order, if it gave one.
+    chosen: &[(u32, String)],
 ) -> Build {
     let boots = |id: u32| book.is_boots(id);
     // Boots in the quest slot leave all six for other items.
@@ -185,7 +264,7 @@ pub fn plan(
         .map(|i| i.id)
         .collect();
     let carried = owned.iter().filter(|i| (i.slot as usize) < SLOTS).count();
-    let mut steps = usual(book, data, &held, slots);
+    let mut steps = ordered(book, data, &held, slots, chosen);
     for step in &mut steps {
         step.owned = book.owns(step.id, &held);
         if boots_unseen && boots(step.id) {

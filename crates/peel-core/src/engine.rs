@@ -8,7 +8,7 @@ use std::{
 };
 
 use crate::{
-    ai::{PickAdvice, PickRequest, RuneAdvice, RuneRequest},
+    ai::{BuildAdvice, BuildRequest, PickAdvice, PickRequest, RuneAdvice, RuneRequest},
     catalog::{Catalog, Champion},
     draft::{Draft, Player},
     lane::{self, Correction, Lane},
@@ -21,7 +21,7 @@ use crate::{
     role::ADC,
     runes::{self, RunePage, SHARDS},
     settings::Settings,
-    stats::{self, BuildPage, Data, Facts, Query},
+    stats::{self, BuildPage, Data, Facts, ItemBuild, Query},
     support,
     traits::{Style, Traits},
     view::{
@@ -36,7 +36,7 @@ const RUNE_DEADLINE: Duration = Duration::from_secs(8);
 const POOL_LOOKUPS: usize = 10;
 const SUMMONERS_RIFT: u32 = 11;
 /// Items shown in the build order.
-const SHOWN_ITEMS: usize = 5;
+const SHOWN_ITEMS: usize = 6;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Effect {
@@ -48,6 +48,10 @@ pub enum Effect {
     AskRunes {
         version: u64,
         request: RuneRequest,
+    },
+    AskBuild {
+        version: u64,
+        request: BuildRequest,
     },
     Apply {
         champion: u32,
@@ -146,6 +150,8 @@ pub struct Engine {
     pick: Asked<PickAdvice>,
     rune: Asked<RuneAdvice>,
     runes: Runes,
+    build: Asked<BuildAdvice>,
+    asked_build: u64,
     ai_error: Option<String>,
     /// The question versions already sent, so none is asked twice.
     asked_pick: u64,
@@ -181,6 +187,8 @@ impl Engine {
             pick: Asked::default(),
             rune: Asked::default(),
             runes: Runes::default(),
+            build: Asked::default(),
+            asked_build: 0,
             ai_error: None,
             asked_pick: 0,
             asked_runes: 0,
@@ -218,6 +226,7 @@ impl Engine {
         self.has_ai = has_ai;
         if new_question {
             self.pick.drop_answer();
+            self.build.drop_answer();
             // A final rune page stays: it may already be in League.
             if !self.runes.frozen {
                 self.rune.drop_answer();
@@ -321,6 +330,123 @@ impl Engine {
         self.advance(now)
     }
 
+    pub fn on_build_advice(&mut self, version: u64, advice: Result<BuildAdvice, String>) {
+        if version != self.build.version {
+            return;
+        }
+        self.build.waiting = false;
+        match advice {
+            Ok(advice) if self.usable(&advice) => {
+                self.build.answer = Some(advice);
+                self.ai_error = None;
+            }
+            Ok(_) => self.ai_error = Some("Claude's item order did not hold up".into()),
+            Err(why) => self.ai_error = Some(why),
+        }
+    }
+
+    /// Claude's item order, to carry into the game.
+    pub fn chosen_build(&self) -> Option<(u32, Vec<(u32, String)>)> {
+        let answer = self.build.answer.as_ref()?;
+        Some((self.runes.champion?, answer.items.clone()))
+    }
+
+    /// Listed items, three to six of them with one pair of boots, none clashing.
+    fn usable(&self, advice: &BuildAdvice) -> bool {
+        let allowed = self.allowed_items();
+        let ids: Vec<u32> = advice.items.iter().map(|i| i.0).collect();
+        let clash = |(i, &id): (usize, &u32)| {
+            !allowed.contains(&id) || ids[..i].contains(&id) || self.items.conflicts(id, &ids[..i])
+        };
+        (3..=6).contains(&ids.len())
+            && ids.iter().filter(|&&id| self.items.is_boots(id)).count() == 1
+            && !ids.iter().enumerate().any(clash)
+    }
+
+    fn item_stats(&self, champion: u32) -> Option<&ItemBuild> {
+        self.facts.items(&Query::Items {
+            champion: self.name(champion)?,
+            position: ADC.stats_position.into(),
+        })
+    }
+
+    /// The statistics' items for the champion, and the counters the rules know.
+    fn allowed_items(&self) -> Vec<u32> {
+        let Some(data) = self.runes.champion.and_then(|c| self.item_stats(c)) else {
+            return Vec::new();
+        };
+        let lists = [
+            &data.core[..],
+            &data.boots,
+            &data.fourth,
+            &data.fifth,
+            &data.sixth,
+            &order::COUNTERS,
+        ];
+        let mut ids: Vec<u32> = lists
+            .concat()
+            .into_iter()
+            .filter(|&id| self.items.get(id).is_some())
+            .collect();
+        ids.sort_unstable();
+        ids.dedup();
+        ids
+    }
+
+    fn draft_threats(&self) -> order::Threats {
+        let names: Vec<String> = self
+            .enemies()
+            .into_iter()
+            .filter_map(|id| self.name(id))
+            .collect();
+        order::team_threats(&self.traits, &names)
+    }
+
+    /// One paid question, once everyone is in and the pick is locked.
+    fn ask_build(&mut self, waiting_for_numbers: bool) -> Option<Effect> {
+        let champion = self.runes.champion?;
+        if !self.has_ai || self.runes.last_lock.is_none() {
+            return None;
+        }
+        let lane = self.lane();
+        self.build.turn_to(Subject {
+            champions: vec![champion],
+            allies: Vec::new(),
+            enemies: self.enemies(),
+            lane: (lane.adc, lane.support),
+        });
+        let items = self.allowed_items();
+        if waiting_for_numbers || items.is_empty() || self.asked_build == self.build.version {
+            return None;
+        }
+        self.build.waiting = true;
+        self.asked_build = self.build.version;
+        let named = |list: &[u32]| {
+            list.iter()
+                .filter_map(|&id| Some(format!("{id} {}", self.items.get(id)?.name)))
+                .collect::<Vec<_>>()
+                .join(", ")
+        };
+        let usual: Vec<u32> = order::usual(&self.items, self.item_stats(champion)?, &[], 6)
+            .iter()
+            .map(|s| s.id)
+            .collect();
+        let mut context = self.describe_draft();
+        context.push_str(&format!(
+            "
+I am playing {}. The most played order: {}.
+Items you may use: {}.
+             Give the order to buy in for this game, three to six items by id, with exactly one              pair of boots and at most one armour penetration item. Change the usual order only              where this enemy team calls for it. For each changed item give one short reason in              plain English; leave the reason empty for the others.",
+            self.name(champion).unwrap_or_default(),
+            named(&usual),
+            named(&items),
+        ));
+        Some(Effect::AskBuild {
+            version: self.build.version,
+            request: BuildRequest { context, items },
+        })
+    }
+
     pub fn on_applied(&mut self, champion: u32, result: Result<(), String>) {
         if self.runes.champion == Some(champion) {
             self.runes.outcome = Some(result);
@@ -343,6 +469,7 @@ impl Engine {
         self.pick.drop_answer();
         self.rune.drop_answer();
         self.runes = Runes::default();
+        self.build.drop_answer();
         self.ai_error = None;
         // Game data leaves memory after the game; the disk cache has it next time.
         self.facts = Facts::default();
@@ -587,6 +714,8 @@ impl Engine {
         });
         effects.extend(self.ask_pick(waiting_for_numbers));
         effects.extend(self.advance_runes(now, waiting_for_numbers));
+        // It needs the item numbers too, which `ask_build` checks for itself.
+        effects.extend(self.ask_build(waiting_for_numbers));
         effects
     }
 
@@ -666,6 +795,7 @@ impl Engine {
                 ..Runes::default()
             };
             self.rune.drop_answer();
+            self.build.drop_answer();
         }
         let Some(draft) = self.draft.as_ref() else {
             return Vec::new();
@@ -778,10 +908,21 @@ impl Engine {
         wide
     }
 
-    /// The page on screen: Claude's if it holds, else the most played one.
+    /// The page to fall back on: the matchup's, if enough games stand behind it,
+    /// else the champion's most played. The flag says which.
+    fn base_page(&self, champion: u32) -> Option<(BuildPage, bool)> {
+        let (wide, matchup) = self.pages_for(champion);
+        let wide = wide.into_iter().next()?;
+        Some(match matchup.into_iter().next() {
+            Some(page) if page.games >= stats::ENOUGH_GAMES => (page, true),
+            _ => (wide, false),
+        })
+    }
+
+    /// The page on screen: Claude's if it holds, else the base one.
     fn shown_page(&self) -> Option<(RunePage, [u32; 2], bool)> {
         let champion = self.runes.champion?;
-        let data = self.pages_for(champion).0.first().cloned()?;
+        let data = self.base_page(champion)?.0;
         let flash = self.settings.flash_on_f;
         Some(match &self.rune.answer {
             Some(ai) => (ai.page, runes::order_spells(ai.spells, flash), true),
@@ -932,6 +1073,7 @@ impl Engine {
             return view;
         }
         view.status = "select".into();
+        view.art = self.skin_art();
         if !self.has_ai {
             view.notices
                 .push("No Anthropic key: advice comes from data and rules only.".into());
@@ -966,6 +1108,12 @@ impl Engine {
             .as_ref()
             .is_some_and(|c| c.thin || c.games == 0);
         view
+    }
+
+    fn skin_art(&self) -> Option<String> {
+        let skin = self.draft.as_ref()?.skin;
+        let champion = self.champion(self.my_player()?.champion_id?)?;
+        (skin > 0).then(|| format!("splash/{}_{skin}", champion.key))
     }
 
     fn lane_view(&self) -> LaneView {
@@ -1175,16 +1323,29 @@ impl Engine {
                 cost: known.total,
             })
         };
-        let (starter, order, games): (Vec<Item>, Vec<Item>, u32) =
-            items.map_or_else(Default::default, |data| {
-                let starter = data.starter.iter().filter_map(|&id| item(id)).collect();
-                let order = order::usual(&self.items, data, &[], 6)
-                    .iter()
-                    .take(SHOWN_ITEMS)
-                    .filter_map(|s| item(s.id))
-                    .collect();
-                (starter, order, data.games)
-            });
+        let chosen = self.build.answer.as_ref().map(|a| a.items.as_slice());
+        let threats = match chosen {
+            // Claude has seen the enemy team already.
+            Some(_) => order::Threats::default(),
+            None => self.draft_threats(),
+        };
+        let steps = items.map_or_else(Vec::new, |data| {
+            order::draft_order(&self.items, data, &threats, chosen.unwrap_or_default())
+        });
+        let starter: Vec<Item> = items.map_or_else(Vec::new, |data| {
+            data.starter.iter().filter_map(|&id| item(id)).collect()
+        });
+        let order: Vec<Item> = steps
+            .iter()
+            .take(SHOWN_ITEMS)
+            .filter_map(|s| item(s.id))
+            .collect();
+        let notes: Vec<String> = steps
+            .iter()
+            .filter_map(|s| Some(format!("{}: {}", item(s.id)?.name, s.reason.as_ref()?)))
+            .collect();
+        let games = items.map_or(0, |data| data.games);
+        let source = if chosen.is_some() { "ai" } else { "data" };
         // Aphelios levels stats, not abilities, so no ability icon stands for them.
         let upgrade = champion.key == "Aphelios";
         let spells = self.abilities.get(&id).filter(|_| !upgrade);
@@ -1213,6 +1374,8 @@ impl Engine {
             starter,
             order,
             games,
+            notes,
+            source: source.into(),
             max_order,
             upgrade,
         })
@@ -1307,7 +1470,10 @@ impl Engine {
     fn runes_view(&self) -> Option<RunesView> {
         let champion = self.runes.champion?;
         let (page, spells, from_ai) = self.shown_page()?;
+        // Changes are marked against the most played page overall.
         let data = self.pages_for(champion).0.first().cloned()?;
+        let (base, matchup) = self.base_page(champion)?;
+        let against = self.lane().adc.and_then(|id| self.name(id));
         let changed = runes::changes(&data.page, data.spells, &page, spells);
         let is_changed = |slot: &str| changed.iter().any(|c| c == slot);
         let tree = |id: u32| self.catalog.runes.iter().find(|t| t.id == id);
@@ -1403,9 +1569,22 @@ impl Engine {
                 .collect(),
             primary_rows: rows(page.primary_tree, 0, &page.primary, &changed_primary),
             secondary_rows: rows(page.secondary_tree, 1, &page.secondary, &changed_secondary),
-            source: if from_ai { "ai" } else { "data" }.into(),
-            reason: self.rune.answer.as_ref().map(|a| a.reason.clone()),
-            games: data.games,
+            source: match (from_ai, matchup) {
+                (true, _) => "ai",
+                (false, true) => "matchup",
+                (false, false) => "data",
+            }
+            .into(),
+            reason: self
+                .rune
+                .answer
+                .as_ref()
+                .map(|a| a.reason.clone())
+                .or_else(|| {
+                    let against = against.filter(|_| matchup)?;
+                    Some(format!("The page most played against {against}."))
+                }),
+            games: if from_ai { data.games } else { base.games },
             frozen: self.runes.frozen,
             applied,
             applying: self.runes.sent && self.runes.outcome.is_none(),

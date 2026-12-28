@@ -326,3 +326,22 @@ fn late_in_the_game_unseen_boots_are_taken_to_be_in_the_quest_slot() {
     session.clear();
     assert!(next_at(&mut session, 600.0, &[6672]).contains("Berserker"));
 }
+
+#[test]
+fn the_game_keeps_the_skin_you_picked_as_its_art() {
+    let mut session = session(ALL, false);
+    let mut g = game(300.0);
+    let mine = g["allPlayers"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|p| p["rawChampionName"].as_str().unwrap().ends_with("Jinx"))
+        .unwrap();
+    mine["skinID"] = json!(4);
+    session.on_feed(Some(parsed(&g)));
+    serve(&mut session);
+    assert_eq!(
+        session.view().unwrap().art.as_deref(),
+        Some("splash/Jinx_4")
+    );
+}

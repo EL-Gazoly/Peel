@@ -22,7 +22,7 @@ use crate::{
     role::ADC,
     settings::Switches,
     stats::{self, Data, Facts, Query},
-    traits::{Style, Traits},
+    traits::Traits,
     view::Champ,
 };
 use abilities::Ability;
@@ -113,6 +113,8 @@ pub struct LiveView {
     pub patch: String,
     /// The player's own champion.
     pub champion: Option<Champ>,
+    /// The player's skin as a picture, e.g. "splash/Jinx_4".
+    pub art: Option<String>,
     pub message: Option<String>,
     /// Known from champion select; the game has not reported yet.
     pub loading: bool,
@@ -161,6 +163,8 @@ pub struct Session {
     stale: bool,
     watcher: Watcher,
     alerts: Vec<Alert>,
+    /// Claude's item order from champion select, and whose it is.
+    chosen: Option<(u32, Vec<(u32, String)>)>,
     /// The player has been seen with boots in this game.
     seen_boots: bool,
 }
@@ -191,6 +195,7 @@ impl Session {
             watcher: Watcher::default(),
             alerts: Vec::new(),
             seen_boots: false,
+            chosen: None,
         }
     }
 
@@ -218,6 +223,7 @@ impl Session {
         self.alerts.clear();
         self.stale = false;
         self.seen_boots = false;
+        self.chosen = None;
     }
 
     /// Remembers champion select, for the loading screen. Nothing is kept of a
@@ -259,6 +265,11 @@ impl Session {
             self.watcher.observe(&game, &self.book);
         }
         self.game = Some(game);
+        self.refresh();
+    }
+
+    pub fn set_chosen(&mut self, champion: u32, order: Vec<(u32, String)>) {
+        self.chosen = Some((champion, order));
         self.refresh();
     }
 
@@ -450,9 +461,14 @@ impl Session {
     }
 
     /// Enemies that call for a different item.
-    fn threats(&self, game: &Game) -> Threats {
+    fn threats(&self, game: &Game, chosen: bool) -> Threats {
         let fed = self.watcher.fed(game, &self.book, &self.traits);
-        let mut threats = Threats::default();
+        // Claude's order already answers the draft; only the game changes it then.
+        let mut threats = if chosen {
+            Threats::default()
+        } else {
+            self.draft_threats(game.enemies().map(|p| p.key.clone()))
+        };
         for enemy in game.enemies() {
             let Some(t) = self.traits.get(&enemy.key) else {
                 continue;
@@ -464,9 +480,6 @@ impl Session {
                 .filter_map(|i| self.book.get(i.id))
                 .filter(|i| i.has_tag("Armor") && !i.has_tag("Boots"))
                 .count();
-            if t.style == Style::Sustain && game.time >= 600.0 {
-                threats.healer.get_or_insert_with(|| name.clone());
-            }
             if t.front >= 2 && armour >= 2 {
                 threats.armoured.get_or_insert_with(|| name.clone());
             }
@@ -485,15 +498,24 @@ impl Session {
         threats
     }
 
+    fn draft_threats(&self, enemies: impl Iterator<Item = String>) -> Threats {
+        order::team_threats(&self.traits, &enemies.collect::<Vec<_>>())
+    }
+
     fn build(&self) -> Option<Build> {
         let matchup = self.matchup()?;
         let query = self.items_query(&matchup)?;
         let data = self.facts.items(&query)?;
+        let chosen = self
+            .chosen
+            .as_ref()
+            .filter(|(champion, _)| *champion == matchup.me)
+            .map_or(&[][..], |(_, order)| order.as_slice());
         let (owned, gold, threats) = match &self.game {
             Some(game) => (
                 game.mine().items.as_slice(),
                 game.me.gold,
-                self.threats(game),
+                self.threats(game, !chosen.is_empty()),
             ),
             None => (&[][..], 0.0, Threats::default()),
         };
@@ -508,6 +530,7 @@ impl Session {
             gold,
             &threats,
             boots_unseen,
+            chosen,
         ))
     }
 
@@ -688,6 +711,12 @@ impl Session {
             patch: self.catalog.patch.clone(),
             ..LiveView::default()
         };
+        view.art = self
+            .game
+            .as_ref()
+            .map(Game::mine)
+            .filter(|me| me.skin > 0)
+            .map(|me| format!("splash/{}_{}", me.key, me.skin));
         if let Some(why) = self.quiet() {
             view.message = Some(why.into());
             return Some(view);

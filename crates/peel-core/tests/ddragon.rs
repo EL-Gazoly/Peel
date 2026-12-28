@@ -151,3 +151,19 @@ async fn splash_art_and_ability_icons_are_fetched_once_when_asked_for() {
         );
     }
 }
+
+#[tokio::test]
+async fn a_skin_has_its_own_splash_art() {
+    let server = Server::start(|r| match r.path.as_str() {
+        "/cdn/img/champion/splash/Kaisa_14.jpg" => (200, jpeg()),
+        _ => (404, vec![]),
+    })
+    .await;
+    let cache = peel_core::ddragon::Cache {
+        patch: "16.24.1".into(),
+        dir: temp_dir("dd-skin"),
+    };
+    assert!(picture(&server.url, &cache, "splash", "Kaisa_14")
+        .await
+        .is_some());
+}

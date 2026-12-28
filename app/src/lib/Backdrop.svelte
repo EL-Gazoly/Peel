@@ -3,10 +3,13 @@
   // without it the plain background shows.
   import { imageUrl } from "../bridge";
 
-  let { champion }: { champion: string } = $props();
+  // `art` is the player's skin, when they wear one.
+  let { champion, art = null }: { champion: string; art?: string | null } = $props();
   // "champion/Kaisa" -> "splash/Kaisa".
-  const splash = $derived(champion.startsWith("champion/") ? champion.replace("champion/", "splash/") : "");
+  const usual = $derived(champion.startsWith("champion/") ? champion.replace("champion/", "splash/") : "");
   let failed = $state("");
+  // A chroma has no art of its own: the champion's usual art stands in.
+  const splash = $derived(art && failed !== art ? art : usual);
 </script>
 
 {#if splash && failed !== splash}

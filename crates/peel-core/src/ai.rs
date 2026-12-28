@@ -44,6 +44,19 @@ pub struct RuneAdvice {
     pub reason: String,
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub struct BuildRequest {
+    pub context: String,
+    /// Only these items may be chosen.
+    pub items: Vec<u32>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct BuildAdvice {
+    /// The order to buy in, each with why it differs from the usual (or "").
+    pub items: Vec<(u32, String)>,
+}
+
 const PLAN_LINES: usize = 5;
 
 const SYSTEM: &str = "You advise a League of Legends ADC player during champion select. \
@@ -82,6 +95,27 @@ impl Advisor {
             "reason": {"type": "string"},
         }));
         self.ask(&request.context, schema).await
+    }
+
+    pub async fn build(&self, request: &BuildRequest) -> Result<BuildAdvice, String> {
+        #[derive(Deserialize)]
+        struct Step {
+            id: u32,
+            reason: String,
+        }
+        #[derive(Deserialize)]
+        struct Answer {
+            items: Vec<Step>,
+        }
+        let step = object(json!({
+            "id": {"type": "integer", "enum": request.items},
+            "reason": {"type": "string"},
+        }));
+        let schema = object(json!({"items": {"type": "array", "items": step}}));
+        let answer: Answer = self.ask(&request.context, schema).await?;
+        Ok(BuildAdvice {
+            items: answer.items.into_iter().map(|s| (s.id, s.reason)).collect(),
+        })
     }
 
     /// A short plan for the game about to start.

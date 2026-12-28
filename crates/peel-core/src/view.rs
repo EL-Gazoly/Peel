@@ -77,6 +77,10 @@ pub struct BuildView {
     pub order: Vec<Item>,
     /// Games behind the core items.
     pub games: u32,
+    /// Why the order differs from the usual one.
+    pub notes: Vec<String>,
+    /// "ai" or "data".
+    pub source: String,
     pub max_order: Vec<Skill>,
     /// The order is of upgrades, not of abilities (Aphelios).
     pub upgrade: bool,
@@ -156,6 +160,8 @@ pub struct RunesView {
 
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct View {
+    /// The player's skin as a picture, e.g. "splash/Jinx_4".
+    pub art: Option<String>,
     /// "waiting", "quiet", "in_game" or "select".
     pub status: String,
     pub message: Option<String>,

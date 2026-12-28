@@ -3,7 +3,7 @@ use std::{sync::Arc, time::Duration};
 
 use common::*;
 use peel_core::{
-    ai::{PickAdvice, RuneAdvice},
+    ai::{BuildAdvice, PickAdvice, RuneAdvice},
     draft::Draft,
     engine::{Effect, Engine},
     live::{abilities, items::ItemBook},
@@ -615,4 +615,111 @@ fn applied_is_only_said_of_the_page_on_screen() {
     e.apply_now();
     e.on_applied(JINX, Ok(()));
     assert!(e.view().runes.unwrap().applied);
+}
+
+/// Champion select against Draven and Leona with a matchup page of 900 games.
+fn serve_matchup(engine: &mut Engine, effects: Vec<Effect>) -> Vec<Effect> {
+    let mut rest = Vec::new();
+    for effect in effects {
+        let Effect::Fetch(query) = effect else {
+            rest.push(effect);
+            continue;
+        };
+        let data = match &query {
+            Query::Build { .. } => Data::Pages(vec![build(8008, [4, 21], 40_000)]),
+            Query::MatchupBuild { .. } => Data::Pages(vec![build(8021, [4, 7], 900)]),
+            Query::Items { .. } => Data::Items(ItemBuild {
+                starter: vec![1055],
+                core: vec![6672, 3085, 3031],
+                boots: vec![3006],
+                fourth: vec![3036, 3072],
+                fifth: vec![3072, 3026],
+                sixth: vec![3026],
+                games: 500,
+            }),
+            Query::Matchups { .. } => Data::Rows(vec![row("Draven", 5000, 50.0)]),
+            _ => Data::Missing("not found".into()),
+        };
+        let more = engine.on_data(query, data, false, at(0));
+        rest.extend(serve_matchup(engine, more));
+    }
+    rest
+}
+
+fn with_items(has_ai: bool) -> (Engine, Vec<Effect>) {
+    let mut e = engine(has_ai, false);
+    let book = ItemBook::parse(include_str!("fixtures/item.json")).unwrap();
+    e.set_items(Arc::new(book));
+    let effects = e.on_draft(Some(final_draft(JINX)), at(0));
+    let rest = serve_matchup(&mut e, effects);
+    (e, rest)
+}
+
+#[test]
+fn a_well_played_matchup_page_is_the_default() {
+    let (e, _) = with_items(false);
+    let runes = e.view().runes.unwrap();
+    assert_eq!((runes.source.as_str(), runes.games), ("matchup", 900));
+    assert!(runes.primary[0].changed);
+    assert!(runes.reason.unwrap().contains("Draven"));
+}
+
+fn build_ask(effects: &[Effect]) -> Option<(u64, Vec<u32>)> {
+    effects.iter().find_map(|e| match e {
+        Effect::AskBuild { version, request } => Some((*version, request.items.clone())),
+        _ => None,
+    })
+}
+
+#[test]
+fn claude_picks_the_item_order_from_the_listed_items_only() {
+    let (mut e, effects) = with_items(true);
+    let (version, allowed) = build_ask(&effects).expect("asked for a build");
+    assert!(allowed.contains(&6672) && allowed.contains(&3033) && !allowed.contains(&1055));
+    let advice = |ids: &[u32]| {
+        Ok(BuildAdvice {
+            items: ids.iter().map(|&id| (id, "Why.".to_owned())).collect(),
+        })
+    };
+    // Two armour penetration items, no boots, or an unlisted item: not usable.
+    for bad in [
+        &[6672, 3006, 3036, 3033][..],
+        &[6672, 3085, 3031],
+        &[6672, 3006, 1055],
+    ] {
+        e.on_build_advice(version, advice(bad));
+        assert!(e.chosen_build().is_none(), "{bad:?}");
+    }
+    e.on_build_advice(version, advice(&[3031, 3006, 6672]));
+    let (champion, order) = e.chosen_build().expect("a chosen build");
+    assert_eq!((champion, order.len()), (JINX, 3));
+    let shown = e.view().build.unwrap();
+    assert_eq!((shown.order[0].id, shown.source.as_str()), (3031, "ai"));
+    assert!(shown.notes[0].contains("Why."));
+}
+
+#[test]
+fn a_failed_build_request_leaves_the_rules_order_and_says_so() {
+    let (mut e, effects) = with_items(true);
+    let (version, _) = build_ask(&effects).unwrap();
+    e.on_build_advice(version, Err("Claude took too long".into()));
+    let view = e.view();
+    assert!(view.notices.iter().any(|n| n.contains("too long")));
+    let build = view.build.unwrap();
+    assert_eq!((build.source.as_str(), build.order[0].id), ("data", 6672));
+    assert!(build_ask(&e.tick(at(5))).is_none(), "paid once");
+}
+
+#[test]
+fn the_background_is_the_skin_you_picked() {
+    let mut e = engine(false, false);
+    let session = r#"{"localPlayerCellId":0,"myTeam":[{"cellId":0,"championId":222,"selectedSkinId":222004}]}"#;
+    let d = peel_core::draft::parse_session(session).unwrap();
+    drive(&mut e, &d, at(0));
+    assert_eq!(e.view().art.as_deref(), Some("splash/Jinx_4"));
+
+    // The default skin, or none reported, needs nothing of its own.
+    let d = peel_core::draft::parse_session(&session.replace("222004", "222000")).unwrap();
+    drive(&mut e, &d, at(1));
+    assert_eq!(e.view().art, None);
 }

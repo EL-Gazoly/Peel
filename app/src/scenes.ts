@@ -153,6 +153,8 @@ const select: View = {
       bought(3157, "Zhonya's Hourglass", 3250),
     ],
     games: 3400,
+    notes: ["Lord Dominik's Regards: Ornn brings armour.", "Guardian Angel: Zed can reach you."],
+    source: "data",
     max_order: [
       { key: "Q", name: "Icathian Rain", image: "ability/KaisaQ" },
       { key: "E", name: "Supercharge", image: "ability/KaisaE" },

@@ -47,6 +47,8 @@ pub struct Player {
     /// Every name the events may call this player by.
     pub names: Vec<String>,
     pub smite: bool,
+    /// The number of the skin worn; 0 is the default.
+    pub skin: u32,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -120,6 +122,7 @@ fn player(v: &Value) -> Player {
         .iter()
         .any(|s| text(&spells[*s]["rawDisplayName"]).contains("Smite"));
     Player {
+        skin: whole(&v["skinID"]),
         key,
         champion: text(&v["championName"]),
         team: text(&v["team"]),

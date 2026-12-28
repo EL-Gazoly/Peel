@@ -67,7 +67,14 @@ pub async fn picture(base: &str, cache: &Cache, kind: &str, name: &str) -> Optio
     }
     let (url, size) = match kind {
         // As large as Data Dragon has it: it fills the window.
-        "splash" => (format!("{base}/cdn/img/champion/splash/{name}_0.jpg"), 1215),
+        // "Jinx" is the default art, "Jinx_4" a skin's. No champion's id has an underscore.
+        "splash" => {
+            let skin = if name.contains('_') { "" } else { "_0" };
+            (
+                format!("{base}/cdn/img/champion/splash/{name}{skin}.jpg"),
+                1215,
+            )
+        }
         "ability" => (
             format!("{base}/cdn/{}/img/spell/{name}.png", cache.patch),
             64,

@@ -24,6 +24,8 @@ pub struct Draft {
     pub banned: Vec<u32>,
     /// `timer.phase`, e.g. `BAN_PICK` or `FINALIZATION`.
     pub phase: String,
+    /// The number of the player's skin; 0 is the default.
+    pub skin: u32,
 }
 
 #[derive(Deserialize)]
@@ -58,6 +60,9 @@ struct Member {
     assigned_position: String,
     #[serde(default)]
     champion_pick_intent: i64,
+    /// The champion's id times 1000, plus the skin's number.
+    #[serde(default)]
+    selected_skin_id: i64,
     #[serde(default)]
     puuid: String,
     /// "HIDDEN" where the client does not show who this is, as in ranked solo.
@@ -137,7 +142,14 @@ pub fn parse_session(json: &str) -> Result<Draft, serde_json::Error> {
         .filter(|a| a.kind == "pick" && a.completed)
         .map(|a| a.actor_cell_id)
         .collect();
+    let skin = s
+        .my_team
+        .iter()
+        .find(|m| m.cell_id == s.local_player_cell_id)
+        .filter(|m| m.selected_skin_id / 1000 == m.champion_id)
+        .map_or(0, |m| m.selected_skin_id.rem_euclid(1000) as u32);
     Ok(Draft {
+        skin,
         my_cell: s.local_player_cell_id,
         mine: s
             .my_team

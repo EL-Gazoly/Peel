@@ -48,6 +48,7 @@ pub fn player(cell: i64, champion: u32, position: &str, locked: bool) -> Player 
 /// I am cell 0 (ADC), my support is cell 1. Zero means not picked yet.
 pub fn draft(me: u32, support: u32, theirs: &[u32]) -> Draft {
     Draft {
+        skin: 0,
         my_cell: 0,
         mine: vec![
             player(0, me, "bottom", false),

@@ -140,6 +140,7 @@ enum Done {
     Data(u64, Query, Data, bool),
     Pick(u64, Result<PickAdvice, String>),
     Runes(u64, Result<RuneAdvice, String>),
+    Build(u64, Result<ai::BuildAdvice, String>),
     Applied(u32, Result<(), ApplyError>),
     LiveData(u64, Query, Data, bool),
     Abilities(u64, u32, Vec<Ability>),
@@ -631,6 +632,16 @@ impl Runner {
                         let _ = done.send(Done::Pick(version, answer));
                     });
                 }
+                Effect::AskBuild { version, request } => {
+                    let advisor = self.advisor();
+                    tokio::spawn(async move {
+                        let answer = match advisor {
+                            Some(a) => a.build(&request).await,
+                            None => Err("Claude is not set up".into()),
+                        };
+                        let _ = done.send(Done::Build(version, answer));
+                    });
+                }
                 Effect::AskRunes { version, request } => {
                     let advisor = self.advisor();
                     tokio::spawn(async move {
@@ -745,6 +756,16 @@ impl Runner {
                 if let Some(engine) = &mut self.engine {
                     let effects = engine.on_rune_advice(version, answer, now);
                     self.perform(effects);
+                }
+            }
+            Done::Build(version, answer) => {
+                if let Some(engine) = &mut self.engine {
+                    engine.on_build_advice(version, answer);
+                    if let (Some((champion, order)), Some(session)) =
+                        (engine.chosen_build(), &mut self.session)
+                    {
+                        session.set_chosen(champion, order);
+                    }
                 }
             }
             Done::Applied(champion, result) => {

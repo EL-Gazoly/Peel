@@ -2,9 +2,10 @@ use peel_core::{
     live::{
         feed::Item,
         items::ItemBook,
-        order::{plan, Build, Threats},
+        order::{plan, team_threats, Build, Threats},
     },
     stats::ItemBuild,
+    traits::Traits,
 };
 
 fn book() -> ItemBook {
@@ -34,7 +35,7 @@ fn held(ids: &[u32]) -> Vec<Item> {
 }
 
 fn run(owned: &[u32], gold: f32, threats: Threats) -> Build {
-    plan(&book(), &data(), &held(owned), gold, &threats, false)
+    plan(&book(), &data(), &held(owned), gold, &threats, false, &[])
 }
 
 fn ids(build: &Build) -> Vec<u32> {
@@ -127,7 +128,7 @@ fn fed_enemies_bring_protection_but_not_twice() {
 fn items_the_cache_does_not_know_are_left_out() {
     let mut build = data();
     build.core = vec![123_456, 3031];
-    let plan = plan(&book(), &build, &[], 0.0, &Threats::default(), false);
+    let plan = plan(&book(), &build, &[], 0.0, &Threats::default(), false, &[]);
     assert!(!ids(&plan).contains(&123_456));
 }
 
@@ -136,7 +137,15 @@ fn the_quest_slot_leaves_room_for_one_more_item() {
     let mut build_data = data();
     build_data.sixth = vec![3139];
     let owned = held(&[6672, 3085, 3031, 3036, 3072]);
-    let build = plan(&book(), &build_data, &owned, 0.0, &Threats::default(), true);
+    let build = plan(
+        &book(),
+        &build_data,
+        &owned,
+        0.0,
+        &Threats::default(),
+        true,
+        &[],
+    );
     let next = build.next.expect("a sixth item");
     assert_eq!((next.id, next.sell), (3139, None));
 }
@@ -160,4 +169,40 @@ fn only_one_armour_penetration_item_is_ever_listed() {
         !book.conflicts(3036, &[3035]),
         "but it does into Lord Dominik's"
     );
+}
+
+#[test]
+fn the_enemy_team_shapes_the_order_before_a_blow_is_struck() {
+    let traits = Traits::builtin();
+    let team = |names: &[&str]| {
+        let names: Vec<String> = names.iter().map(|n| n.to_string()).collect();
+        team_threats(&traits, &names)
+    };
+    // Two tanks: armour penetration comes right after the second core item.
+    let tanks = run(&[], 0.0, team(&["Ornn", "Malphite"]));
+    assert_eq!(ids(&tanks)[3], 3036);
+    assert!(tanks.steps[3].reason.as_deref().unwrap().contains("armour"));
+    let healing = team(&["Soraka"]);
+    assert_eq!(healing.healer.as_deref(), Some("Soraka"));
+    assert_eq!(team(&["Ornn"]).healer, None, "a tank, not a healer");
+    assert_eq!(team(&["Zed", "Vi"]).diver.as_deref(), Some("Zed"));
+    assert_eq!(team(&["Caitlyn", "Lux"]), Threats::default());
+}
+
+#[test]
+fn a_chosen_order_is_followed() {
+    let chosen = [(3031, "Crit first.".to_owned()), (3006, String::new())];
+    let build = plan(
+        &book(),
+        &data(),
+        &[],
+        0.0,
+        &Threats::default(),
+        false,
+        &chosen,
+    );
+    assert_eq!(ids(&build)[..2], [3031, 3006]);
+    assert_eq!(build.steps[0].reason.as_deref(), Some("Crit first."));
+    assert_eq!(build.steps[1].reason, None);
+    assert_eq!(build.steps.len(), 6, "the usual items fill what is left");
 }

@@ -34,7 +34,15 @@ async fn main() {
         };
         match stats.fetch(&query).await.data {
             Data::Items(build) => {
-                let plan = order::plan(&book, &build, &[], 0.0, &order::Threats::default(), false);
+                let plan = order::plan(
+                    &book,
+                    &build,
+                    &[],
+                    0.0,
+                    &order::Threats::default(),
+                    false,
+                    &[],
+                );
                 let steps: Vec<String> = plan.steps.iter().map(|s| name(s.id)).collect();
                 println!("{champion}: {}", steps.join(" > "));
             }

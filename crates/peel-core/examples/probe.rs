@@ -76,6 +76,7 @@ async fn main() {
         vec![id("Ezreal")],
     ]);
     let draft = Draft {
+        skin: 0,
         my_cell: 0,
         mine: vec![player(0, "Jinx", "bottom", true)],
         theirs: vec![player(5, "Caitlyn", "", true), player(6, "Lux", "", true)],

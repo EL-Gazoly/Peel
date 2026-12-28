@@ -5,7 +5,7 @@ mod server;
 use std::time::Duration;
 
 use common::*;
-use peel_core::ai::{Advisor, PickRequest, RuneRequest};
+use peel_core::ai::{Advisor, BuildRequest, PickRequest, RuneRequest};
 use serde_json::{json, Value};
 use server::Server;
 
@@ -159,4 +159,25 @@ async fn a_plan_line_said_twice_is_listed_once() {
         .await
         .unwrap();
     assert_eq!(plan, ["Ward.", "Freeze."]);
+}
+
+#[tokio::test]
+async fn a_build_is_asked_from_the_allowed_items() {
+    let answer = r#"{"items":[{"id":3006,"reason":""},{"id":6672,"reason":"Early."}]}"#;
+    let server = answering(200, message("end_turn", answer)).await;
+    let request = BuildRequest {
+        context: "Draft".into(),
+        items: vec![3006, 6672],
+    };
+    let advice = advisor(&server, "claude-haiku-5-5")
+        .build(&request)
+        .await
+        .unwrap();
+    assert_eq!(advice.items[1], (6672, "Early.".to_owned()));
+    let body: Value = serde_json::from_str(&server.seen()[0].body).unwrap();
+    assert_eq!(
+        body["output_config"]["format"]["schema"]["properties"]["items"]["items"]["properties"]
+            ["id"]["enum"],
+        json!([3006, 6672])
+    );
 }

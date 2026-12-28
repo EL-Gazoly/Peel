@@ -33,6 +33,11 @@
     if (view.status === "in_game") return view.live?.champion ?? null;
     return champions.find((c) => c.id === reviews[0]?.champion_id) ?? null;
   });
+  const art = $derived.by(() => {
+    if (!snapshot || inSettings || inLookup) return null;
+    const { view } = snapshot;
+    return view.status === "in_game" ? view.live?.art : view.art;
+  });
   const selecting = $derived(!inSettings && !inLookup && snapshot?.view.status === "select");
 
   $effect(() => setMotion(snapshot?.settings.animations ?? true));
@@ -43,7 +48,7 @@
 </script>
 
 <main class="app" style={hues(shown?.name)} style:zoom={(snapshot?.settings.text_scale ?? 100) / 100}>
-  <Backdrop champion={shown?.image ?? ""} />
+  <Backdrop champion={shown?.image ?? ""} {art} />
   <div class="page stack">
     <!-- Champion select is all answer: there the buttons sit over the art. -->
     <header class={{ floating: selecting }}>
