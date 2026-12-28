@@ -8,7 +8,7 @@
 <section class="panel stack" aria-label="Fed players">
   <h2>Fed players</h2>
   <ul class="stack">
-    {#each players as player (player.champion.name + player.enemy)}
+    {#each players as player, i (i)}
       <li class="player">
         <Picture image={player.champion.image} name={player.champion.name} size="portrait" round />
         <div>

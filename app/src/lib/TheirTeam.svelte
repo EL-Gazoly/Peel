@@ -2,6 +2,7 @@
   // What their team deals, and who is in your lane (the client usually does not say).
   import { send } from "../bridge";
   import { freshness } from "../freshness.js";
+  import { correction } from "../matchup.js";
   import type { View } from "../types";
 
   let { view }: { view: View } = $props();
@@ -23,10 +24,7 @@
   );
 
   function correct(role: "adc" | "support", id: string) {
-    send("set_lane", {
-      adc: role === "adc" ? Number(id) : (view.lane.enemy_adc?.id ?? null),
-      support: role === "support" ? Number(id) : (view.lane.enemy_support?.id ?? null),
-    });
+    send("set_lane", correction(role, Number(id), view.lane));
   }
   const roles = $derived([
     ["adc", "Their ADC", view.lane.enemy_adc],

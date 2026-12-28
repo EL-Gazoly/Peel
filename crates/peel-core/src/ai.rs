@@ -94,7 +94,11 @@ impl Advisor {
             "lines": {"type": "array", "items": {"type": "string"}},
         }));
         let mut answer: Answer = self.ask(context, schema).await?;
-        answer.lines.retain(|l| !l.trim().is_empty());
+        // The screens list each line once.
+        let mut said = std::collections::HashSet::new();
+        answer
+            .lines
+            .retain(|l| !l.trim().is_empty() && said.insert(l.clone()));
         answer.lines.truncate(PLAN_LINES);
         if answer.lines.is_empty() {
             return Err("Claude sent no plan".into());

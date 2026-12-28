@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { others, shortReason } from "./matchup.js";
+import { correction, others, shortReason } from "./matchup.js";
 
 const card = (win_rate, reasons) => ({ win_rate, against: win_rate === null ? null : "Caitlyn", reasons });
 
@@ -15,4 +15,12 @@ test("without numbers the first reason stands", () => {
   assert.equal(shortReason(lulu), "Can jump on Lux.");
   assert.deepEqual(others(lulu), ["Can jump on Lux."]);
   assert.equal(shortReason(card(null, [])), "");
+});
+
+test("correcting one lane role to the champion in the other swaps them", () => {
+  const lane = { enemy_adc: { id: 51 }, enemy_support: { id: 99 } };
+  assert.deepEqual(correction("adc", 99, lane), { adc: 99, support: 51 });
+  assert.deepEqual(correction("support", 51, lane), { adc: 99, support: 51 });
+  assert.deepEqual(correction("adc", 25, lane), { adc: 25, support: 99 });
+  assert.deepEqual(correction("support", 25, { enemy_adc: null, enemy_support: null }), { adc: null, support: 25 });
 });

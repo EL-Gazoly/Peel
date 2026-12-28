@@ -149,3 +149,14 @@ async fn a_game_plan_comes_back_as_a_few_lines() {
     assert_eq!(plan.len(), 5);
     assert_eq!(plan[0], "Line 1");
 }
+
+#[tokio::test]
+async fn a_plan_line_said_twice_is_listed_once() {
+    let body = json!({"lines": ["Ward.", "Freeze.", "Ward."]}).to_string();
+    let server = answering(200, message("end_turn", &body)).await;
+    let plan = advisor(&server, "claude-sonnet-5-6")
+        .plan("x")
+        .await
+        .unwrap();
+    assert_eq!(plan, ["Ward.", "Freeze."]);
+}

@@ -341,6 +341,16 @@ export function scene(name: string | null): Snapshot {
         helper,
         reviews: [review(1798000000, "Miss Fortune", true), review(1797900000, "Jinx", false), review(1797800000, "Kai'Sa", null)],
       };
+    case "twins":
+      // One for All: two of one champion on a team.
+      return {
+        ...base,
+        view: {
+          ...idle("in_game", ""),
+          message: null,
+          live: { ...live, players: [live.players[0], live.players[0]], watch_out: [live.watch_out[0], live.watch_out[0]] },
+        },
+      };
     case "off":
       return { ...base, view: { ...idle("in_game", ""), message: null } };
     case "first":

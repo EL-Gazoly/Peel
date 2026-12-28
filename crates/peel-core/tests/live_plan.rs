@@ -116,3 +116,12 @@ fn the_shown_sentence_is_the_one_that_takes_control_away() {
     let keys: Vec<char> = shown.iter().map(|w| w.key).collect();
     assert_eq!(keys, ['R', 'Q']);
 }
+
+#[test]
+fn two_of_one_champion_are_warned_about_once() {
+    let lux = parse(
+        r#"{"data":{"Lux":{"spells":[{"name":"Light Binding","description":"Roots an enemy."}]}}}"#,
+    );
+    let shown = watch_out(&[("Lux", &lux), ("Lux", &lux)]);
+    assert_eq!(shown.len(), 1);
+}

@@ -10,7 +10,7 @@
 <section class={["panel watch", { compact }]} aria-label="Watch out">
   <h2>Watch out</h2>
   <ul>
-    {#each list as entry (entry.champion.name + entry.key)}
+    {#each list as entry, i (i)}
       <li>
         <Picture image={entry.image} name={entry.ability} size="face" />
         <div>

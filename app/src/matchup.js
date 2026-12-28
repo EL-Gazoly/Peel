@@ -9,3 +9,12 @@ export const others = (card) => card.reasons.filter((r) => card.win_rate === nul
 /** "52% into Caitlyn", or the first reason where there are no numbers. */
 export const shortReason = (card) =>
   card.win_rate !== null && card.against ? `${Math.round(card.win_rate)}% into ${card.against}` : (card.reasons[0] ?? "");
+
+/** The bot lane after the player sets one role: picking the champion in the other swaps them. */
+export function correction(role, id, lane) {
+  const next = { adc: lane.enemy_adc?.id ?? null, support: lane.enemy_support?.id ?? null };
+  const other = role === "adc" ? "support" : "adc";
+  if (next[other] === id) next[other] = next[role];
+  next[role] = id;
+  return next;
+}

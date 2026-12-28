@@ -103,7 +103,9 @@ pub fn parse(json: &str) -> Vec<Ability> {
 pub fn watch_out(champions: &[(&str, &[Ability])]) -> Vec<WatchOut> {
     let mut firsts = Vec::new();
     let mut rest = Vec::new();
-    for (champion, abilities) in champions {
+    let mut named = std::collections::HashSet::new();
+    // One for All puts the same champion in two places: warn about it once.
+    for (champion, abilities) in champions.iter().filter(|(c, _)| named.insert(*c)) {
         let mut ranked: Vec<&Ability> = abilities.iter().filter(|a| a.danger >= 2).collect();
         ranked.sort_by_key(|a| std::cmp::Reverse(a.danger));
         let mut ranked = ranked.into_iter().map(|a| (*champion, a));
