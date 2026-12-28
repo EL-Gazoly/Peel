@@ -3,8 +3,8 @@
 use peel_core::{
     catalog::Catalog,
     draft::{Draft, Player},
-    stats::{BuildPage, Row},
     runes::RunePage,
+    stats::{BuildPage, Row},
 };
 
 pub const JINX: u32 = 222;

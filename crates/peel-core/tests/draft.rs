@@ -51,7 +51,10 @@ fn locked_hover_and_phase() {
 
 #[test]
 fn no_timer_is_an_empty_phase() {
-    assert_eq!(parse_session(r#"{"localPlayerCellId":0}"#).unwrap().phase, "");
+    assert_eq!(
+        parse_session(r#"{"localPlayerCellId":0}"#).unwrap().phase,
+        ""
+    );
 }
 
 #[test]

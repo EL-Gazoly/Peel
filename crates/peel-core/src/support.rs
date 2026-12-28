@@ -74,7 +74,9 @@ pub fn suggest(cx: &Context) -> Advice {
             .collect()
     };
     if pool.is_empty() {
-        return none("No support champions known. Add your support's Riot ID or champions in Settings.");
+        return none(
+            "No support champions known. Add your support's Riot ID or champions in Settings.",
+        );
     }
     let gone = unavailable(cx.draft);
     let mut suggestions: Vec<Suggestion> = pool

@@ -12,7 +12,10 @@ fn temp(name: &str) -> std::path::PathBuf {
 fn missing_file_gives_defaults_without_a_notice() {
     let (s, notice) = Settings::load(&temp("missing"));
     assert_eq!(s, Settings::default());
-    assert_eq!((s.role.as_str(), s.text_scale, s.screen_inches), ("adc", 100, 34.0));
+    assert_eq!(
+        (s.role.as_str(), s.text_scale, s.screen_inches),
+        ("adc", 100, 34.0)
+    );
     assert!(s.animations && !s.auto_apply && notice.is_none());
 }
 
@@ -36,7 +39,10 @@ fn a_corrupt_file_is_kept_and_reported() {
     let (s, notice) = Settings::load(&path);
     assert_eq!(s, Settings::default());
     assert!(notice.unwrap().contains("settings.json.broken"));
-    assert_eq!(std::fs::read_to_string(path.with_extension("json.broken")).unwrap(), "{not json");
+    assert_eq!(
+        std::fs::read_to_string(path.with_extension("json.broken")).unwrap(),
+        "{not json"
+    );
 }
 
 #[test]
@@ -50,9 +56,16 @@ fn a_champion_stays_only_in_the_highest_group() {
 fn out_of_range_values_are_pulled_back() {
     let path = temp("range");
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-    std::fs::write(&path, r#"{"text_scale":900,"screen_inches":0,"strip_scale":99}"#).unwrap();
+    std::fs::write(
+        &path,
+        r#"{"text_scale":900,"screen_inches":0,"strip_scale":99}"#,
+    )
+    .unwrap();
     let s = Settings::load(&path).0;
-    assert_eq!((s.text_scale, s.screen_inches, s.strip_scale), (150, 34.0, 2.0));
+    assert_eq!(
+        (s.text_scale, s.screen_inches, s.strip_scale),
+        (150, 34.0, 2.0)
+    );
 }
 
 #[test]
@@ -60,5 +73,9 @@ fn strip_is_four_and_a_half_inches_on_the_grid() {
     // 2560x1440 at 34 inches is 86.4 points per inch.
     assert_eq!(strip_width(2560.0, 1440.0, 34.0, 1.0), 392.0);
     assert_eq!(strip_width(2560.0, 1440.0, 34.0, 1.5), 584.0);
-    assert_eq!(strip_width(2560.0, 1440.0, 0.0, 1.0), 392.0, "a bad size falls back to 34");
+    assert_eq!(
+        strip_width(2560.0, 1440.0, 0.0, 1.0),
+        392.0,
+        "a bad size falls back to 34"
+    );
 }

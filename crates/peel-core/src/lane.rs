@@ -19,7 +19,8 @@ pub struct Lane {
 
 pub fn guess(theirs: &[Player], catalog: &Catalog, traits: &Traits, fix: &Correction) -> Lane {
     let visible: Vec<&Player> = theirs.iter().filter(|p| p.champion_id.is_some()).collect();
-    let present = |id: Option<u32>| id.filter(|&id| visible.iter().any(|p| p.champion_id == Some(id)));
+    let present =
+        |id: Option<u32>| id.filter(|&id| visible.iter().any(|p| p.champion_id == Some(id)));
     let labelled = |position: &str| {
         visible
             .iter()

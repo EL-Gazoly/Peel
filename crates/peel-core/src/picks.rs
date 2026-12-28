@@ -84,7 +84,12 @@ fn promote(cx: &Context, ranked: &mut [Ranked]) {
         find(cx.personal?, &champion.name).filter(|r| r.games >= PERSONAL_GAMES)
     };
     let top_record = personal(top.champion).map(Row::win_rate);
-    let higher_all_bad = |group: usize| ranked.iter().filter(|r| r.group < group).all(|r| r.bad_lane);
+    let higher_all_bad = |group: usize| {
+        ranked
+            .iter()
+            .filter(|r| r.group < group)
+            .all(|r| r.bad_lane)
+    };
 
     let mut choice: Option<(usize, String)> = None;
     for (i, candidate) in ranked.iter().enumerate() {
@@ -135,9 +140,10 @@ fn judge(cx: &Context, group: usize, me: &Champion) -> Ranked {
     numbers(cx, me, &mut r);
     match cx.traits.get(&me.name) {
         Some(mine) => shape(cx, me, mine, &mut r),
-        None => r
-            .reasons
-            .push(format!("{} is too new to judge beyond the numbers.", me.name)),
+        None => r.reasons.push(format!(
+            "{} is too new to judge beyond the numbers.",
+            me.name
+        )),
     }
     r
 }
@@ -265,8 +271,7 @@ fn shape(cx: &Context, me: &Champion, mine: &Trait, r: &mut Ranked) {
     if !divers.is_empty() {
         if mine.mobility >= 2 {
             r.score += 1.0;
-            r.reasons
-                .push(format!("Can dodge {}.", names(&divers)));
+            r.reasons.push(format!("Can dodge {}.", names(&divers)));
         } else {
             r.score -= 0.75 * divers.len() as f32 * (2.0 - mobility);
             r.reasons
@@ -279,7 +284,8 @@ fn shape(cx: &Context, me: &Champion, mine: &Trait, r: &mut Ranked) {
     }
     if mine.engage >= 2 && allies.len() >= 3 && allies.iter().all(|(_, t)| t.engage < 2) {
         r.score += 1.0;
-        r.reasons.push("Your team needs a way to start fights.".into());
+        r.reasons
+            .push("Your team needs a way to start fights.".into());
     }
     if mine.magic >= 1 && allies.len() >= 3 && allies.iter().all(|(_, t)| t.magic == 0) {
         r.score += 1.0;

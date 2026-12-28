@@ -101,7 +101,14 @@ impl Advisor {
             json!({"type": "integer", "enum": ids})
         };
         let list = |items: Value| json!({"type": "array", "items": items});
-        let runes = listed(|p| p.page.primary.iter().chain(&p.page.secondary).copied().collect());
+        let runes = listed(|p| {
+            p.page
+                .primary
+                .iter()
+                .chain(&p.page.secondary)
+                .copied()
+                .collect()
+        });
         let trees = listed(|p| vec![p.page.primary_tree, p.page.secondary_tree]);
         let schema = object(json!({
             "primary_tree": trees,
@@ -127,17 +134,14 @@ impl Advisor {
     }
 
     async fn ask<T: DeserializeOwned>(&self, context: &str, schema: Value) -> Result<T, String> {
-        let mut params = MessageCreateParams::new(
-            self.model.as_str(),
-            [BetaMessageParam::user(context)],
-            4096,
-        )
-        .system(SYSTEM.to_owned())
-        .output_config(
-            BetaOutputConfig::new()
-                .effort(BetaEffortLevel::Low)
-                .format(BetaJsonOutputFormat::new(schema)),
-        );
+        let mut params =
+            MessageCreateParams::new(self.model.as_str(), [BetaMessageParam::user(context)], 4096)
+                .system(SYSTEM.to_owned())
+                .output_config(
+                    BetaOutputConfig::new()
+                        .effort(BetaEffortLevel::Low)
+                        .format(BetaJsonOutputFormat::new(schema)),
+                );
         // Sonnet's safety checks can refuse; the server can answer with another model.
         if self.model.contains("sonnet") {
             params = params
@@ -168,7 +172,8 @@ impl Advisor {
                 _ => None,
             })
             .ok_or("Claude sent no answer")?;
-        serde_json::from_str(text).map_err(|_| "Claude's answer was not in the expected form".into())
+        serde_json::from_str(text)
+            .map_err(|_| "Claude's answer was not in the expected form".into())
     }
 }
 

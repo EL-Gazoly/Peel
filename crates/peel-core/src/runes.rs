@@ -24,13 +24,41 @@ pub struct Shard {
 
 /// Stat shards are not in Data Dragon's rune file.
 pub const SHARDS: [Shard; 7] = [
-    Shard { id: 5008, name: "Adaptive Force", icon: "StatModsAdaptiveForceIcon" },
-    Shard { id: 5005, name: "Attack Speed", icon: "StatModsAttackSpeedIcon" },
-    Shard { id: 5007, name: "Ability Haste", icon: "StatModsCDRScalingIcon" },
-    Shard { id: 5010, name: "Move Speed", icon: "StatModsMovementSpeedIcon" },
-    Shard { id: 5001, name: "Health Scaling", icon: "StatModsHealthScalingIcon" },
-    Shard { id: 5011, name: "Health", icon: "StatModsHealthPlusIcon" },
-    Shard { id: 5013, name: "Tenacity", icon: "StatModsTenacityIcon" },
+    Shard {
+        id: 5008,
+        name: "Adaptive Force",
+        icon: "StatModsAdaptiveForceIcon",
+    },
+    Shard {
+        id: 5005,
+        name: "Attack Speed",
+        icon: "StatModsAttackSpeedIcon",
+    },
+    Shard {
+        id: 5007,
+        name: "Ability Haste",
+        icon: "StatModsCDRScalingIcon",
+    },
+    Shard {
+        id: 5010,
+        name: "Move Speed",
+        icon: "StatModsMovementSpeedIcon",
+    },
+    Shard {
+        id: 5001,
+        name: "Health Scaling",
+        icon: "StatModsHealthScalingIcon",
+    },
+    Shard {
+        id: 5011,
+        name: "Health",
+        icon: "StatModsHealthPlusIcon",
+    },
+    Shard {
+        id: 5013,
+        name: "Tenacity",
+        icon: "StatModsTenacityIcon",
+    },
 ];
 
 /// The shards each of the three rows offers.
@@ -57,7 +85,9 @@ pub fn validate(
         return Err("both trees are the same".into());
     }
     let in_slot = |t: &crate::catalog::RuneTree, id: u32| {
-        t.slots.iter().position(|s| s.runes.iter().any(|r| r.id == id))
+        t.slots
+            .iter()
+            .position(|s| s.runes.iter().any(|r| r.id == id))
     };
     for (slot, &id) in page.primary.iter().enumerate() {
         if in_slot(primary, id) != Some(slot) {
@@ -103,7 +133,10 @@ pub fn changes(
     spells: [u32; 2],
 ) -> Vec<String> {
     let mut changed = Vec::new();
-    for (i, name) in ["keystone", "primary1", "primary2", "primary3"].iter().enumerate() {
+    for (i, name) in ["keystone", "primary1", "primary2", "primary3"]
+        .iter()
+        .enumerate()
+    {
         if base.primary[i] != new.primary[i] {
             changed.push(name.to_string());
         }

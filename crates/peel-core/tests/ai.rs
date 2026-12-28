@@ -22,7 +22,13 @@ async fn answering(status: u16, body: Vec<u8>) -> Server {
 }
 
 fn advisor(server: &Server, model: &str) -> Advisor {
-    Advisor::new("sk-test-key", model, Some(&server.url), Duration::from_secs(2)).unwrap()
+    Advisor::new(
+        "sk-test-key",
+        model,
+        Some(&server.url),
+        Duration::from_secs(2),
+    )
+    .unwrap()
 }
 
 fn pick_request() -> PickRequest {
@@ -34,9 +40,19 @@ fn pick_request() -> PickRequest {
 
 #[tokio::test]
 async fn a_pick_is_asked_with_a_schema_of_the_allowed_champions() {
-    let server = answering(200, message("end_turn", r#"{"champion":"Ashe","reason":"Range."}"#)).await;
-    let advice = advisor(&server, "claude-sonnet-5-6").pick(&pick_request()).await.unwrap();
-    assert_eq!((advice.champion.as_str(), advice.reason.as_str()), ("Ashe", "Range."));
+    let server = answering(
+        200,
+        message("end_turn", r#"{"champion":"Ashe","reason":"Range."}"#),
+    )
+    .await;
+    let advice = advisor(&server, "claude-sonnet-5-6")
+        .pick(&pick_request())
+        .await
+        .unwrap();
+    assert_eq!(
+        (advice.champion.as_str(), advice.reason.as_str()),
+        ("Ashe", "Range.")
+    );
 
     let sent = &server.seen()[0];
     assert!(sent.path.starts_with("/v1/messages"), "{}", sent.path);
@@ -49,13 +65,23 @@ async fn a_pick_is_asked_with_a_schema_of_the_allowed_champions() {
         body["output_config"]["format"]["schema"]["properties"]["champion"]["enum"],
         json!(["Jinx", "Ashe"])
     );
-    assert_eq!(body["fallbacks"], "default", "a refusal is retried on the server");
+    assert_eq!(
+        body["fallbacks"], "default",
+        "a refusal is retried on the server"
+    );
 }
 
 #[tokio::test]
 async fn haiku_has_no_server_fallback_to_ask_for() {
-    let server = answering(200, message("end_turn", r#"{"champion":"Ashe","reason":"Range."}"#)).await;
-    advisor(&server, "claude-haiku-5-5").pick(&pick_request()).await.unwrap();
+    let server = answering(
+        200,
+        message("end_turn", r#"{"champion":"Ashe","reason":"Range."}"#),
+    )
+    .await;
+    advisor(&server, "claude-haiku-5-5")
+        .pick(&pick_request())
+        .await
+        .unwrap();
     let body: Value = serde_json::from_str(&server.seen()[0].body).unwrap();
     assert!(body.get("fallbacks").is_none());
 }
@@ -69,7 +95,10 @@ async fn rune_answers_parse() {
         context: "Jinx into Caitlyn".into(),
         pages: vec![build(8008, [4, 21], 100)],
     };
-    let advice = advisor(&server, "claude-sonnet-5-6").runes(&request).await.unwrap();
+    let advice = advisor(&server, "claude-sonnet-5-6")
+        .runes(&request)
+        .await
+        .unwrap();
     assert_eq!((advice.page, advice.spells), (page(8008), [4, 21]));
 }
 
@@ -94,7 +123,13 @@ async fn anything_but_a_finished_answer_is_an_error() {
 #[tokio::test]
 async fn a_slow_answer_times_out() {
     let server = Server::start(|_| (0, vec![])).await;
-    let advisor = Advisor::new("k", "claude-sonnet-5-6", Some(&server.url), Duration::from_millis(200)).unwrap();
+    let advisor = Advisor::new(
+        "k",
+        "claude-sonnet-5-6",
+        Some(&server.url),
+        Duration::from_millis(200),
+    )
+    .unwrap();
     let error = advisor.pick(&pick_request()).await.unwrap_err();
     assert!(error.contains("too long"), "{error}");
 }

@@ -16,9 +16,18 @@ fn at(seconds: u64) -> Duration {
 }
 
 fn engine(has_ai: bool, auto_apply: bool) -> Engine {
-    let mut settings = Settings { auto_apply, ..Settings::default() };
+    let mut settings = Settings {
+        auto_apply,
+        ..Settings::default()
+    };
     settings.set_groups([vec![JINX, CAITLYN], vec![EZREAL], vec![]]);
-    Engine::new(settings, Arc::new(catalog()), Traits::builtin(), has_ai, "EUW".into())
+    Engine::new(
+        settings,
+        Arc::new(catalog()),
+        Traits::builtin(),
+        has_ai,
+        "EUW".into(),
+    )
 }
 
 /// Answers every fetch the way OP.GG would, and returns the other effects.
@@ -35,9 +44,11 @@ fn serve(engine: &mut Engine, effects: Vec<Effect>, now: Duration) -> Vec<Effect
                 Data::Pages(vec![build(keystone, [4, 21], 40_000)])
             }
             Query::MatchupBuild { .. } => Data::Pages(vec![build(8021, [4, 7], 30)]),
-            Query::Matchups { champion, .. } => {
-                Data::Rows(vec![row("Draven", 5000, if champion == "Jinx" { 49.0 } else { 52.0 })])
-            }
+            Query::Matchups { champion, .. } => Data::Rows(vec![row(
+                "Draven",
+                5000,
+                if champion == "Jinx" { 49.0 } else { 52.0 },
+            )]),
             _ => Data::Missing("not found".into()),
         };
         let more = engine.on_data(query, data, false, now);
@@ -69,7 +80,11 @@ fn applies(effects: &[Effect]) -> Vec<(u32, u32, [u32; 2])> {
     effects
         .iter()
         .filter_map(|e| match e {
-            Effect::Apply { champion, page, spells } => Some((*champion, page.primary[0], *spells)),
+            Effect::Apply {
+                champion,
+                page,
+                spells,
+            } => Some((*champion, page.primary[0], *spells)),
             _ => None,
         })
         .collect()
@@ -138,9 +153,18 @@ fn the_data_answer_is_there_before_any_ai_and_ai_replaces_it() {
     assert_eq!(e.view().pick.source, "data");
     assert!(e.view().pick.thinking);
     let version = pick_version(&effects).unwrap();
-    e.on_pick_advice(version, Ok(PickAdvice { champion: "Jinx".into(), reason: "Scales.".into() }));
+    e.on_pick_advice(
+        version,
+        Ok(PickAdvice {
+            champion: "Jinx".into(),
+            reason: "Scales.".into(),
+        }),
+    );
     let v = e.view();
-    assert_eq!((best(&e), v.pick.source.as_str(), v.pick.thinking), (JINX, "ai", false));
+    assert_eq!(
+        (best(&e), v.pick.source.as_str(), v.pick.thinking),
+        (JINX, "ai", false)
+    );
     assert_eq!(v.pick.best.unwrap().reasons[0], "Scales.");
 }
 
@@ -149,9 +173,15 @@ fn ai_is_asked_again_only_when_something_that_matters_changes() {
     let mut e = engine(true, false);
     let mut d = draft(0, 0, &[DRAVEN]);
     assert!(pick_version(&drive(&mut e, &d, at(0))).is_some());
-    assert!(pick_version(&drive(&mut e, &d, at(1))).is_none(), "same draft");
+    assert!(
+        pick_version(&drive(&mut e, &d, at(1))).is_none(),
+        "same draft"
+    );
     d.banned = vec![ZED];
-    assert!(pick_version(&drive(&mut e, &d, at(2))).is_none(), "a ban outside the groups");
+    assert!(
+        pick_version(&drive(&mut e, &d, at(2))).is_none(),
+        "a ban outside the groups"
+    );
     d.banned = vec![ZED, EZREAL];
     assert!(pick_version(&drive(&mut e, &d, at(3))).is_some());
 }
@@ -163,12 +193,21 @@ fn a_late_or_impossible_pick_answer_is_discarded() {
     let old = pick_version(&drive(&mut e, &d, at(0))).unwrap();
     d.banned = vec![JINX];
     let new = pick_version(&drive(&mut e, &d, at(1))).unwrap();
-    let advice = |c: &str| Ok(PickAdvice { champion: c.into(), reason: "r".into() });
+    let advice = |c: &str| {
+        Ok(PickAdvice {
+            champion: c.into(),
+            reason: "r".into(),
+        })
+    };
     e.on_pick_advice(old, advice("Ezreal"));
     assert_eq!(e.view().pick.source, "data");
     for wrong in ["Jinx", "Ashe", "Nobody"] {
         e.on_pick_advice(new, advice(wrong));
-        assert_eq!(e.view().pick.source, "data", "{wrong} is banned, ungrouped or unknown");
+        assert_eq!(
+            e.view().pick.source,
+            "data",
+            "{wrong} is banned, ungrouped or unknown"
+        );
     }
 }
 
@@ -178,7 +217,11 @@ fn without_a_key_nothing_is_asked_and_it_says_so() {
     let effects = drive(&mut e, &final_draft(JINX), at(0));
     assert!(pick_version(&effects).is_none() && rune_version(&effects).is_none());
     let v = e.view();
-    assert!(v.notices.iter().any(|n| n.contains("key")), "{:?}", v.notices);
+    assert!(
+        v.notices.iter().any(|n| n.contains("key")),
+        "{:?}",
+        v.notices
+    );
     assert!(v.runes.unwrap().frozen, "nothing to wait for");
 }
 
@@ -199,7 +242,11 @@ fn runes_apply_once_when_ai_answers_in_time() {
     let version = rune_version(&effects).unwrap();
     let mut page = common::page(8021);
     page.primary[0] = 8021;
-    let advice = RuneAdvice { page, spells: [4, 7], reason: "Heal for all-in.".into() };
+    let advice = RuneAdvice {
+        page,
+        spells: [4, 7],
+        reason: "Heal for all-in.".into(),
+    };
     let effects = e.on_rune_advice(version, Ok(advice), at(3));
     assert_eq!(applies(&effects), vec![(JINX, 8021, [7, 4])], "Flash on F");
     let runes = e.view().runes.unwrap();
@@ -216,7 +263,11 @@ fn at_eight_seconds_the_data_page_applies_and_a_late_answer_is_ignored() {
     let version = rune_version(&effects).unwrap();
     assert!(e.tick(at(17)).is_empty());
     assert_eq!(applies(&e.tick(at(18))), vec![(JINX, 8008, [21, 4])]);
-    let advice = RuneAdvice { page: common::page(8021), spells: [4, 7], reason: "late".into() };
+    let advice = RuneAdvice {
+        page: common::page(8021),
+        spells: [4, 7],
+        reason: "late".into(),
+    };
     assert!(e.on_rune_advice(version, Ok(advice), at(19)).is_empty());
     assert_eq!(e.view().runes.unwrap().source, "data");
 }
@@ -226,9 +277,17 @@ fn a_page_with_parts_outside_the_data_is_rejected() {
     let mut e = engine(true, true);
     let effects = drive(&mut e, &final_draft(JINX), at(0));
     let version = rune_version(&effects).unwrap();
-    let advice = RuneAdvice { page: common::page(8010), spells: [4, 21], reason: "x".into() };
+    let advice = RuneAdvice {
+        page: common::page(8010),
+        spells: [4, 21],
+        reason: "x".into(),
+    };
     let effects = e.on_rune_advice(version, Ok(advice), at(2));
-    assert_eq!(applies(&effects), vec![(JINX, 8008, [21, 4])], "data page instead, at once");
+    assert_eq!(
+        applies(&effects),
+        vec![(JINX, 8008, [21, 4])],
+        "data page instead, at once"
+    );
 }
 
 #[test]

@@ -33,7 +33,8 @@ impl Cache {
 
     pub fn catalog(&self) -> Result<Catalog, String> {
         let read = |name: &str| {
-            std::fs::read_to_string(self.dir.join(format!("{name}.json"))).map_err(|e| e.to_string())
+            std::fs::read_to_string(self.dir.join(format!("{name}.json")))
+                .map_err(|e| e.to_string())
         };
         Catalog::parse(
             &self.patch,

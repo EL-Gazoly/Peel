@@ -224,9 +224,10 @@ impl Engine {
         self.pick.waiting = false;
         match advice {
             Ok(advice) => {
-                let allowed = self.ranked().iter().any(|r| {
-                    self.name(r.champion).is_some_and(|n| n == advice.champion)
-                });
+                let allowed = self
+                    .ranked()
+                    .iter()
+                    .any(|r| self.name(r.champion).is_some_and(|n| n == advice.champion));
                 if allowed {
                     self.pick.answer = Some(advice);
                     self.ai_error = None;
@@ -321,9 +322,11 @@ impl Engine {
     }
 
     fn partner_player(&self) -> Option<&Player> {
-        self.draft.as_ref()?.mine.iter().find(|p| {
-            p.position.as_deref() == Some(ADC.partner_position)
-        })
+        self.draft
+            .as_ref()?
+            .mine
+            .iter()
+            .find(|p| p.position.as_deref() == Some(ADC.partner_position))
     }
 
     fn champion(&self, id: u32) -> Option<&Champion> {
@@ -415,7 +418,11 @@ impl Engine {
         if pool.is_empty() {
             pool.clone_from(&self.settings.support_pool);
         }
-        for name in pool.iter().take(POOL_LOOKUPS).filter_map(|&id| self.name(id)) {
+        for name in pool
+            .iter()
+            .take(POOL_LOOKUPS)
+            .filter_map(|&id| self.name(id))
+        {
             wanted.push(matchups_query(&name, ADC.partner_stats_position));
             wanted.push(Query::Synergies {
                 champion: name,
@@ -426,7 +433,11 @@ impl Engine {
         let enemy = self.lane().adc.and_then(|id| self.name(id));
         let mine = self.my_player().and_then(|p| p.champion_id);
         let likely = self.ranked().first().map(|r| r.champion);
-        for name in [mine, likely].into_iter().flatten().filter_map(|id| self.name(id)) {
+        for name in [mine, likely]
+            .into_iter()
+            .flatten()
+            .filter_map(|id| self.name(id))
+        {
             wanted.push(Query::Build {
                 champion: name.clone(),
                 position: ADC.stats_position.into(),
@@ -499,7 +510,10 @@ impl Engine {
         for r in &ranked {
             let name = self.name(r.champion).unwrap_or_default();
             let group = ["main", "secondary", "third"][r.group.min(2)];
-            context.push_str(&format!("- {name} ({group} group): {}\n", r.reasons.join(" ")));
+            context.push_str(&format!(
+                "- {name} ({group} group): {}\n",
+                r.reasons.join(" ")
+            ));
         }
         context.push_str(
             "\nRules: main beats secondary beats third when close. A lower group may win only if \
@@ -508,7 +522,10 @@ impl Engine {
         Some(Effect::AskPick {
             version: self.pick.version,
             request: PickRequest {
-                champions: ranked.iter().filter_map(|r| self.name(r.champion)).collect(),
+                champions: ranked
+                    .iter()
+                    .filter_map(|r| self.name(r.champion))
+                    .collect(),
                 context,
             },
         })
@@ -557,7 +574,10 @@ impl Engine {
                 lane: (lane.adc, lane.support),
             });
             let ready = !waiting_for_numbers && !pages.is_empty();
-            if ready && !self.rune.waiting && self.rune.answer.is_none() && self.asked_runes != self.rune.version
+            if ready
+                && !self.rune.waiting
+                && self.rune.answer.is_none()
+                && self.asked_runes != self.rune.version
             {
                 self.rune.waiting = true;
                 self.asked_runes = self.rune.version;
@@ -699,11 +719,19 @@ impl Engine {
                     .find(|r| r.id == id)
                     .map(|r| r.name.clone())
             });
-            let shard = SHARDS.iter().find(|s| s.id == id).map(|s| s.name.to_owned());
+            let shard = SHARDS
+                .iter()
+                .find(|s| s.id == id)
+                .map(|s| s.name.to_owned());
             let spell = self.catalog.spell(id).map(|s| s.name.clone());
             format!("{id} {}", found.or(shard).or(spell).unwrap_or_default())
         };
-        let ids = |list: &[u32]| list.iter().map(|&id| rune(id)).collect::<Vec<_>>().join(", ");
+        let ids = |list: &[u32]| {
+            list.iter()
+                .map(|&id| rune(id))
+                .collect::<Vec<_>>()
+                .join(", ")
+        };
         let mut context = self.describe_draft();
         context.push_str(&format!(
             "\nI am playing {}. Its listed rune pages, the first being the most played overall:\n",
@@ -787,7 +815,8 @@ impl Engine {
             view.notices
                 .push("No Anthropic key: advice comes from data and rules only.".into());
         } else if let Some(why) = &self.ai_error {
-            view.notices.push(format!("{why}. Showing the data answer."));
+            view.notices
+                .push(format!("{why}. Showing the data answer."));
         }
         if self.stale {
             view.notices
@@ -806,7 +835,11 @@ impl Engine {
         view.support = self.support_view();
         view.runes = self.runes_view();
         view.games = view.pick.best.as_ref().map_or(0, |c| c.games);
-        view.low_data = view.pick.best.as_ref().is_some_and(|c| c.thin || c.games == 0);
+        view.low_data = view
+            .pick
+            .best
+            .as_ref()
+            .is_some_and(|c| c.thin || c.games == 0);
         view
     }
 
@@ -856,7 +889,10 @@ impl Engine {
         let mut cards: Vec<Card> = ranked.iter().map(card).collect();
         let mut source = "data";
         if let Some(advice) = &self.pick.answer {
-            if let Some(i) = cards.iter().position(|c| c.champion.name == advice.champion) {
+            if let Some(i) = cards
+                .iter()
+                .position(|c| c.champion.name == advice.champion)
+            {
                 let mut chosen = cards.remove(i);
                 chosen.reasons.insert(0, advice.reason.clone());
                 cards.insert(0, chosen);
@@ -947,7 +983,12 @@ impl Engine {
             secondary: page
                 .secondary
                 .iter()
-                .map(|&id| rune(id, is_changed("secondary") && !data.page.secondary.contains(&id)))
+                .map(|&id| {
+                    rune(
+                        id,
+                        is_changed("secondary") && !data.page.secondary.contains(&id),
+                    )
+                })
                 .collect(),
             shards: page
                 .shards

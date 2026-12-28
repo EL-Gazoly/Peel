@@ -52,11 +52,23 @@ async fn first_run_downloads_webp_and_the_same_patch_downloads_nothing() {
     assert_eq!(cache.patch, "16.24.1");
     let image = std::fs::read(cache.image("champion", "Jinx").unwrap()).unwrap();
     assert_eq!(&image[8..12], b"WEBP");
-    for (kind, name) in [("spell", "4"), ("rune", "8008"), ("rune", "8000"), ("shard", "5008"), ("item", "1001")] {
+    for (kind, name) in [
+        ("spell", "4"),
+        ("rune", "8008"),
+        ("rune", "8000"),
+        ("shard", "5008"),
+        ("item", "1001"),
+    ] {
         assert!(cache.image(kind, name).is_some(), "{kind}/{name}");
     }
-    assert!(cache.image("item", "2000").is_none(), "not on Summoner's Rift");
-    assert!(cache.image("champion", "Newcomer").is_none(), "a missing image is not fatal");
+    assert!(
+        cache.image("item", "2000").is_none(),
+        "not on Summoner's Rift"
+    );
+    assert!(
+        cache.image("champion", "Newcomer").is_none(),
+        "a missing image is not fatal"
+    );
     assert_eq!(cache.catalog().unwrap().champion(222).unwrap().name, "Jinx");
 
     let before = server.seen().len();
@@ -94,5 +106,8 @@ async fn offline_uses_the_cache_and_without_one_is_an_error() {
     assert!(load(&dir).is_none());
     assert!(sync("http://127.0.0.1:1", &dir).await.is_err());
     sync(&server.url, &dir).await.unwrap();
-    assert_eq!(sync("http://127.0.0.1:1", &dir).await.unwrap().patch, "16.24.1");
+    assert_eq!(
+        sync("http://127.0.0.1:1", &dir).await.unwrap().patch,
+        "16.24.1"
+    );
 }

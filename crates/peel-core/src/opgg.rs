@@ -57,17 +57,13 @@ fn expression(rest: &mut &str, classes: &HashMap<&str, Vec<&str>>, depth: u8) ->
         let fields = classes.get(&rest[..name_end])?;
         *rest = &rest[name_end + 1..];
         let values = list(rest, ')', classes, depth)?;
-        let object: Map<String, Value> = fields
-            .iter()
-            .map(|f| f.to_string())
-            .zip(values)
-            .collect();
+        let object: Map<String, Value> = fields.iter().map(|f| f.to_string()).zip(values).collect();
         return Some(Value::Object(object));
     }
     // A JSON literal: a string, or a bare number, true, false or null.
-    let end = if rest.starts_with('"') {
+    let end = if let Some(quoted) = rest.strip_prefix('"') {
         let mut escaped = false;
-        let close = rest[1..].char_indices().find(|&(_, c)| {
+        let close = quoted.char_indices().find(|&(_, c)| {
             let ends = c == '"' && !escaped;
             escaped = c == '\\' && !escaped;
             ends
@@ -280,7 +276,11 @@ impl Opgg {
     fn cache_file(&self, query: &Query) -> Option<PathBuf> {
         let mut hasher = std::collections::hash_map::DefaultHasher::new();
         query.hash(&mut hasher);
-        Some(self.cache.as_ref()?.join(format!("{:016x}.json", hasher.finish())))
+        Some(
+            self.cache
+                .as_ref()?
+                .join(format!("{:016x}.json", hasher.finish())),
+        )
     }
 
     pub async fn fetch(&self, query: &Query) -> Fetched {
@@ -347,6 +347,7 @@ impl Opgg {
             .text()
             .await
             .map_err(|_| "OP.GG's reply was cut off".to_owned())?;
-        interpret(query, &reply_text(&body)?).ok_or_else(|| "OP.GG's reply was not understood".into())
+        interpret(query, &reply_text(&body)?)
+            .ok_or_else(|| "OP.GG's reply was not understood".into())
     }
 }

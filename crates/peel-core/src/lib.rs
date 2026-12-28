@@ -1,5 +1,6 @@
 pub mod ai;
 pub mod catalog;
+pub mod client;
 pub mod ddragon;
 pub mod draft;
 pub mod engine;

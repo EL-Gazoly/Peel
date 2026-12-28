@@ -43,7 +43,10 @@ fn a_page_that_the_client_would_refuse_is_rejected() {
     assert!(broken(|p| p.secondary = [8313, 8313]), "same rune twice");
     assert!(broken(|p| p.secondary = [8313, 8352]), "two from one slot");
     assert!(broken(|p| p.secondary_tree = 8000), "same tree twice");
-    assert!(broken(|p| p.shards = [5011, 5008, 5005]), "shard in the wrong row");
+    assert!(
+        broken(|p| p.shards = [5011, 5008, 5005]),
+        "shard in the wrong row"
+    );
 }
 
 #[test]
@@ -52,7 +55,10 @@ fn changed_slots_are_named() {
     let mut p = page(8005);
     p.secondary = [8321, 8313];
     p.shards[2] = 5001;
-    assert_eq!(changes(&page(8008), [4, 21], &p, [4, 7]), vec!["keystone", "shard3", "spells"]);
+    assert_eq!(
+        changes(&page(8008), [4, 21], &p, [4, 7]),
+        vec!["keystone", "shard3", "spells"]
+    );
 }
 
 #[test]

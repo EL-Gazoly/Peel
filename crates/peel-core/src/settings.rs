@@ -50,7 +50,10 @@ impl Default for Settings {
 
 impl Settings {
     pub fn groups(&self) -> Groups {
-        self.role_groups.get(&self.role).cloned().unwrap_or_default()
+        self.role_groups
+            .get(&self.role)
+            .cloned()
+            .unwrap_or_default()
     }
 
     pub fn set_groups(&mut self, groups: Groups) {
@@ -112,7 +115,11 @@ impl Settings {
 
 /// The strip is 4.5 inches wide on the real screen, snapped to the 8-point grid.
 pub fn strip_width(screen_width: f64, screen_height: f64, inches: f32, scale: f32) -> f64 {
-    let inches = if inches > 0.0 { f64::from(inches) } else { 34.0 };
+    let inches = if inches > 0.0 {
+        f64::from(inches)
+    } else {
+        34.0
+    };
     let density = screen_width.hypot(screen_height) / inches;
     (4.5 * density * f64::from(scale) / 8.0).round() * 8.0
 }

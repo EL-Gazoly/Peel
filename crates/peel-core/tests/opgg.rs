@@ -6,8 +6,8 @@ use peel_core::{
     opgg::{champion_key, parse_compact, Opgg},
     stats::{Data, Query},
 };
-use server::{temp_dir, Server};
 use serde_json::{json, Value};
+use server::{temp_dir, Server};
 
 // Shapes copied from real replies, 2026-12-28.
 const ANALYSIS: &str = "class LolGetChampionAnalysis: champion,data\nclass Data: summoner_spells,runes\nclass SummonerSpells: ids,ids_names,win,play,pick_rate\nclass Runes: id,primary_page_id,primary_page_name,primary_rune_ids,primary_rune_names,secondary_page_id,secondary_page_name,secondary_rune_ids,secondary_rune_names,stat_mod_ids,stat_mod_names,play,win,pick_rate\n\nLolGetChampionAnalysis(\"JINX\",Data(SummonerSpells([4,21],[4,21],1005,1987,0.68),Runes(8008,8000,\"Precision\",[8008,8009,9103,8017],[\"Lethal Tempo\",\"Presence of Mind\",\"Legend: Bloodline\",\"Cut Down\"],8300,\"Inspiration\",[8313,8321],[\"Triple Tonic\",\"Cash Back\"],[5005,5008,5011],[5005,5008,5011],42642,21657,0.35)))";
@@ -44,7 +44,10 @@ async fn fake() -> Server {
 }
 
 fn build(champion: &str) -> Query {
-    Query::Build { champion: champion.into(), position: "adc".into() }
+    Query::Build {
+        champion: champion.into(),
+        position: "adc".into(),
+    }
 }
 
 #[test]
@@ -58,8 +61,14 @@ fn champion_names_become_opgg_keys() {
 fn compact_replies_parse_into_named_fields() {
     let v = parse_compact(ANALYSIS).unwrap();
     assert_eq!(v["data"]["runes"]["primary_rune_ids"][0], 8008);
-    assert_eq!(v["data"]["runes"]["primary_rune_names"][2], "Legend: Bloodline");
-    assert_eq!(parse_compact(SYNERGIES).unwrap()["data"]["synergies"][1]["synergy_champion_name"], "Nunu & Willump");
+    assert_eq!(
+        v["data"]["runes"]["primary_rune_names"][2],
+        "Legend: Bloodline"
+    );
+    assert_eq!(
+        parse_compact(SYNERGIES).unwrap()["data"]["synergies"][1]["synergy_champion_name"],
+        "Nunu & Willump"
+    );
     assert!(parse_compact("Internal error").is_none());
     assert!(parse_compact("class A: x\n\nA([1,").is_none());
     assert!(parse_compact(&format!("class A: x\n\nA({}", "[".repeat(100_000))).is_none());
@@ -69,24 +78,58 @@ fn compact_replies_parse_into_named_fields() {
 async fn queries_become_typed_data() {
     let server = fake().await;
     let opgg = Opgg::new(&server.url, None);
-    let Data::Pages(pages) = opgg.fetch(&build("Jinx")).await.data else { panic!() };
+    let Data::Pages(pages) = opgg.fetch(&build("Jinx")).await.data else {
+        panic!()
+    };
     assert_eq!(pages[0].page.primary, [8008, 8009, 9103, 8017]);
-    assert_eq!((pages[0].spells, pages[0].games, pages[0].wins), ([4, 21], 42642, 21657));
+    assert_eq!(
+        (pages[0].spells, pages[0].games, pages[0].wins),
+        ([4, 21], 42642, 21657)
+    );
 
-    let q = Query::Synergies { champion: "Lulu".into(), position: "support".into(), partner: "adc".into() };
-    let Data::Rows(rows) = opgg.fetch(&q).await.data else { panic!() };
-    assert_eq!((rows[0].champion.as_str(), rows[0].games, rows[0].wins), ("Kai'Sa", 9262, 4987));
+    let q = Query::Synergies {
+        champion: "Lulu".into(),
+        position: "support".into(),
+        partner: "adc".into(),
+    };
+    let Data::Rows(rows) = opgg.fetch(&q).await.data else {
+        panic!()
+    };
+    assert_eq!(
+        (rows[0].champion.as_str(), rows[0].games, rows[0].wins),
+        ("Kai'Sa", 9262, 4987)
+    );
 
-    let q = Query::Matchups { champion: "Jinx".into(), position: "adc".into(), opponent: "Caitlyn".into() };
-    let Data::Rows(rows) = opgg.fetch(&q).await.data else { panic!() };
+    let q = Query::Matchups {
+        champion: "Jinx".into(),
+        position: "adc".into(),
+        opponent: "Caitlyn".into(),
+    };
+    let Data::Rows(rows) = opgg.fetch(&q).await.data else {
+        panic!()
+    };
     assert_eq!(rows.len(), 1);
 
-    let q = Query::MatchupBuild { champion: "Jinx".into(), opponent: "Caitlyn".into(), position: "adc".into() };
-    let Data::Pages(pages) = opgg.fetch(&q).await.data else { panic!() };
-    assert_eq!((pages[0].page.shards, pages[0].spells), ([5008, 5008, 5001], [4, 7]));
+    let q = Query::MatchupBuild {
+        champion: "Jinx".into(),
+        opponent: "Caitlyn".into(),
+        position: "adc".into(),
+    };
+    let Data::Pages(pages) = opgg.fetch(&q).await.data else {
+        panic!()
+    };
+    assert_eq!(
+        (pages[0].page.shards, pages[0].spells),
+        ([5008, 5008, 5001], [4, 7])
+    );
 
-    let q = Query::Pool { riot_id: "Duo Name#EUW".into(), region: "EUW".into() };
-    let Data::Rows(rows) = opgg.fetch(&q).await.data else { panic!() };
+    let q = Query::Pool {
+        riot_id: "Duo Name#EUW".into(),
+        region: "EUW".into(),
+    };
+    let Data::Rows(rows) = opgg.fetch(&q).await.data else {
+        panic!()
+    };
     assert_eq!(rows[0].champion, "Lulu");
     let sent: Value = serde_json::from_str(&server.seen().last().unwrap().body).unwrap();
     assert_eq!(sent["params"]["arguments"]["game_name"], "Duo Name");
@@ -104,8 +147,14 @@ async fn builds_come_from_the_champion_wide_analysis() {
 async fn errors_are_missing_data_not_zeroes() {
     let server = Server::start(|_| (200, reply("Internal error"))).await;
     let opgg = Opgg::new(&server.url, None);
-    assert!(matches!(opgg.fetch(&build("Nope")).await.data, Data::Missing(_)));
-    let bad = Query::Pool { riot_id: "no tag".into(), region: "EUW".into() };
+    assert!(matches!(
+        opgg.fetch(&build("Nope")).await.data,
+        Data::Missing(_)
+    ));
+    let bad = Query::Pool {
+        riot_id: "no tag".into(),
+        region: "EUW".into(),
+    };
     assert!(matches!(opgg.fetch(&bad).await.data, Data::Missing(_)));
 }
 
@@ -125,5 +174,8 @@ async fn the_cache_saves_calls_and_covers_an_outage() {
     let old = Opgg::new(&server.url, Some(dir)).max_age(std::time::Duration::ZERO);
     let third = old.fetch(&build("Jinx")).await;
     assert_eq!((third.stale, third.data), (true, first.data));
-    assert!(matches!(old.fetch(&build("Ashe")).await.data, Data::Missing(_)));
+    assert!(matches!(
+        old.fetch(&build("Ashe")).await.data,
+        Data::Missing(_)
+    ));
 }

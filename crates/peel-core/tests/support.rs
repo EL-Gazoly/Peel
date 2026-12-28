@@ -4,7 +4,7 @@ use peel_core::{
     draft::Draft,
     lane,
     stats::{Facts, Row},
-    support::{suggest, Context, Advice},
+    support::{suggest, Advice, Context},
     traits::Traits,
 };
 
@@ -31,7 +31,12 @@ fn only_support_champions_they_play_and_that_are_free() {
     let mut d = draft(0, 0, &[THRESH]);
     d.banned = vec![MORGANA];
     // Zed is in the profile but is not a support.
-    let pool = [row("Lulu", 40, 55.0), row("Zed", 90, 60.0), row("Thresh", 80, 55.0), row("Morgana", 50, 55.0)];
+    let pool = [
+        row("Lulu", 40, 55.0),
+        row("Zed", 90, 60.0),
+        row("Thresh", 80, 55.0),
+        row("Morgana", 50, 55.0),
+    ];
     let a = run(&d, &Facts::default(), Some(&pool), &[LEONA]);
     assert_eq!(ids(&a), vec![LULU]);
     assert!(a.from_profile);
@@ -66,7 +71,10 @@ fn matchup_numbers_and_pairing_order_them() {
     let a = run(&d, &f, None, &[LEONA, LULU]);
     assert_eq!(ids(&a), vec![LULU, LEONA]);
     assert!(a.suggestions[0].reasons.iter().any(|r| r.contains("Jinx")));
-    assert_eq!((a.suggestions[0].games, a.suggestions[0].thin), (4000, false));
+    assert_eq!(
+        (a.suggestions[0].games, a.suggestions[0].thin),
+        (4000, false)
+    );
 }
 
 #[test]
