@@ -1,0 +1,19 @@
+# Peel: build roadmap
+
+Owner's instruction (2026-12-28): build the whole app unattended, one new session per stage.
+This replaces the stage 1 plan's "stop and discuss" step. Checks that need the owner's Mac, League,
+accounts or money are not run: write them up in `docs/superpowers/results/owner-checks.md`.
+
+| Stage | Scope | Plan |
+|---|---|---|
+| 1 | Scaffold (Cargo workspace, Tauri 2 + Svelte), League client and draft reading, test probes, strip window, CI builds for macOS and Windows | `2026-12-28-peel-stage-1-tests.md` |
+| 2 | ADC groups and settings, data layer (OP.GG, Data Dragon), rules and AI picks, support suggestion, thin-data reasoning, runes and spells with auto-apply | write it in the stage |
+| 3 | Game feed, items, game plan, watch-out card, fed players, recall, timers, jungle reminders, strip, live switches (off by default) | write it in the stage |
+| 4 | Lookup box, post-game review, group helper, freshness label, opens with League, logo and UI polish, memory use, role foundation check | write it in the stage |
+| 5 | README, `docs/documentation.md`, `docs/how-it-works.html` with diagrams, final review | stage 1 plan, task 7 |
+
+Logo: provide original proposals in `docs/design/` for the owner to approve.
+
+## Handover
+Each stage ends by adding a short entry to `docs/superpowers/results/progress.md`: done, not verified,
+and anything the next stage must know. Commit and push small, so work survives if a session stops early.
