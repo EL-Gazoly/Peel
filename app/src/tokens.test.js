@@ -22,13 +22,22 @@ function contrast(a, b) {
 const PAIRS = [
   // foreground, background, minimum
   ["text", "bg", 4.5],
-  ["text", "surface", 4.5],
+  ["text", "surface", 7], // picks, runes and items are read at a glance
   ["text", "surface-active", 4.5],
   ["danger", "bg", 4.5],
   ["text", "strip-bg", 7], // read at a glance
   ["border", "bg", 3],
   ["border", "surface", 3],
   ["focus", "bg", 3],
+  ["focus", "surface", 3],
+  ["muted", "bg", 4.5],
+  ["muted", "surface", 4.5],
+  ["muted", "surface-active", 4.5],
+  ["warn", "bg", 4.5],
+  ["warn", "surface", 4.5],
+  ["bg", "warn", 4.5], // the mark inside a warning
+  ["bg", "border", 4.5], // primary button
+  ["danger", "surface", 4.5],
   ["border", "strip-bg", 3],
 ];
 

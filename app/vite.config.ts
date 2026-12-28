@@ -5,5 +5,5 @@ export default defineConfig({
   plugins: [svelte()],
   clearScreen: false,
   server: { port: 1420, strictPort: true },
-  build: { sourcemap: false, target: "safari15" },
+  build: { sourcemap: false, target: "safari16" },
 });

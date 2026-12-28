@@ -8,6 +8,8 @@
   --border: #c8a050;
   --focus: #5fd0c4;
   --danger: #ffa08f;
+  --warn: #f0c46c;
+  --muted: #a7b0ba; /* labels only */
 
   /* 8-point grid; 4 is the half step for text spacing only. */
   --space-half: 4px;
@@ -17,6 +19,10 @@
   --space-5: 40px;
 
   --button-width: 120px;
+  --button-wide: 240px;
+  --portrait-large: 64px;
+  --portrait: 48px;
+  --icon: 32px;
 
   /* The design's type scale: the only sizes allowed. */
   --type-display: 700 32px/40px system-ui, sans-serif;

@@ -1,0 +1,27 @@
+<script lang="ts">
+  import { appear } from "../motion";
+  import type { Snapshot } from "../types";
+
+  let { snapshot, openSettings }: { snapshot: Snapshot; openSettings: () => void } = $props();
+  const view = $derived(snapshot.view);
+  const noGroups = $derived(!(snapshot.settings.role_groups[snapshot.settings.role] ?? []).some((g) => g.length));
+</script>
+
+<section class="panel stack idle" {@attach appear}>
+  <h2>{view.message ?? "Waiting for champion select."}</h2>
+  {#if noGroups}
+    <p>Peel only suggests ADCs from your own three groups, and you have not chosen any yet.</p>
+    <p><button class="primary wide" onclick={openSettings}>Choose your ADCs</button></p>
+  {:else if view.status === "waiting"}
+    <p>Picks, runes and the support suggestion appear here on their own.</p>
+  {/if}
+  {#if !snapshot.has_key}
+    <p>Without an Anthropic key, advice comes from statistics and fixed rules. You can add one in Settings.</p>
+  {/if}
+</section>
+
+<style>
+  .idle {
+    max-width: 640px;
+  }
+</style>

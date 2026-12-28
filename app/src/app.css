@@ -1,0 +1,141 @@
+/* Shared pieces. Everything sits under `.app`, so the clear strip window is untouched. */
+.app {
+  box-sizing: border-box;
+  min-height: 100vh;
+  padding: var(--space-3);
+  background: var(--bg);
+  color: var(--text);
+  font: var(--type-body);
+  font-variant-numeric: tabular-nums;
+  container-type: inline-size;
+}
+.app *,
+.app *::before,
+.app *::after {
+  box-sizing: border-box;
+}
+.app h1,
+.app h2,
+.app h3,
+.app p,
+.app ul {
+  margin: 0;
+  padding: 0;
+}
+.app ul {
+  list-style: none;
+}
+.app h1 {
+  font: var(--type-title);
+}
+.app h2 {
+  font: var(--type-heading);
+}
+.app h3 {
+  font: var(--type-body-large);
+}
+.app .caption {
+  font: var(--type-caption);
+  color: var(--muted);
+}
+.app .stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.app .tight {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.app .row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+.app .panel {
+  background: var(--surface);
+  border-radius: var(--space-1);
+  padding: var(--space-2);
+}
+/* A word and a mark, so colour is never the only signal. */
+.app .warning {
+  display: flex;
+  gap: var(--space-1);
+  color: var(--warn);
+}
+.app .warning::before {
+  content: "!";
+  flex: none;
+  width: var(--space-2);
+  height: var(--space-2);
+  margin-top: var(--space-half);
+  border-radius: 50%;
+  background: var(--warn);
+  color: var(--bg);
+  font: var(--type-caption);
+  text-align: center;
+}
+/* Borders are shadows so that they take no space and nothing leaves the grid. */
+.app button,
+.app input,
+.app select {
+  height: var(--space-5);
+  margin: 0;
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--space-half);
+  box-shadow: inset 0 0 0 1px var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font: var(--type-body);
+}
+.app button {
+  width: var(--button-width);
+  cursor: pointer;
+  transition: transform var(--motion-fast);
+}
+.app button.wide {
+  width: var(--button-wide);
+}
+.app button:hover {
+  background: var(--surface-active);
+}
+.app button:active {
+  transform: scale(0.96);
+}
+.app button.primary {
+  background: var(--border);
+  color: var(--bg);
+  font: var(--type-body-large);
+}
+.app button:disabled {
+  cursor: default;
+  background: var(--surface);
+  color: var(--muted);
+}
+.app input[type="checkbox"],
+.app input[type="radio"] {
+  width: var(--space-2);
+  height: var(--space-2);
+  padding: 0;
+  box-shadow: none;
+  accent-color: var(--border);
+}
+.app input[type="range"] {
+  padding: 0;
+  box-shadow: none;
+  accent-color: var(--border);
+}
+.app label.check {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: var(--space-5);
+  cursor: pointer;
+}
+.app :focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}

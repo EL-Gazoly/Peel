@@ -1,0 +1,144 @@
+// Fixed champion selects for tests and screenshots. Not real statistics.
+import type { Champ, Icon, Settings, Snapshot, View } from "./types";
+
+const champ = (id: number, name: string, key = name): Champ => ({ id, name, image: `champion/${key}` });
+const jinx = champ(222, "Jinx");
+const kaisa = champ(145, "Kai'Sa", "Kaisa");
+const missFortune = champ(21, "Miss Fortune", "MissFortune");
+const ezreal = champ(81, "Ezreal");
+const caitlyn = champ(51, "Caitlyn");
+const lux = champ(99, "Lux");
+const lulu = champ(117, "Lulu");
+const thresh = champ(412, "Thresh");
+const nautilus = champ(111, "Nautilus");
+
+const rune = (id: number, name: string, changed = false): Icon => ({ id, name, image: `rune/${id}`, changed });
+const shard = (id: number, name: string): Icon => ({ id, name, image: `shard/${id}`, changed: false });
+const spell = (id: number, name: string, changed = false): Icon => ({ id, name, image: `spell/${id}`, changed });
+
+const settings: Settings = {
+  role: "adc",
+  role_groups: { adc: [[222, 145], [21], [81]] },
+  support_riot_id: "Duo Partner#EUW",
+  support_pool: [117, 412, 111],
+  screen_inches: 34,
+  strip_scale: 1,
+  text_scale: 100,
+  animations: false,
+  auto_apply: true,
+  flash_on_f: true,
+  ai_model: "claude-sonnet-5-6",
+  overwrite_page: null,
+};
+
+const select: View = {
+  status: "select",
+  message: null,
+  notices: [],
+  patch: "16.24.1",
+  pick: {
+    best: {
+      champion: kaisa,
+      group: "main",
+      reasons: [
+        "Her dash and shield give a way out when Lux lands a root, which the other choices lack.",
+        "Wins 51% of 12,480 games against Caitlyn.",
+        "Caitlyn and Lux can poke this range down.",
+      ],
+      thin: true,
+      games: 12480,
+    },
+    others: [
+      { champion: jinx, group: "main", reasons: ["Wins 52% of 19,241 games against Caitlyn."], thin: true, games: 19241 },
+      { champion: missFortune, group: "secondary", reasons: ["Heavy crowd control in lane and little way to dodge it."], thin: true, games: 8011 },
+      { champion: ezreal, group: "third", reasons: ["Can get away when Lux goes in."], thin: true, games: 15230 },
+    ],
+    source: "ai",
+    message: null,
+    thinking: false,
+  },
+  support: {
+    suggestions: [
+      { champion: thresh, group: "", reasons: ["Wins 52% of 9,877 games against Lux.", "Wins 54% with your Jinx."], thin: false, games: 9877 },
+      { champion: nautilus, group: "", reasons: ["Can jump on Lux."], thin: true, games: 0 },
+      { champion: lulu, group: "", reasons: ["Comfort: 63 games, 49% won."], thin: false, games: 9156 },
+    ],
+    message: null,
+    note: "From your saved support's profile (their name is hidden here).",
+  },
+  lane: { enemy_adc: caitlyn, enemy_support: lux, guessed: true, enemies: [caitlyn, lux] },
+  runes: {
+    champion: kaisa,
+    primary_tree: rune(8000, "Precision"),
+    primary: [rune(8008, "Lethal Tempo"), rune(8009, "Presence of Mind"), rune(9103, "Legend: Bloodline"), rune(8014, "Coup de Grace", true)],
+    secondary_tree: rune(8300, "Inspiration"),
+    secondary: [rune(8345, "Biscuit Delivery", true), rune(8321, "Cash Back")],
+    shards: [shard(5005, "Attack Speed"), shard(5008, "Adaptive Force"), shard(5011, "Health")],
+    spells: [spell(7, "Heal", true), spell(4, "Flash")],
+    source: "ai",
+    reason: "Caitlyn and Lux trade from range, so take Biscuits and Heal to last the lane.",
+    games: 42642,
+    frozen: true,
+    applied: true,
+    applying: false,
+    error: null,
+  },
+  games: 12480,
+  low_data: true,
+};
+
+const champions = [caitlyn, ezreal, jinx, kaisa, lulu, lux, missFortune, nautilus, thresh];
+
+const base: Snapshot = { view: select, settings, champions, pages_needed: [], has_key: true, client_found: true };
+
+const idle = (status: View["status"], message: string): View => ({
+  ...select,
+  status,
+  message,
+  pick: { best: null, others: [], source: "", message: null, thinking: false },
+  runes: null,
+});
+
+export function scene(name: string | null): Snapshot {
+  switch (name) {
+    case "select":
+      return base;
+    case "problems":
+      // Everything that can go wrong at once.
+      return {
+        ...base,
+        has_key: false,
+        pages_needed: [
+          { id: 1, name: "My Jinx page" },
+          { id: 2, name: "Ability Power" },
+        ],
+        view: {
+          ...select,
+          notices: [
+            "No Anthropic key: advice comes from data and rules only.",
+            "OP.GG could not be reached: some numbers are from an earlier visit.",
+          ],
+          pick: { best: null, others: [], source: "data", message: "Every champion in your groups is banned or taken.", thinking: false },
+          support: { suggestions: [], message: "Your support has locked in.", note: null },
+          lane: { enemy_adc: null, enemy_support: null, guessed: false, enemies: [] },
+          runes: select.runes && { ...select.runes, applied: false, source: "data", reason: null, error: "All rune pages are in use. Choose one for Peel." },
+        },
+      };
+    case "settings":
+      return base;
+    case "quiet":
+      return { ...base, view: idle("quiet", "You are assigned jungle, and Peel only advises the ADC for now.") };
+    case "game":
+      return { ...base, view: idle("in_game", "You are in a game. Live help arrives in a later version.") };
+    case "first":
+      return {
+        ...base,
+        client_found: false,
+        has_key: false,
+        settings: { ...settings, role_groups: {}, support_riot_id: "", support_pool: [] },
+        view: idle("waiting", "Waiting for League to start."),
+      };
+    default:
+      return { ...base, view: idle("waiting", "Waiting for champion select.") };
+  }
+}
