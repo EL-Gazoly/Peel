@@ -55,7 +55,8 @@ Proportional memory of the app and its web processes; processor as a share of on
 - Group helper compares neighbouring groups only and shows the widest gap; "Keep both" is remembered.
 - The lookup box treats a champion that is only a support as support; all others as ADC.
 - Window position is remembered (`tauri-plugin-window-state`), so it reopens on your second screen.
-- No restyle and no Impeccable: waiting for your choice of look.
+- No restyle and no Impeccable here: you recorded the approved look while this stage ran, and it has its own
+  stage (4b).
 
 ## Not done from the design
-- The text-size and animation settings were already there; the runes column is still long (waits for the new look).
+- The text-size and animation settings were already there; the runes column is still long (stage 4b).

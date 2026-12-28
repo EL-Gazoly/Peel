@@ -99,7 +99,10 @@
 **Not verified:** `owner-checks.md`, checks 13 to 16, and everything before them.
 
 **For stage 5**
-- Not restyled, Impeccable not run: the owner has not chosen a look or a logo.
+- The owner added the approved look and stage 4b during this stage. Not restyled and Impeccable not run here.
+  Lookup, reviews (`lib/Reviews.svelte`), group helper and the freshness label need the look too. The logo is
+  still to be chosen.
+- The approved champion select shows a skill order: nothing fetches one yet.
 - The window is created in code (`app/src-tauri/src/window.rs`); `tauri.conf.json` has `create: false`.
 - `spikes/measure-linux.py` runs the built app against a fake League client and game, and takes screenshots.
 - README, documentation and how-it-works are still to do.

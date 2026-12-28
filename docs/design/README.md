@@ -8,8 +8,8 @@
 | B | `logo-b-rind.svg` | One peeled strip that spells P and curls round a core | Carries the name; the most its own | Thinnest at 16 |
 | C | `logo-c-bow.svg` | A prow parting what comes, the carry behind it | Strongest at 16 and in one tone | A common shape ("home", "up") |
 
-My pick would be B. All are drawn from scratch; none copies Riot's marks. The colours are the current tokens and
-should follow whatever look you choose.
+My pick would be B. All are drawn from scratch; none copies Riot's marks. The colours are the old tokens: the chosen
+one should be recoloured for the approved look.
 
 **Nothing has changed in the app**: it still has the placeholder icon. To put one in, tell a session which; it runs
 `npx tauri icon ../docs/design/<file>` in `app/` and copies the SVG over `app/src-tauri/icon.svg`.
