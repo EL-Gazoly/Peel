@@ -28,7 +28,7 @@ export type View = {
   patch: string;
   pick: { best: Card | null; others: Card[]; source: string; message: string | null; thinking: boolean };
   support: { suggestions: Card[]; message: string | null; note: string | null };
-  lane: { enemy_adc: Champ | null; enemy_support: Champ | null; guessed: boolean; note: string | null; enemies: Champ[] };
+  lane: { my_support: Champ | null; enemy_adc: Champ | null; enemy_support: Champ | null; guessed: boolean; note: string | null; enemies: Champ[] };
   runes: Runes | null;
   games: number;
   low_data: boolean;

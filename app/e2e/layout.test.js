@@ -40,6 +40,8 @@ async function measure(address, width, height) {
     };
     const all = [...document.querySelectorAll(`${boxes}, ${text}`)].filter((el) => el.getClientRects().length);
     return {
+      // The system's own dropdown is light on some platforms and hides our text.
+      native: [...document.querySelectorAll("select")].filter((el) => getComputedStyle(el).appearance !== "none").length,
       sideways: document.documentElement.scrollWidth > innerWidth,
       scrolls: document.documentElement.scrollHeight > innerHeight,
       boxes: all.filter((el) => el.matches(boxes)).map(rect),
@@ -70,6 +72,7 @@ const onGrid = (item, keys) => {
 
 function checkCommon(page) {
   assert.deepEqual(page.errors, []);
+  assert.equal(page.native, 0, "a dropdown uses the system's look");
   assert.equal(page.sideways, false, "scrolls sideways");
   assert.deepEqual(page.clipped, [], "clipped text");
   for (const { name, type } of page.types) assert.ok(SCALE.includes(type), `${name}: ${type} is not on the type scale`);

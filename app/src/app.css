@@ -2,6 +2,7 @@
 .app {
   box-sizing: border-box;
   min-height: 100vh;
+  color-scheme: dark;
   padding: var(--space-3);
   background: var(--bg);
   color: var(--text);
@@ -90,6 +91,15 @@
   background: var(--surface);
   color: var(--text);
   font: var(--type-body);
+}
+.app select {
+  appearance: none;
+  padding-right: var(--space-5);
+  /* The arrow, drawn so that it takes the theme's colour. */
+  background:
+    linear-gradient(45deg, transparent 50%, var(--text) 50%) right 20px center / 4px 4px no-repeat,
+    linear-gradient(-45deg, transparent 50%, var(--text) 50%) right 16px center / 4px 4px no-repeat,
+    var(--surface);
 }
 .app button {
   width: var(--button-width);

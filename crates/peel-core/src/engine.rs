@@ -848,6 +848,10 @@ impl Engine {
     fn lane_view(&self) -> LaneView {
         let lane = self.lane();
         LaneView {
+            my_support: self
+                .partner_player()
+                .and_then(|p| p.champion_id.or(p.hover))
+                .map(|id| self.champ(id)),
             enemy_adc: lane.adc.map(|id| self.champ(id)),
             enemy_support: lane.support.map(|id| self.champ(id)),
             guessed: lane.guessed,

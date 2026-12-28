@@ -326,6 +326,15 @@ fn an_edited_page_is_not_overwritten_by_a_later_refresh() {
 }
 
 #[test]
+fn the_lane_header_shows_the_support_who_is_actually_there() {
+    let mut e = engine(false, false);
+    drive(&mut e, &draft(0, LULU, &[DRAVEN]), at(0));
+    assert_eq!(e.view().lane.my_support.unwrap().id, LULU);
+    drive(&mut e, &draft(0, 0, &[DRAVEN]), at(1));
+    assert!(e.view().lane.my_support.is_none());
+}
+
+#[test]
 fn thin_data_is_labelled() {
     let mut e = engine(false, false);
     drive(&mut e, &draft(0, 0, &[LUX, MORGANA]), at(0));

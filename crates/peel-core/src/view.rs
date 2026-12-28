@@ -41,6 +41,8 @@ pub struct SupportView {
 
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct LaneView {
+    /// The ally in the support position, once they show a champion.
+    pub my_support: Option<Champ>,
     pub enemy_adc: Option<Champ>,
     pub enemy_support: Option<Champ>,
     pub guessed: bool,
