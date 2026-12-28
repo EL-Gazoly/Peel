@@ -38,10 +38,11 @@ For developers: [`docs/documentation.md`](docs/documentation.md).
 ## Install
 
 ### Get the build from GitHub
-Every code change is built for macOS and Windows by GitHub Actions.
+GitHub Actions builds Windows on every code change. The macOS build runs only when started by hand,
+because GitHub often has no free Mac machine.
 
 1. Sign in to GitHub and open the repository's **Actions** tab, then **build**.
-2. Open the newest run with a green tick.
+2. Open the newest run with a green tick. For macOS, click **Run workflow** first and wait for that run.
 3. At the bottom, under **Artifacts**, download `peel-macOS` or `peel-Windows`. Each is a zip.
 
 The builds are **not signed**, so both systems warn you. Artifacts expire after 90 days.
@@ -200,9 +201,9 @@ npm run test:layout                          # layout in a browser, and the sett
 cd ../spikes && npm ci && npm test           # the early probe scripts
 ```
 
-None of these calls a paid service or needs League. On macOS and Windows CI runs the
-format, Clippy, Rust tests, `npm test` and `npm run check`
-checks. It does not run the layout or probe-script tests.
+None of these calls a paid service or needs League. CI runs the format, Clippy,
+Rust tests, `npm test`, `npm run check` and layout tests, on Windows (and macOS on manual runs). It does
+not run the probe-script tests.
 
 **Live data checks** (free, need the internet, no League):
 

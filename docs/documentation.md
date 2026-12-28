@@ -159,8 +159,8 @@ Commands are in the [README](../README.md#tests-and-screenshots).
 Add a new screen or state to `app/src/scenes.ts` and to `SCENES` in the layout test.
 
 **CI** (`.github/workflows/build.yml`): on a push to `main` that changes more than `docs/**` and `*.md`, on
-macOS and Windows: screen tests, type check, build, `cargo fmt --check`, Clippy, `cargo test`, installers
-uploaded as artifacts. The layout tests are not run there.
+Windows (manual runs add macOS): screen tests, type check, layout tests, build, `cargo fmt --check`, Clippy, `cargo test`, installers
+uploaded as artifacts.
 
 No test has used a real League client, game, keychain or Anthropic request.
 

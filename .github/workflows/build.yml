@@ -20,7 +20,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest]
+        # GitHub often has no free Mac runner, which failed pushes without running a step. Mac is manual only.
+        os: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["macos-latest","windows-latest"]' || '["windows-latest"]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -35,6 +36,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Install and check the screens
         working-directory: app
+        # PowerShell, the Windows default, ignores every failure but the last command's.
+        shell: bash
         run: |
           npm ci
           npm test
