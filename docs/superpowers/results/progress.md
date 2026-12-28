@@ -58,3 +58,12 @@
 - CI's Rust is newer than the container's may be: check `rustup` before relying on a local Clippy pass.
 - Before the live features: read Riot's policy pages (still not read).
 
+**Look (noted after stage 2)**
+- The owner does not like the current look; a new visual direction follows once they pick one. Stage 2 did no
+  further styling. Replace `app/src/app.css`, `tokens.css` and the `<style>` blocks; keep the components'
+  data wiring (`bridge.ts`, `types.ts`), the contrast test and `app/e2e/layout.test.js`.
+- For stage 4: the runes column is still much taller than the others; lay it out like League's rune screen
+  (both trees side by side, shards and spells below) for faster reading.
+- Preview scenes draw letter placeholders (no Riot images are committed). Check layouts with real icons too,
+  e.g. by serving the local Data Dragon cache for `/img/`.
+
