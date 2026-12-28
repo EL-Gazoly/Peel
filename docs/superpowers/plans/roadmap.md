@@ -17,3 +17,11 @@ Logo: provide original proposals in `docs/design/` for the owner to approve.
 ## Handover
 Each stage ends by adding a short entry to `docs/superpowers/results/progress.md`: done, not verified,
 and anything the next stage must know. Commit and push small, so work survives if a session stops early.
+
+## Stage 4 polish: Impeccable
+The owner asked for `pbakaus/impeccable` in the polish stage.
+1. Get it from https://github.com/pbakaus/impeccable only. Read its skill files and any scripts or hooks before
+   installing; if something runs code or sends data unexpectedly, do not install it and tell the owner.
+2. Install into the project (`.claude/`), pinned to the reviewed commit, and record that commit here.
+3. Run its audit and polish steps on every screen and the strip. The design's rules override its suggestions.
+4. Commit it separately from the UI changes it leads to.
