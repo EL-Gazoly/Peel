@@ -132,6 +132,13 @@ Use an installed build (not `tauri dev`: a development build adds no login item)
 ### 16. Logo
 - [ ] Pick one of the three in `docs/design/`, or say what to change.
 
+### 17. The new look
+- [ ] In a real champion select: your teammates and enemies, "Ask for …", the splash art, the build order and
+      the watch-out card match the game. On a 27-inch half screen, judge how much needs scrolling.
+- [ ] The colours of your champions look right (`app/src/pairs.js` holds every pair; say which to change).
+- [ ] Fonts and art look right on macOS and Windows.
+- [ ] The strip reads well over bright scenes.
+
 ### Spoken alerts
 Not built. They are only needed if check 10 fails in both full screen and Borderless. Tell a session if so.
 

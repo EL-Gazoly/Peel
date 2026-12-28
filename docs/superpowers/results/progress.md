@@ -106,3 +106,20 @@
 - The window is created in code (`app/src-tauri/src/window.rs`); `tauri.conf.json` has `create: false`.
 - `spikes/measure-linux.py` runs the built app against a fake League client and game, and takes screenshots.
 - README, documentation and how-it-works are still to do.
+
+## Stage 4b: the approved look (2026-12-28)
+
+**Done**
+- Every screen and the strip in the approved look, with splash art, champion colours and the shipped fonts.
+- New data for champion select: teams, verdict, lane plan, build and max order, watch-out, damage split, the
+  whole rune page. Results and what the reference shows that the app cannot: `stage-4b.md`.
+- Impeccable's audit and polish playbooks, text only (roadmap).
+
+**Not verified:** `owner-checks.md`, check 17, and everything before it.
+
+**Weight got worse:** on Linux, champion select 377 to 470 MB and a game 464 to 568 MB (`stage-4b.md`).
+
+**For stage 5**
+- `python3 spikes/screens.py <built app> docs/design/screens/local` screenshots every screen; the pictures hold
+  Riot art and stay uncommitted, so documentation must not include them.
+- README, documentation and how-it-works are still to do. The logo is still to be chosen.

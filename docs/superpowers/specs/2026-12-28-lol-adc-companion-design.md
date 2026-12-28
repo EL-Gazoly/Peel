@@ -212,13 +212,16 @@ Only these sizes, defined as tokens. Line heights sit on the 4-point step. Sizes
 
 | Token | Size / line | Weight | Use |
 |---|---|---|---|
-| hero | 64 / 72 | 800 | The pick's name in champion select |
-| display | 32 / 40 | 700 | The pick elsewhere, the verdict |
-| title | 24 / 32 | 600 | Screen titles, next item on the strip |
-| heading | 20 / 28 | 600 | Panel headings |
-| body-large | 16 / 24 | 500 | Strip lines, runes, items |
-| body | 14 / 20 | 400 | Explanations |
-| caption | 12 / 16 | 500 | Labels and freshness only; never on the strip |
+| hero | 64 / 72 | Alegreya 800 | The pick's name in champion select, your champion's in a game |
+| display | 32 / 40 | Alegreya 800 | The verdict, the last game's result, a looked-up champion |
+| title | 24 / 32 | Alegreya 800 | Screen titles, next item on the strip |
+| heading | 20 / 28 | Alegreya 800 | Panel headings |
+| name | 16 / 24 | Alegreya 800 | Champion, skill and rune tree names |
+| body-large | 16 / 24 | Alegreya Sans 500 or 700 | Strip lines, reasons |
+| body | 14 / 20 | Alegreya Sans 500 or 700 | Explanations, buttons |
+| caption | 12 / 16 | Alegreya Sans 500 | Labels and freshness only; never on the strip |
+
+Stage 4b set the weights to the three the approved fonts are shipped in.
 
 - Nothing below 12. Numbers use tabular figures so timers and gold do not jump.
 - A text-size setting and screen density scale the whole set together, keeping the grid.
