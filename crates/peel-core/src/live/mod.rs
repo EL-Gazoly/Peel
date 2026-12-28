@@ -330,9 +330,8 @@ impl Session {
             return Vec::new();
         };
         let mut effects = Vec::new();
-        let items = self
-            .switches
-            .items
+        // Recall advice also needs to know what the player is saving for.
+        let items = (self.switches.items || self.switches.recall)
             .then(|| self.items_query(&matchup))
             .flatten();
         let lane = self
@@ -463,20 +462,10 @@ impl Session {
             self.alerts.clear();
             return;
         }
-        let next = self
-            .switches
-            .items
+        let next = (self.switches.items || self.switches.recall)
             .then(|| self.build())
             .flatten()
             .and_then(|b| b.next);
-        // Recall advice wants to know the next item even with the item list off.
-        let next = next.or_else(|| {
-            self.switches
-                .recall
-                .then(|| self.build())
-                .flatten()
-                .and_then(|b| b.next)
-        });
         if let Some(game) = &self.game {
             self.alerts = self.watcher.alerts(
                 game,

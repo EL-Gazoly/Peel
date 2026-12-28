@@ -192,3 +192,24 @@ fn another_role_or_map_gets_no_advice() {
     session.on_feed(Some(parsed(&g)));
     assert!(session.view().unwrap().message.unwrap().contains("Rift"));
 }
+
+#[test]
+fn recall_advice_knows_the_next_item_with_the_item_list_off() {
+    let only_recall = Switches {
+        recall: true,
+        ..Switches::default()
+    };
+    let mut session = session(only_recall, false);
+    let mut g = game(700.0);
+    g["activePlayer"]["currentGold"] = json!(4000.0);
+    live::event(&mut g, "DragonKill", 650.0, "Ally 1", "Fire");
+    session.on_feed(Some(parsed(&g)));
+    serve(&mut session);
+    let view = session.view().unwrap();
+    assert!(view.items.is_none());
+    assert!(
+        view.alerts[0].text.contains("Kraken Slayer"),
+        "{:?}",
+        view.alerts
+    );
+}

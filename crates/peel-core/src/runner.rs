@@ -110,6 +110,8 @@ struct Runner {
     match_round: u64,
     fix: Correction,
     in_game: bool,
+    /// Looks in a row that the feed did not answer, with the client closed.
+    misses: u8,
     feed: reqwest::Client,
     done: mpsc::UnboundedSender<Done>,
 }
@@ -143,6 +145,7 @@ pub async fn run(
         match_round: 0,
         fix: Correction::default(),
         in_game: false,
+        misses: 0,
         feed: lcu::loopback_client().expect("the TLS backend is built in"),
         done,
     };
@@ -216,12 +219,17 @@ impl Runner {
         let Some((league, (phase, map))) = found else {
             self.lose_client();
             // Some players close the client during a game.
-            return if self.read_game().await {
-                IDLE
-            } else {
-                self.end_match();
-                ABSENT
-            };
+            if self.read_game().await {
+                self.misses = 0;
+                return IDLE;
+            }
+            // One unanswered look should not throw the game away.
+            self.misses = self.misses.saturating_add(1);
+            if self.in_game && self.misses < 3 {
+                return IDLE;
+            }
+            self.end_match();
+            return ABSENT;
         };
         if self.league.is_none() || self.me.is_none() {
             self.me = league.me().await;

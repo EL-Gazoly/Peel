@@ -10,6 +10,7 @@
     next: "Next: Lord Dominik's Regards (900)",
     lines: ["Dragon at 10:00: push your wave, then move", "Clicks and keys go to League, not to this box"],
   };
+  const drag = mode === "-move" ? "" : undefined;
   let snapshot = $state<Snapshot | null>(null);
   const strip = $derived.by(() => {
     if (mode === "-test") return sample;
@@ -25,11 +26,12 @@
 
 <!-- Nothing to say, nothing drawn: the window stays clear. -->
 {#if strip.next || strip.lines.length}
-  <div class="strip" data-tauri-drag-region={mode === "-move" ? "deep" : undefined}>
+  <!-- Each element needs the mark: Tauri drags only by the one that was pressed. -->
+  <div class="strip" data-tauri-drag-region={drag}>
     {#if strip.next}
-      {#key strip.next}<p class="next" {@attach appear}>{strip.next}</p>{/key}
+      {#key strip.next}<p class="next" data-tauri-drag-region={drag} {@attach appear}>{strip.next}</p>{/key}
     {/if}
-    {#each strip.lines as line (line)}<p {@attach appear}>{line}</p>{/each}
+    {#each strip.lines as line (line)}<p data-tauri-drag-region={drag} {@attach appear}>{line}</p>{/each}
   </div>
 {/if}
 

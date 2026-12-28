@@ -5,18 +5,20 @@ use serde_json::Value;
 
 const SHOWN: usize = 3;
 /// Words that mean the ability takes control away.
-const HARD: [&str; 12] = [
+const HARD: [&str; 16] = [
     "stun", "root", "knock", "airborne", "charm", "fear", "suppress", "pull", "taunt", "asleep",
-    "silenc", "ground",
+    "silenc", "grounded", "bind", "immobil", "entangl", "snare",
 ];
 const REACH: [&str; 3] = ["dash", "leap", "blink"];
+/// Sentences about the caster's own side, or their own recoil, are no threat.
+const HARMLESS: [&str; 3] = ["allies", "allied", "recoil"];
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Ability {
     /// Q, W, E or R.
     pub key: char,
     pub name: String,
-    /// The first sentence of the game's description.
+    /// The sentence of the game's description that says why to watch for it.
     pub text: String,
     danger: u8,
 }
@@ -43,22 +45,13 @@ fn plain(text: &str) -> String {
     out
 }
 
-fn danger(key: char, description: &str) -> u8 {
-    let d = description.to_lowercase();
-    let mut score = 0;
-    if HARD.iter().any(|w| d.contains(w)) {
-        score += 4;
+fn danger(sentence: &str) -> u8 {
+    let d = sentence.to_lowercase();
+    if HARMLESS.iter().any(|w| d.contains(w)) {
+        return 0;
     }
-    if REACH.iter().any(|w| d.contains(w)) {
-        score += 2;
-    }
-    if d.contains("slow") {
-        score += 1;
-    }
-    if score > 0 && key == 'R' {
-        score += 1;
-    }
-    score
+    let has = |words: &[&str]| words.iter().any(|w| d.contains(w));
+    4 * u8::from(has(&HARD)) + 2 * u8::from(has(&REACH)) + u8::from(d.contains("slow"))
 }
 
 /// Reads a champion's `data/en_US/champion/{key}.json`.
@@ -76,14 +69,23 @@ pub fn parse(json: &str) -> Vec<Ability> {
         .zip(['Q', 'W', 'E', 'R'])
         .filter_map(|(spell, key)| {
             let full = plain(spell["description"].as_str()?);
-            let text = full
-                .split_once(". ")
-                .map_or(full.clone(), |(first, _)| format!("{first}."));
+            let sentences: Vec<&str> = full
+                .split_inclusive(". ")
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .collect();
+            // The first of the most dangerous sentences.
+            let (score, text) = sentences
+                .iter()
+                .enumerate()
+                .map(|(i, s)| (danger(s), std::cmp::Reverse(i), *s))
+                .max_by_key(|&(score, i, _)| (score, i))
+                .map_or((0, ""), |(score, _, s)| (score, s));
             Some(Ability {
                 key,
                 name: spell["name"].as_str()?.to_owned(),
-                danger: danger(key, &full),
-                text,
+                danger: score + u8::from(score >= 2 && key == 'R'),
+                text: text.to_owned(),
             })
         })
         .collect()

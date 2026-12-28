@@ -101,3 +101,18 @@ fn unknown_champions_do_not_break_the_plan() {
     assert!(lines.len() >= 3);
     assert!(lines.iter().any(|l| l.contains("jungler")));
 }
+
+#[test]
+fn the_shown_sentence_is_the_one_that_takes_control_away() {
+    // Real Data Dragon wording (16.24.1), shortened.
+    let a = champion([
+        "Fires a beam. Enemies in the center are stunned.",
+        "Throws out a lantern that shields allies. Allies can click it to dash to Thresh.",
+        "Fires a net to slow her target. The recoil knocks Caitlyn back.",
+        "Releases a sphere of light that binds two enemy units.",
+    ]);
+    assert_eq!(a[0].text, "Enemies in the center are stunned.");
+    let shown = watch_out(&[("X", &a)]);
+    let keys: Vec<char> = shown.iter().map(|w| w.key).collect();
+    assert_eq!(keys, ['R', 'Q']);
+}
