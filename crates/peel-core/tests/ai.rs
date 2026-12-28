@@ -1,0 +1,100 @@
+mod common;
+#[path = "common/server.rs"]
+mod server;
+
+use std::time::Duration;
+
+use common::*;
+use peel_core::ai::{Advisor, PickRequest, RuneRequest};
+use serde_json::{json, Value};
+use server::Server;
+
+fn message(stop: &str, text: &str) -> Vec<u8> {
+    json!({"id":"msg_1","type":"message","role":"assistant","model":"claude-sonnet-5-6",
+        "content":[{"type":"text","text":text}],"stop_reason":stop,"stop_sequence":null,
+        "usage":{"input_tokens":1,"output_tokens":1}})
+    .to_string()
+    .into_bytes()
+}
+
+async fn answering(status: u16, body: Vec<u8>) -> Server {
+    Server::start(move |_| (status, body.clone())).await
+}
+
+fn advisor(server: &Server, model: &str) -> Advisor {
+    Advisor::new("sk-test-key", model, Some(&server.url), Duration::from_secs(2)).unwrap()
+}
+
+fn pick_request() -> PickRequest {
+    PickRequest {
+        champions: vec!["Jinx".into(), "Ashe".into()],
+        context: "Draft so far".into(),
+    }
+}
+
+#[tokio::test]
+async fn a_pick_is_asked_with_a_schema_of_the_allowed_champions() {
+    let server = answering(200, message("end_turn", r#"{"champion":"Ashe","reason":"Range."}"#)).await;
+    let advice = advisor(&server, "claude-sonnet-5-6").pick(&pick_request()).await.unwrap();
+    assert_eq!((advice.champion.as_str(), advice.reason.as_str()), ("Ashe", "Range."));
+
+    let sent = &server.seen()[0];
+    assert!(sent.path.starts_with("/v1/messages"), "{}", sent.path);
+    assert!(sent.headers.contains("authorization: bearer sk-test-key"));
+    assert!(!sent.body.contains("sk-test-key"));
+    let body: Value = serde_json::from_str(&sent.body).unwrap();
+    assert_eq!(body["model"], "claude-sonnet-5-6");
+    assert_eq!(body["output_config"]["effort"], "low");
+    assert_eq!(
+        body["output_config"]["format"]["schema"]["properties"]["champion"]["enum"],
+        json!(["Jinx", "Ashe"])
+    );
+    assert_eq!(body["fallbacks"], "default", "a refusal is retried on the server");
+}
+
+#[tokio::test]
+async fn haiku_has_no_server_fallback_to_ask_for() {
+    let server = answering(200, message("end_turn", r#"{"champion":"Ashe","reason":"Range."}"#)).await;
+    advisor(&server, "claude-haiku-5-5").pick(&pick_request()).await.unwrap();
+    let body: Value = serde_json::from_str(&server.seen()[0].body).unwrap();
+    assert!(body.get("fallbacks").is_none());
+}
+
+#[tokio::test]
+async fn rune_answers_parse() {
+    let answer = r#"{"primary_tree":8000,"primary":[8008,8009,9103,8017],"secondary_tree":8300,
+        "secondary":[8313,8321],"shards":[5005,5008,5011],"spells":[4,21],"reason":"Standard."}"#;
+    let server = answering(200, message("end_turn", answer)).await;
+    let request = RuneRequest {
+        context: "Jinx into Caitlyn".into(),
+        pages: vec![build(8008, [4, 21], 100)],
+    };
+    let advice = advisor(&server, "claude-sonnet-5-6").runes(&request).await.unwrap();
+    assert_eq!((advice.page, advice.spells), (page(8008), [4, 21]));
+}
+
+#[tokio::test]
+async fn anything_but_a_finished_answer_is_an_error() {
+    let good = r#"{"champion":"Ashe","reason":"x"}"#;
+    for (status, body) in [
+        (200, message("refusal", good)),
+        (200, message("max_tokens", "{\"champion\":\"As")),
+        (200, message("schema_enforcement_failed", good)),
+        (200, message("end_turn", "I would pick Ashe.")),
+        (401, br#"{"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"}}"#.to_vec()),
+    ] {
+        let server = answering(status, body).await;
+        let result = advisor(&server, "claude-sonnet-5-6").pick(&pick_request()).await;
+        assert!(result.is_err(), "{status}");
+        assert!(!result.unwrap_err().contains("sk-test-key"));
+        assert_eq!(server.seen().len(), 1, "no retries: there is no time for them");
+    }
+}
+
+#[tokio::test]
+async fn a_slow_answer_times_out() {
+    let server = Server::start(|_| (0, vec![])).await;
+    let advisor = Advisor::new("k", "claude-sonnet-5-6", Some(&server.url), Duration::from_millis(200)).unwrap();
+    let error = advisor.pick(&pick_request()).await.unwrap_err();
+    assert!(error.contains("too long"), "{error}");
+}
