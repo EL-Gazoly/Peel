@@ -332,4 +332,19 @@ fn thin_data_is_labelled() {
     let v = e.view();
     assert!(v.low_data && v.pick.best.unwrap().thin);
     assert!(v.lane.guessed);
+    assert!(
+        v.lane.note.unwrap().contains("poke"),
+        "how the lane is likely to go"
+    );
+}
+
+#[test]
+fn how_the_lane_will_go_follows_the_enemy_styles() {
+    let note = |theirs: &[u32]| {
+        let mut e = engine(false, false);
+        drive(&mut e, &draft(0, 0, theirs), at(0));
+        e.view().lane.note
+    };
+    assert!(note(&[DRAVEN, LEONA]).unwrap().contains("all-in"));
+    assert!(note(&[]).is_none(), "nothing known yet");
 }

@@ -14,7 +14,7 @@ use crate::{
     settings::Settings,
     stats::{BuildPage, Data, Facts, Query},
     support,
-    traits::Traits,
+    traits::{Style, Traits},
     view::{Card, Champ, Icon, LaneView, PickView, RunesView, SupportView, View},
 };
 
@@ -851,6 +851,7 @@ impl Engine {
             enemy_adc: lane.adc.map(|id| self.champ(id)),
             enemy_support: lane.support.map(|id| self.champ(id)),
             guessed: lane.guessed,
+            note: self.lane_note(lane),
             enemies: self
                 .draft
                 .iter()
@@ -859,6 +860,29 @@ impl Engine {
                 .map(|id| self.champ(id))
                 .collect(),
         }
+    }
+
+    fn lane_note(&self, lane: Lane) -> Option<String> {
+        let styles: Vec<Style> = [lane.support, lane.adc]
+            .into_iter()
+            .flatten()
+            .filter_map(|id| Some(self.traits.get(&self.champion(id)?.name)?.style))
+            .collect();
+        let has = |style| styles.contains(&style);
+        let note = if has(Style::Poke) && has(Style::AllIn) {
+            "Expect poke first, then an all-in once you are low: keep your health up and your escape ready."
+        } else if has(Style::AllIn) {
+            "Expect them to look for an all-in: stay back until their engage is used, then hit back."
+        } else if has(Style::Poke) {
+            "Expect poke from range: take short trades when their spells are down and do not stand behind minions."
+        } else if has(Style::Sustain) {
+            "Expect a long lane with healing: trade in bursts and push for objectives rather than small trades."
+        } else if has(Style::Scaling) {
+            "Expect them to farm and scale: you can press early before their items arrive."
+        } else {
+            return None;
+        };
+        Some(note.to_owned())
     }
 
     fn pick_view(&self) -> PickView {

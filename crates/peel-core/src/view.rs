@@ -44,6 +44,8 @@ pub struct LaneView {
     pub enemy_adc: Option<Champ>,
     pub enemy_support: Option<Champ>,
     pub guessed: bool,
+    /// How the lane is likely to be played, judged from what the enemies do.
+    pub note: Option<String>,
     /// Every visible enemy, for correcting the guess.
     pub enemies: Vec<Champ>,
 }

@@ -66,7 +66,9 @@ const select: View = {
     message: null,
     note: "From your saved support's profile (their name is hidden here).",
   },
-  lane: { enemy_adc: caitlyn, enemy_support: lux, guessed: true, enemies: [caitlyn, lux] },
+  lane: { enemy_adc: caitlyn, enemy_support: lux, guessed: true,
+    note: "Expect poke from range: take short trades when their spells are down and do not stand behind minions.",
+    enemies: [caitlyn, lux] },
   runes: {
     champion: kaisa,
     primary_tree: rune(8000, "Precision"),
@@ -120,7 +122,7 @@ export function scene(name: string | null): Snapshot {
           ],
           pick: { best: null, others: [], source: "data", message: "Every champion in your groups is banned or taken.", thinking: false },
           support: { suggestions: [], message: "Your support has locked in.", note: null },
-          lane: { enemy_adc: null, enemy_support: null, guessed: false, enemies: [] },
+          lane: { enemy_adc: null, enemy_support: null, guessed: false, note: null, enemies: [] },
           runes: select.runes && { ...select.runes, applied: false, source: "data", reason: null, error: "All rune pages are in use. Choose one for Peel." },
         },
       };

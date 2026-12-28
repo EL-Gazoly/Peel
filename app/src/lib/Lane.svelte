@@ -42,6 +42,9 @@
   <ul class="side">
     {#each theirs as [label, champion] (label)}{@render slot(label, champion)}{/each}
   </ul>
+  {#if view.lane.note}
+    <p class="note">{view.lane.note} <span class="caption">Reasoning, not statistics.</span></p>
+  {/if}
   {#if view.lane.enemies.length}
     <div class="row fix">
       <span class="caption">{view.lane.guessed ? "Enemy lane is a guess. Change it:" : "Change the enemy lane:"}</span>
@@ -77,6 +80,10 @@
   .name {
     font: var(--type-body-large);
     min-height: var(--space-3);
+  }
+  .note {
+    flex-basis: 100%;
+    order: 1;
   }
   .versus {
     color: var(--muted);
