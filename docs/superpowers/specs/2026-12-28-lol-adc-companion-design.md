@@ -1,0 +1,211 @@
+# Peel: League of Legends ADC companion design
+
+Date: 2026-12-28. Status: draft for review. Nothing has been built.
+
+## What it is and why
+
+A private desktop app for Mac (MacBook Pro M4) and Windows, for one player who plays ADC, often on Discord with their support.
+It replaces the browser lookups they do for builds and matchups, and helps them choose well within
+champion select's time limits. Personal use only; not shared or sold.
+
+## Screens
+
+- Game screen: 34-inch. League runs in full screen.
+- Second screen: 27-inch, usually split between Discord and this app (the app takes the browser's place).
+
+## Features
+
+### 1. ADC pick suggestion
+- The player sets three groups (main, secondary, third), each with any number of ADCs.
+- Only champions in these groups are ever suggested. Banned or taken champions are skipped.
+- Within a group, the best for this game comes first. Between groups, if close, main beats secondary beats third.
+- A lower group moves up if clearly better (at least 20 recent games on each champion compared and a
+  10-point higher personal win rate), or if the higher-group options have a really bad matchup.
+- Judged on: lane (against their ADC and support, with ours), survival (their dive, assassins, crowd control
+  against the ADC's mobility and self-protection), and team needs (tanks, damage, engage).
+- Shows the reason. Updates as picks appear; works with whatever is known so far.
+- A recommendation is always ready before the player's turn (turn order can be swapped in the last 8 seconds).
+  Instant data-and-rules answer first, AI answer replaces it when it arrives.
+- No ban suggestions.
+
+### 2. Support suggestion ("tell your support")
+- The support's Riot ID is read automatically if visible, and can be saved once in settings.
+- Suggests only champions the support already plays: comfort, strength against the enemy bot lane,
+  pairing with the player's main-group ADCs.
+
+### When matchup data is thin
+- Do not rely on the numbers alone. The AI reasons from what each champion does: lane style (e.g. poke, all-in),
+  range, crowd control and how to escape it, strengths, power spikes of both bot lanes, and who pairs well with whom.
+- Say how the lane would likely be played.
+- If the support has not picked, suggest an ADC and support pair. The group and support-pool limits still apply.
+- Example: against Lux and Morgana (poke, crowd control), favour an ADC with enough range not to be poked down
+  and a way to avoid or escape their crowd control.
+- Label such advice as reasoning rather than statistics, with the low-data warning.
+- Never collect our own match statistics for this.
+
+### 3. Runes and summoner spells
+- Full page: keystone, three primary runes, secondary tree with two runes, three stat shards, two spells. With icons.
+- Data version shows at once when the last champion locks. AI version may replace it up to 8 seconds; after that
+  the page is frozen. The player needs the rest of the 20 seconds (requirement: results within 10-12 s).
+- Start computing before the last lock. Redo after a champion trade.
+- AI may only choose runes and spells that appear in the data for that champion. Changed slots are marked with a reason.
+- "Apply all" button, plus an Auto-apply switch: applies once per champion (AI page, or data page at 8 s).
+  Uses the app's own rune page; if there is no free slot, ask once which to overwrite. Flash stays on the usual key.
+
+### 4. Items and play-style
+- Before the game: full item order, and a matchup game plan (play safe or aggressive, when to trade, wave goals
+  such as push, slow push or freeze, level spikes, how their jungler usually threatens bot lane).
+- "Watch out" card: two or three enemy abilities that matter most, shown during loading and kept afterwards.
+- The app cannot see the wave, enemy health or cooldowns, or positions.
+
+### 5. Live advice (each group of features has its own switch)
+- Item order adjusts to the game, with short reasons and an alternative where it is a real choice.
+- Who is fed, on both teams, from KDA, creep score, levels and item value; changes items and who to avoid or focus.
+- Play-style updates and jungle reminders from the clock and feed (not real positions).
+- Recall advice: enemy dead timers against recall plus walk back, own gold, health and mana.
+- Objective timers (dragon and others) with what to do with the wave.
+- Player buys and acts; the app never controls the game.
+
+### 6. Lookup box
+Any champion and bot-lane matchup, outside a game too. Data first; a button asks the AI to explain.
+
+### 7. Post-game review
+Result, what the player followed, and one thing to improve. Saved.
+
+### 8. Group helper
+Suggests moving an ADC up or down (same 20-game, 10-point rule). Changes groups only if the player agrees.
+
+### 9. Freshness label
+Patch and game count behind each suggestion, with a warning when low.
+
+### 10. Opens with League
+Waits in the background from Mac login, shows itself at champion select. Can be switched off.
+
+## Views
+
+- Strip on the game screen: one to three short lines, click-through, draggable, size slider, own switch,
+  changes only when something matters. Starting position: centre, just above the ability bar, below the fight.
+- Spoken alerts: built only if the strip cannot show over full-screen League (try Borderless first).
+  Short, rare, mutable.
+- Main window: lays itself out from its own size (three columns, two, or one). Every panel has a minimum
+  width and height; below that it scrolls, urgent panels first. Content changes by stage (champion select, game,
+  after game). Remembers its position. Pictures for champions, runes, spells and items.
+- Settings: player types the game screen's size in inches; resolution is read from macOS.
+  density = sqrt(width^2 + height^2) / diagonal inches; strip width = 4.5 in x density, plus the size slider.
+
+## Name, logo and look
+
+- Name: Peel (protecting your carry).
+- Claude designs an original logo and app icon for it.
+- The logo and interface are inspired by gaming and League's fantasy style. They do not copy Riot's logo,
+  emblems or artwork, and the app does not present itself as a Riot product. Champion, rune, spell and item
+  icons come from Data Dragon.
+- The player approves mockups of the logo and main screens before they are built in.
+
+## Mac and Windows
+
+- One codebase for both. Mac comes first, since that is where the player plays.
+- Keep what differs in one place: finding the League client, storing keys, opening at login, the strip over
+  full screen, spoken alerts, and screen sizes and scaling. "Read from macOS" above means from the system.
+- Run the first tests again on Windows before calling it supported; this needs a Windows PC.
+- Windows uses Riot's kernel-level anti-cheat; check the strip and live features against it too.
+
+## Light on the computer
+
+Requirement: use as little memory, processor and graphics power as possible without changing results.
+
+- While waiting for League: no windows open, only a small background process.
+- Strip window exists only during a game.
+- Load data only for the champions in this game and the player's groups; keep the rest on disk.
+- Store icons on disk at the size shown; drop game data from memory after the game.
+- React to changes rather than redraw constantly; read the live feed every second or two.
+- No video, heavy animation or embedded web pages. The AI runs on Anthropic's servers, not this computer.
+- Measure memory, processor use and game frame rate with and without the app. Set the limit from the first test.
+
+## Ready for other roles
+
+The first version is ADC only. Lay the foundation so other roles can be added after the tests without much
+rewriting. Do not build them now.
+
+- Shared by all roles: reading the game, statistics, AI, views, runes, items, live advice and review.
+- Per role, kept in one place: champion groups, lane opponents and partners, what is judged when picking,
+  and which partner gets a suggestion. ADC is the first such role definition.
+- Settings and saved data record the role, not assume ADC.
+
+Intended later:
+- Jungle: balance the team, e.g. an AP pick if the team is nearly all AD.
+- Top and mid: the same balance, plus a tank if the team lacks frontline.
+- Support: the ADC plan reversed. The player picks from support groups and gets suggestions for their ADC.
+
+## Data and services
+
+- Champion select: League client's local interface (not officially supported by Riot for outside apps).
+- In game: League's local Live Client Data feed.
+- Statistics: OP.GG's MCP server (personal, non-commercial use). Riot Data Dragon for icons and item data.
+- Own match history: Riot personal API key (or OP.GG if enough).
+- AI: Anthropic API, player's own key. Sonnet 5.6 at low effort for champion select, Haiku 5.5 if too slow;
+  a stronger model may be used where seconds matter less. The app sends current numbers with each request.
+  Ask again only when something that matters changes. Without the AI, data-and-rules answers still work.
+- Keys are stored privately on the Mac, never in chat or in code.
+- Champion traits (range, poke, dashes, mobility, crowd control, escapes, dive, power spikes) come from a small editable table in the app.
+
+## Approaches considered
+
+Statistics source:
+- OP.GG server (chosen): ready matchups, builds, synergies; depth not yet verified.
+- Own collection from Riot's API: any question we like, but far less data under a personal key.
+- Scraping other sites: fragile, may break their terms.
+
+Deciding:
+- Data plus fixed rules plus AI (chosen): AI weighs team compositions and explains; rules enforce the hard limits.
+- Data and rules only: free and instant, weak at unusual compositions. Kept as the fallback.
+- AI only: can be behind the current patch.
+
+Display:
+- Normal window on the second screen plus a small strip (chosen).
+- Window only: forces looking away. Phone screen: needs the same network. Rejected.
+
+Language and framework (decided):
+- Tauri 2. Rust for reading the game, data, AI requests and rules; TypeScript with Svelte for the screens.
+- Chosen over Electron (heavier: ships a whole browser) and an all-Rust interface (rich layouts take much more work).
+- The web view differs between Mac and Windows; test both. Test the strip over full screen early.
+
+## Protecting the code
+
+- Release builds: Rust compiled with symbols stripped; screen code minified; no source maps; developer tools off.
+- This makes the code hard to read, not impossible to recover.
+- No API key is ever built into the app; each user's keys stay on their computer.
+- The repo stays public for now (player's decision), so the source is readable on GitHub.
+
+## Order of work
+
+1. Tests first: read champion select on this Mac; OP.GG matchup depth for the player's ADCs; time AI requests
+   against the 8-second limit; strip over full-screen League.
+2. Picks, support suggestion, runes and spells.
+3. Strip and live advice.
+4. Lookup, review, group helper and the rest.
+
+## Risks
+
+- Riot rules: third-party search summaries say Riot objects to apps that draw conclusions for the player during
+  a game. Live advice (recall, timers, live items, fed alerts, strip tips) may break this and could get the
+  account banned. Private use does not exempt it. Riot's policy has not been read directly; read it before building
+  the live features. Player's decision: build the live features whatever it says, each with an on/off switch,
+  accepting that the account could be banned. Switches start off (proposed). The app is not designed to hide
+  from anti-cheat.
+- A patch can break the champion select interface.
+- Exact two-against-two matchup data will often be too thin; score the parts separately and combine.
+
+## Not doing
+
+Ban suggestions; watching the minimap or screen to find the jungler; anything that reads game memory or plays for
+the player.
+
+## Later
+
+Manual champion entry (only if reading champion select fails), own history against a matchup, weekly summary.
+
+## Left to the builder
+
+Scoring weights; what counts as "close" or a "really bad" matchup; "recent" period for personal games;
+walk-back time estimate; panel design.
