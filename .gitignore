@@ -10,3 +10,4 @@ spikes/out/
 .DS_Store
 docs/design/screens/local/
 __pycache__/
+.claude/
