@@ -90,3 +90,6 @@ Every stage adds the gaps it finds here, before fixing them.
 | 83 | The player sets their ADC to the champion shown as their support, or the reverse | Swap the two (`src/matchup.test.js`) |
 | 84 | Lookup or in-game numbers come from an earlier visit because OP.GG is down | Say so (`tests/lookup.rs`, `tests/live_session.rs`) |
 | 85 | Two of one champion (One for All), or Claude repeats a line | List it once, or both players; never break the screen (`tests/live_plan.rs`, `tests/ai.rs`, `e2e/layout.test.js`) |
+| 86 | ARAM: the player swaps with the bench again and again | Write runes only once the champion has stayed 3 s (`tests/aram.rs`) |
+| 87 | The image cache was made before Peel kept Howling Abyss items | Fetch it again on the same patch (`tests/ddragon.rs`) |
+| 88 | An ARAM or Mayhem game ends | No review, and nothing for the group helper (`tests/aram.rs`; the runner is not tested) |

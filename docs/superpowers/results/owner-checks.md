@@ -105,6 +105,16 @@ and strip open. In Activity Monitor add up "Peel" and its web content processes.
 
 **13.** Repeat 1 to 7. Try the strip in both Borderless and full screen.
 
+## G. ARAM and ARAM: Mayhem
+
+**14.** Play one ARAM and one Mayhem.
+- [ ] Champion select shows your champion and the bench with win rates, and no lanes or support panel.
+- [ ] While you are still choosing from the offered champions, note what Peel shows (only the bench is read).
+- [ ] After a bench swap the build follows; in ARAM the runes apply about 3 s after you stop swapping.
+- [ ] Mayhem shows spells and augments and no runes; no rune page of yours is touched.
+- [ ] In game, with item or fed switches on: the next item is right, augments are listed, no dragon or recall lines.
+- [ ] Neither game appears in your reviews.
+
 ## For a developer setup (optional)
 
 These need Rust, Node 22 and the repository on your Mac.

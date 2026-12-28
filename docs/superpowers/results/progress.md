@@ -138,3 +138,13 @@
   against the approved look.
 - CI does not run `test:layout` or the `spikes/` tests (an earlier note here said layout tests ran there).
 - Docs-only pushes do not build, so the newest code commit is the one whose CI run counts.
+
+## ARAM and ARAM: Mayhem (2026-12-29)
+
+**Done:** both modes are detected and have their own screens (`docs/superpowers/specs/2026-12-29-aram-design.md`).
+
+**Not verified:** no ARAM champion select was seen, so the bench field and the offered-champion step are
+untested against the real client; `runner.rs` passes the mode on untested. Owner check 14.
+
+**Note:** the layout tests were run with the cached Chromium 1260, not Playwright's own build 1243.
+

@@ -27,6 +27,7 @@ Riot Games, and all associated properties are trademarks or registered trademark
 | **Look up** | Any champion against any bot lane, outside a game too |
 | **Review** (off until you switch it on) | After a game: what you followed and one thing to improve |
 | **Group helper** | Offers to move an ADC up or down when your own record says so |
+| **ARAM and ARAM: Mayhem** | Your champion against the bench, the ARAM build, and in Mayhem the augments often taken (no win rates) |
 | **Waits for League** | Starts at login with no window and appears at champion select |
 
 It never plays for you: no input to the game, no reading its memory, no capturing the screen.
