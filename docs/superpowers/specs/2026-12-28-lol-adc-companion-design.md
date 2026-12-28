@@ -185,6 +185,17 @@ Only these sizes, defined as tokens. Line heights sit on the 4-point step. Sizes
 - A text-size setting and screen density scale the whole set together, keeping the grid.
 - The alignment tests fail on any size outside this scale.
 
+## Motion
+
+- Smooth transitions throughout, using Motion (`motion` package, from the makers of Framer Motion) with Svelte.
+  Framer Motion itself needs React.
+- Animate screen and stage changes, panel reflow, picks and items changing, buttons, switches and alerts.
+- 150 to 250 ms; animate only transform and opacity; timing values are tokens.
+- Never delay information or a click. The pick and rune answers are usable the instant they appear.
+- Strip: short fade or slide only when its content changes. No looping animation anywhere.
+- Follow the system's reduce-motion setting and offer an off switch. Nothing animates while hidden.
+- Include animation in the memory, processor and frame-rate measurements.
+
 ## Logical gaps
 
 Expected behaviour is in `logic-gaps.md`. Each row needs a test. Every stage looks for more: run the flows
