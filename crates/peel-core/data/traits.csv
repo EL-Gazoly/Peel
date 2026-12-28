@@ -1,0 +1,176 @@
+# Champion traits used when statistics are thin. Editable; a missing champion shows as unknown.
+# roles: a = plays ADC, s = plays support. style: poke, all_in, sustain, scaling, utility.
+# cc, mobility (dashes, escapes, self-protection), dive (reaching the enemy ADC), front, engage: 0 to 3.
+# magic: 0 physical, 1 mixed, 2 magic. antitank: 0 or 1.
+# name,roles,style,cc,mobility,dive,front,engage,magic,antitank
+Aatrox,,sustain,2,2,2,2,1,0,0
+Ahri,,poke,1,3,2,0,1,2,0
+Akali,,all_in,1,3,3,0,1,2,0
+Akshan,,all_in,0,3,1,0,0,0,0
+Alistar,s,all_in,3,2,2,3,3,2,0
+Ambessa,,all_in,2,3,3,2,1,0,0
+Amumu,s,all_in,3,1,2,2,3,2,1
+Anivia,,poke,3,0,0,0,0,2,0
+Annie,s,all_in,2,0,1,0,2,2,0
+Aphelios,a,scaling,1,0,0,0,0,0,0
+Ashe,as,utility,3,0,0,0,2,0,0
+Aurelion Sol,,scaling,2,1,0,0,1,2,0
+Aurora,,poke,1,2,1,0,1,2,0
+Azir,,scaling,2,2,0,0,2,2,1
+Bard,s,utility,2,2,0,1,1,2,0
+Bel'Veth,,scaling,1,3,2,1,0,0,1
+Blitzcrank,s,all_in,3,1,2,2,3,2,0
+Brand,s,poke,1,0,0,0,0,2,1
+Braum,s,sustain,3,1,0,3,1,2,0
+Briar,,all_in,2,3,3,1,2,0,0
+Caitlyn,a,poke,2,1,0,0,0,0,0
+Camille,s,all_in,2,3,3,1,2,0,0
+Cassiopeia,,scaling,2,0,0,0,1,2,1
+Cho'Gath,,sustain,3,0,0,3,1,2,0
+Corki,a,poke,0,2,0,0,0,1,0
+Darius,,all_in,1,0,1,2,1,0,0
+Diana,,all_in,1,3,3,1,2,2,0
+Dr. Mundo,,sustain,0,1,1,3,0,0,0
+Draven,a,all_in,1,1,0,0,0,0,0
+Ekko,,all_in,2,3,3,0,1,2,0
+Elise,s,all_in,2,2,2,0,2,2,0
+Evelynn,,all_in,2,2,3,0,1,2,0
+Ezreal,a,poke,0,3,0,0,0,1,0
+Fiddlesticks,,all_in,3,1,2,0,3,2,0
+Fiora,,scaling,1,2,2,1,0,0,1
+Fizz,,all_in,2,3,3,0,1,2,0
+Galio,s,all_in,3,2,2,2,3,2,0
+Gangplank,,scaling,1,1,0,1,0,0,0
+Garen,,sustain,1,1,1,2,0,0,0
+Gnar,,poke,3,2,1,2,2,0,0
+Gragas,,all_in,3,2,2,2,2,2,0
+Graves,,all_in,0,2,1,1,0,0,0
+Gwen,,scaling,0,2,2,1,0,2,1
+Hecarim,,all_in,2,3,3,2,3,0,0
+Heimerdinger,s,poke,2,0,0,0,0,2,0
+Hwei,s,poke,2,0,0,0,0,2,0
+Illaoi,,sustain,0,0,0,2,0,0,0
+Irelia,,all_in,2,3,3,1,1,0,0
+Ivern,,utility,2,1,0,1,1,2,0
+Janna,s,utility,3,2,0,0,0,2,0
+Jarvan IV,,all_in,3,2,3,2,3,0,0
+Jax,,scaling,1,2,2,1,1,1,0
+Jayce,,poke,1,1,1,0,0,0,0
+Jhin,a,poke,2,0,0,0,1,0,0
+Jinx,a,scaling,1,0,0,0,1,0,0
+K'Sante,,sustain,3,2,1,3,2,0,0
+Kai'Sa,a,scaling,0,2,1,0,0,1,1
+Kalista,a,all_in,1,2,0,0,2,0,1
+Karma,s,poke,1,1,0,0,0,2,0
+Karthus,,scaling,1,0,0,0,0,2,0
+Kassadin,,scaling,1,3,3,1,0,2,0
+Katarina,,all_in,0,3,3,0,0,2,0
+Kayle,,scaling,1,1,0,0,0,2,1
+Kayn,,all_in,1,3,3,1,1,0,0
+Kennen,,all_in,3,2,2,0,3,2,0
+Kha'Zix,,all_in,0,3,3,0,0,0,0
+Kindred,,scaling,0,2,1,0,0,0,1
+Kled,,all_in,1,2,3,2,2,0,0
+Kog'Maw,a,scaling,1,0,0,0,0,1,1
+LeBlanc,s,all_in,2,3,3,0,1,2,0
+Lee Sin,,all_in,2,3,3,1,2,0,0
+Leona,s,all_in,3,2,2,3,3,2,0
+Lillia,,poke,2,2,1,1,1,2,1
+Lissandra,,all_in,3,2,2,1,3,2,0
+Lucian,a,all_in,0,2,0,0,0,0,0
+Lulu,s,utility,2,1,0,0,0,2,0
+Lux,s,poke,2,0,0,0,1,2,0
+Malphite,,all_in,2,1,3,3,3,2,0
+Malzahar,,poke,3,0,1,0,1,2,1
+Maokai,s,all_in,3,1,1,3,3,2,0
+Master Yi,,scaling,0,3,3,0,0,0,1
+Mel,s,poke,1,0,0,0,0,2,0
+Milio,s,utility,2,0,0,0,0,2,0
+Miss Fortune,a,all_in,1,0,0,0,2,0,0
+Mordekaiser,,sustain,1,0,1,2,0,2,0
+Morgana,s,poke,3,1,0,0,1,2,0
+Naafiri,,all_in,0,3,3,0,1,0,0
+Nami,s,sustain,2,0,0,0,1,2,0
+Nasus,,scaling,1,0,1,3,0,0,0
+Nautilus,s,all_in,3,1,2,3,3,2,0
+Neeko,s,poke,3,1,1,0,2,2,0
+Nidalee,,poke,0,2,1,0,0,2,0
+Nilah,a,all_in,1,2,1,0,2,0,0
+Nocturne,,all_in,2,2,3,1,3,0,0
+Nunu & Willump,,sustain,3,1,1,2,2,2,0
+Olaf,,all_in,0,1,3,2,1,0,1
+Orianna,,poke,2,0,0,0,2,2,0
+Ornn,,sustain,3,1,1,3,3,2,0
+Pantheon,s,all_in,2,2,3,1,2,0,0
+Poppy,s,sustain,3,2,1,3,2,0,1
+Pyke,s,all_in,2,3,3,0,2,0,0
+Qiyana,,all_in,2,3,3,0,2,0,0
+Quinn,,all_in,1,2,2,0,0,0,0
+Rakan,s,all_in,3,3,2,1,3,2,0
+Rammus,,all_in,3,2,3,3,3,2,0
+Rek'Sai,,all_in,1,2,3,2,2,0,0
+Rell,s,all_in,3,1,2,3,3,2,0
+Renata Glasc,s,utility,3,0,0,0,2,2,0
+Renekton,,all_in,2,2,2,2,1,0,0
+Rengar,,all_in,1,3,3,0,1,0,0
+Riven,,all_in,2,3,2,1,1,0,0
+Rumble,,poke,1,0,1,1,2,2,0
+Ryze,,scaling,2,1,0,0,0,2,0
+Samira,a,all_in,1,2,1,0,1,0,0
+Sejuani,,all_in,3,1,2,3,3,2,0
+Senna,as,poke,2,1,0,0,0,0,0
+Seraphine,as,poke,2,0,0,0,2,2,0
+Sett,s,all_in,2,0,1,2,2,0,1
+Shaco,s,poke,2,2,2,0,0,0,0
+Shen,s,utility,2,2,2,3,2,0,0
+Shyvana,,all_in,1,1,2,2,2,1,0
+Singed,,sustain,2,1,1,3,1,2,0
+Sion,,sustain,3,1,1,3,3,0,0
+Sivir,a,scaling,0,1,0,0,1,0,0
+Skarner,,all_in,3,1,2,3,3,1,0
+Smolder,a,scaling,1,1,0,0,0,1,1
+Sona,s,sustain,2,1,0,0,1,2,0
+Soraka,s,sustain,2,0,0,0,0,2,0
+Swain,s,sustain,2,0,0,2,1,2,0
+Sylas,s,all_in,2,2,2,1,2,2,0
+Syndra,,poke,2,0,0,0,0,2,0
+Tahm Kench,s,sustain,3,1,0,3,1,2,1
+Taliyah,,poke,2,2,0,0,1,2,0
+Talon,,all_in,1,3,3,0,0,0,0
+Taric,s,sustain,2,0,1,2,2,2,0
+Teemo,,poke,1,1,0,0,0,2,0
+Thresh,s,all_in,3,1,1,2,3,2,0
+Tristana,a,all_in,1,2,1,0,0,0,0
+Trundle,,sustain,1,1,2,3,1,0,1
+Tryndamere,,scaling,1,3,3,1,0,0,0
+Twisted Fate,,utility,2,1,0,0,1,2,0
+Twitch,a,scaling,0,2,0,0,0,0,0
+Udyr,,sustain,2,2,2,2,2,1,0
+Urgot,,sustain,2,1,1,3,1,0,1
+Varus,a,poke,2,0,0,0,2,1,1
+Vayne,a,scaling,1,2,0,0,0,0,1
+Veigar,s,scaling,3,0,0,0,1,2,0
+Vel'Koz,s,poke,2,0,0,0,0,2,0
+Vex,,all_in,2,1,2,0,2,2,0
+Vi,,all_in,3,2,3,2,3,0,1
+Viego,,all_in,1,2,3,1,1,0,1
+Viktor,,poke,2,0,0,0,1,2,0
+Vladimir,,scaling,0,2,2,1,0,2,0
+Volibear,,all_in,2,1,3,3,3,1,0
+Warwick,,sustain,2,2,3,2,2,1,1
+Wukong,,all_in,2,2,3,2,3,0,0
+Xayah,a,all_in,2,2,0,0,1,0,0
+Xerath,s,poke,1,0,0,0,0,2,0
+Xin Zhao,,all_in,2,2,3,2,3,0,0
+Yasuo,,all_in,2,3,2,0,1,0,0
+Yone,,all_in,2,3,3,0,2,1,0
+Yorick,,sustain,1,0,0,2,0,0,0
+Yunara,a,scaling,1,1,0,0,0,1,1
+Yuumi,s,sustain,1,2,0,0,0,2,0
+Zac,,all_in,3,2,3,3,3,2,0
+Zed,,all_in,0,3,3,0,0,0,0
+Zeri,a,scaling,1,3,0,0,0,1,0
+Ziggs,a,poke,1,1,0,0,0,2,0
+Zilean,s,utility,2,1,0,0,0,2,0
+Zoe,s,poke,2,2,1,0,0,2,0
+Zyra,s,poke,3,0,0,0,1,2,0
