@@ -69,11 +69,11 @@ pub async fn picture(base: &str, cache: &Cache, kind: &str, name: &str) -> Optio
         // As large as Data Dragon has it: it fills the window.
         // "Jinx" is the default art, "Jinx_4" a skin's. No champion's id has an underscore.
         "splash" => {
-            let skin = if name.contains('_') { "" } else { "_0" };
-            (
-                format!("{base}/cdn/img/champion/splash/{name}{skin}.jpg"),
-                1215,
-            )
+            let art = match name.split_once('_') {
+                Some((key, skin)) => format!("{key}_{}", painted(base, cache, key, skin).await),
+                None => format!("{name}_0"),
+            };
+            (format!("{base}/cdn/img/champion/splash/{art}.jpg"), 1215)
         }
         "ability" => (
             format!("{base}/cdn/{}/img/spell/{name}.png", cache.patch),
@@ -95,6 +95,19 @@ pub async fn picture(base: &str, cache: &Cache, kind: &str, name: &str) -> Optio
         .ok()?;
     write_atomic(&path, &small).ok()?;
     Some(path)
+}
+
+/// The skin whose art stands for this one: a chroma has none of its own.
+async fn painted(base: &str, cache: &Cache, key: &str, skin: &str) -> String {
+    let parent = async {
+        let json = champion_json(base, cache, key).await?;
+        let data: serde_json::Value = serde_json::from_str(&json).ok()?;
+        let skins = data["data"][key]["skins"].as_array()?;
+        let number = skin.parse().ok();
+        let found = skins.iter().find(|s| s["num"].as_u64() == number)?;
+        Some(found["parentSkin"].as_u64()?.to_string())
+    };
+    parent.await.unwrap_or_else(|| skin.to_owned())
 }
 
 /// One champion's ability texts, fetched the first time they are needed.

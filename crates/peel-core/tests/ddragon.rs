@@ -167,3 +167,23 @@ async fn a_skin_has_its_own_splash_art() {
         .await
         .is_some());
 }
+
+#[tokio::test]
+async fn a_chroma_shows_the_art_of_the_skin_it_colours() {
+    let server = Server::start(|r| match r.path.as_str() {
+        "/cdn/16.24.1/data/en_US/champion/Kaisa.json" => (
+            200,
+            br#"{"data":{"Kaisa":{"skins":[{"num":40},{"num":45,"parentSkin":40}]}}}"#.to_vec(),
+        ),
+        "/cdn/img/champion/splash/Kaisa_40.jpg" => (200, jpeg()),
+        _ => (403, vec![]),
+    })
+    .await;
+    let cache = peel_core::ddragon::Cache {
+        patch: "16.24.1".into(),
+        dir: temp_dir("dd-chroma"),
+    };
+    assert!(picture(&server.url, &cache, "splash", "Kaisa_45")
+        .await
+        .is_some());
+}
