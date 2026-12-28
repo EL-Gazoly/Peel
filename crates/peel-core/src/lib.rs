@@ -1,4 +1,5 @@
 pub mod catalog;
+pub mod ddragon;
 pub mod draft;
 pub mod lane;
 pub mod lcu;
