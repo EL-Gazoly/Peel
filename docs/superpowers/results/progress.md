@@ -6,7 +6,10 @@
 - `crates/peel-core`: lockfile, champion select parsing, League client calls, `watch_draft` recorder.
 - `app/`: Tauri 2 + Svelte test app with the click-through strip; on macOS it also joins full-screen spaces.
 - `spikes/`: OP.GG probe (run), Claude latency probe (not run).
-- CI for macOS and Windows with installer uploads (see "CI" below).
+- CI for macOS and Windows with installer uploads. Run 52228669345 (commit e1a0ea0) passed on both and
+  uploaded `peel-macOS` and `peel-Windows`. The installers are unsigned and have not been installed by anyone.
+  The first Windows runs failed: a stale lockfile was not reported as "not running"; fixed.
+- Graphify run on the code (no document extraction): no import cycles.
 - Placeholder icon (`app/src-tauri/icon.svg`); logo proposals are still stage 4.
 
 **Not verified:** everything in `owner-checks.md`. Nothing has touched a real League client or a Mac by hand.
