@@ -8,3 +8,5 @@ graphify-out/
 spikes/out/
 .claude/settings.local.json
 .DS_Store
+docs/design/screens/local/
+__pycache__/

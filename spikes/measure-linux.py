@@ -15,9 +15,13 @@ SETTLE, SAMPLE = 25, 30
 state = {"phase": "None"}
 
 
+# Data Dragon's id where it differs from the name the game shows.
+KEYS = {"Kai'Sa": "Kaisa", "Lee Sin": "LeeSin"}
+
+
 def team(names, side, prefix):
     positions = ["TOP", "JUNGLE", "MIDDLE", "BOTTOM", "UTILITY"]
-    return [{"championName": n, "rawChampionName": f"game_character_displayname_{n}", "team": side,
+    return [{"championName": n, "rawChampionName": f"game_character_displayname_{KEYS.get(n, n)}", "team": side,
              "position": positions[i], "isDead": False, "respawnTimer": 0.0, "level": 7, "items": [],
              "scores": {"kills": 1, "deaths": 1, "assists": 2, "creepScore": 60},
              "riotId": f"{prefix} {i}#T", "summonerSpells": {}} for i, n in enumerate(names)]
@@ -27,16 +31,21 @@ def game(seconds):
     return {"activePlayer": {"riotId": "A 3#T", "currentGold": 900.0, "championStats": {
                 "currentHealth": 900.0, "maxHealth": 1000.0, "resourceType": "MANA",
                 "resourceValue": 300.0, "resourceMax": 400.0}},
-            "allPlayers": team(["Darius", "Zed", "Yasuo", "Jinx", "Thresh"], "ORDER", "A")
-                          + team(["Aatrox", "Amumu", "Ahri", "Caitlyn", "Lux"], "CHAOS", "B"),
+            "allPlayers": team(["Ornn", "Vi", "Ahri", "Kai'Sa", "Thresh"], "ORDER", "A")
+                          + team(["Darius", "Lee Sin", "Syndra", "Caitlyn", "Lux"], "CHAOS", "B"),
             "events": {"Events": []},
             "gameData": {"gameMode": "CLASSIC", "gameTime": seconds, "mapNumber": 11}}
 
 
-DRAFT = {"localPlayerCellId": 0, "timer": {"phase": "FINALIZATION"},
-         "myTeam": [{"cellId": 0, "championId": 222, "assignedPosition": "bottom"},
-                    {"cellId": 1, "championId": 412, "assignedPosition": "utility"}],
-         "theirTeam": [{"cellId": 5, "championId": 51}, {"cellId": 6, "championId": 99}]}
+def seats(first, champions, positions):
+    return [{"cellId": first + i, "championId": c, "assignedPosition": p} for i, (c, p) in enumerate(zip(champions, positions))]
+
+
+# Ornn, Vi, Ahri, Kai'Sa (you) and a support still to pick, against Darius, Lee Sin,
+# Syndra, Caitlyn and Lux. Their positions are hidden, as in a real champion select.
+DRAFT = {"localPlayerCellId": 3, "timer": {"phase": "BAN_PICK"},
+         "myTeam": seats(0, [516, 254, 103, 145, 0], ["top", "jungle", "middle", "bottom", "utility"]),
+         "theirTeam": seats(5, [122, 64, 134, 51, 99], [""] * 5)}
 
 
 class Fake(BaseHTTPRequestHandler):
@@ -121,10 +130,8 @@ def close_window(display):
     screen.flush()
 
 
-def main():
-    app = os.path.abspath(sys.argv[1])
-    background = "--background" in sys.argv
-    shots = sys.argv[sys.argv.index("--shots") + 1] if "--shots" in sys.argv else None
+def start(app, background=False):
+    """A virtual display, the fake League and the built app, every live switch on."""
     work = tempfile.mkdtemp(prefix="peel-measure-")
     cert = f"{work}/cert"
     subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
@@ -137,27 +144,44 @@ def main():
     os.makedirs(data)
     live = {k: True for k in ["strip", "items", "plan", "watch_out", "fed", "recall", "timers", "jungle", "review"]}
     with open(f"{data}/settings.json", "w") as f:
-        json.dump({"role_groups": {"adc": [[222, 145], [21], [81]]}, "live": live}, f)
+        json.dump({"role_groups": {"adc": [[145, 222], [21], [81]]}, "support_pool": [412, 111, 117],
+                   "live": live}, f)
     display = ":97"
     xvfb = subprocess.Popen(["Xvfb", display, "-screen", "0", "2560x1440x24"], stderr=subprocess.DEVNULL)
     env = {**os.environ, "DISPLAY": display, "XDG_DATA_HOME": f"{work}/data",
            "XDG_CONFIG_HOME": f"{work}/config", "PEEL_LOCKFILE": lockfile}
     time.sleep(1)
     log = open(f"{work}/app.log", "w")
-    running = subprocess.Popen([app] + (["--background"] if background else []), env=env, stdout=log, stderr=log)
+    running = subprocess.Popen([os.path.abspath(app)] + (["--background"] if background else []),
+                               env=env, stdout=log, stderr=log)
+    return running, xvfb, env, work, lockfile, port
+
+
+def set_phase(phase, lockfile, port):
+    """None closes League; anything else is its game phase."""
+    if phase is None:
+        if os.path.exists(lockfile):
+            os.remove(lockfile)
+        return
+    state["phase"] = phase
+    with open(lockfile, "w") as f:
+        f.write(f"LeagueClient:1:{port}:pw:https")
+
+
+def main():
+    app = sys.argv[1]
+    background = "--background" in sys.argv
+    shots = sys.argv[sys.argv.index("--shots") + 1] if "--shots" in sys.argv else None
+    running, xvfb, env, work, lockfile, port = start(app, background)
+    display = env["DISPLAY"]
     try:
         for name, phase in [("League closed", None), ("League open", "None"), ("Champion select", "ChampSelect"),
                             ("In a game, strip", "InProgress"), ("After the game", "None"),
                             ("Window closed", "close"), ("Next champ select", "ChampSelect")]:
-            if phase is None:
-                if os.path.exists(lockfile):
-                    os.remove(lockfile)
-            elif phase == "close":
+            if phase == "close":
                 close_window(display)
             else:
-                state["phase"] = phase
-                with open(lockfile, "w") as f:
-                    f.write(f"LeagueClient:1:{port}:pw:https")
+                set_phase(phase, lockfile, port)
             time.sleep(SETTLE)
             if running.poll() is not None:
                 print(f"{name}: Peel has quit")
@@ -178,4 +202,5 @@ def main():
         print("log:", f"{work}/app.log")
 
 
-main()
+if __name__ == "__main__":
+    main()
