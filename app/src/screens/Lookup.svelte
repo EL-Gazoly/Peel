@@ -3,7 +3,9 @@
   import { send } from "../bridge";
   import Freshness from "../lib/Freshness.svelte";
   import Picture from "../lib/Picture.svelte";
+  import { plain } from "../names.js";
   import type { Lookup, Matchup, Snapshot } from "../types";
+  import ChampionInput from "./ChampionInput.svelte";
 
   let { snapshot }: { snapshot: Snapshot } = $props();
   const found = $derived(snapshot.lookup);
@@ -18,9 +20,9 @@
     event.preventDefault();
     const wrong: string[] = [];
     const id = (typed: string) => {
-      const name = typed.trim().toLowerCase();
+      const name = plain(typed);
       if (!name) return null;
-      const match = snapshot.champions.find((c) => c.name.toLowerCase() === name);
+      const match = snapshot.champions.find((c) => plain(c.name) === name);
       if (!match) wrong.push(typed.trim());
       return match?.id ?? null;
     };
@@ -47,17 +49,13 @@
   </ul>
 {/snippet}
 
-<datalist id="lookup-champions">
-  {#each snapshot.champions as entry (entry.id)}<option value={entry.name}></option>{/each}
-</datalist>
-
 <div class="stack">
   <section class="panel stack" aria-label="Look up a matchup">
     <h2>Look up a matchup</h2>
     <form class="row" onsubmit={lookUp}>
-      <input list="lookup-champions" bind:value={champion} placeholder="Champion" aria-label="Champion" />
-      <input list="lookup-champions" bind:value={adc} placeholder="Their ADC" aria-label="Their ADC" />
-      <input list="lookup-champions" bind:value={support} placeholder="Their support" aria-label="Their support" />
+      <ChampionInput bind:value={champion} champions={snapshot.champions} label="Champion" placeholder="Champion" pick={(c) => (champion = c.name)} />
+      <ChampionInput bind:value={adc} champions={snapshot.champions} label="Their ADC" placeholder="Their ADC" pick={(c) => (adc = c.name)} />
+      <ChampionInput bind:value={support} champions={snapshot.champions} label="Their support" placeholder="Their support" pick={(c) => (support = c.name)} />
       <button class="primary" type="submit" disabled={!snapshot.champions.length}>Look up</button>
     </form>
     {#if !snapshot.champions.length}<p class="warning">Champion data is still downloading.</p>{/if}
@@ -152,9 +150,6 @@
 </div>
 
 <style>
-  input {
-    width: 184px;
-  }
   :global(.app) .name {
     font: var(--type-display);
   }

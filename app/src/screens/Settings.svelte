@@ -27,10 +27,6 @@
   }
 </script>
 
-<datalist id="champions">
-  {#each snapshot.champions as champion (champion.id)}<option value={champion.name}></option>{/each}
-</datalist>
-
 <div class="settings">
   {#if failure}<p class="warning legal" role="alert">{failure}</p>{/if}
 

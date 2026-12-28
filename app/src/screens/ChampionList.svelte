@@ -1,21 +1,26 @@
 <script lang="ts">
   // A named list of champions with a box to add one and a button to remove each.
   import Picture from "../lib/Picture.svelte";
+  import { plain } from "../names.js";
   import type { Champ } from "../types";
+  import ChampionInput from "./ChampionInput.svelte";
 
   let { title, ids, champions, change }: { title: string; ids: number[]; champions: Champ[]; change: (ids: number[]) => void } =
     $props();
   const byId = $derived(new Map(champions.map((c) => [c.id, c])));
+  let typed = $state("");
   let problem = $state("");
 
-  function add(input: HTMLInputElement) {
-    const typed = input.value.trim().toLowerCase();
-    if (!typed) return;
-    const found = champions.find((c) => c.name.toLowerCase() === typed);
-    problem = found ? "" : `No champion is called "${input.value.trim()}".`;
-    if (!found) return;
-    if (!ids.includes(found.id)) change([...ids, found.id]);
-    input.value = "";
+  function add(champion: Champ) {
+    change([...ids, champion.id]);
+    typed = "";
+    problem = "";
+  }
+
+  // Already in this list: nothing to add, and nothing wrong.
+  function enter() {
+    if (champions.some((c) => plain(c.name) === plain(typed))) typed = "";
+    else problem = `No champion matches "${typed.trim()}".`;
   }
 </script>
 
@@ -31,7 +36,7 @@
       </li>
     {/each}
   </ul>
-  <input list="champions" placeholder="Add a champion" aria-label="Add to {title}" onchange={(e) => add(e.currentTarget)} />
+  <ChampionInput bind:value={typed} {champions} label="Add to {title}" placeholder="Add a champion" taken={ids} pick={add} {enter} />
   {#if problem}<p class="warning" role="status">{problem}</p>{/if}
 </div>
 
@@ -57,8 +62,5 @@
     height: var(--icon);
     box-shadow: none;
     background: transparent;
-  }
-  input {
-    width: 240px;
   }
 </style>
