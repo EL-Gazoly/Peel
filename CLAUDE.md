@@ -16,7 +16,9 @@
 - Test first. Run tests before every push. Report honestly what was not verified.
 - Run Graphify (`graphify`, package `graphifyy`) on the code after every stage. `graphify-out/` is ignored.
 - Never call a paid API without the owner's yes.
-- Original logo and art only; no Riot artwork except Data Dragon icons.
+- Original logo and art only. The only Riot artwork allowed is what Data Dragon serves (icons and champion
+  splash art), downloaded and cached on the player's machine, never committed or bundled.
+- The approved look is in the design doc ("Approved look") and `docs/design/champ-select-reference.html`.
 
 ## UI
 - Before any screen work, load the `frontend-design:frontend-design` skill.
