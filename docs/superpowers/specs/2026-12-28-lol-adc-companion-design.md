@@ -160,6 +160,19 @@ Intended later:
 - Measured on patch 16.24.1: champion, Summoner's Rift item, rune and spell icons are about 8.5 MB as PNG and
   1.7 MB as WebP (quality 85).
 
+## Layout grid and alignment
+
+- 8-point grid for spacing, sizes and positions; 4-point half step only for icon and text spacing.
+  Spacing values live in one token file. Screen-density scaling moves in whole grid steps.
+- Automated browser tests render each screen and the strip at several widths and check: positions and sizes on
+  the grid, shared edges aligned, no overlap, no clipped text, scrolling only below the minimum size.
+- Also inspect screenshots by eye before calling a screen done.
+
+## Logical gaps
+
+Expected behaviour is in `logic-gaps.md`. Each row needs a test. Every stage looks for more: run the flows
+with awkward inputs, add each gap found to the list, then fix it.
+
 ## Data and services
 
 - Champion select: League client's local interface (not officially supported by Riot for outside apps).
