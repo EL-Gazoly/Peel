@@ -49,7 +49,13 @@ async function measure(address, width, height) {
       sections: [...document.querySelectorAll("section")].map(rect),
       clipped: all
         .filter((el) => !el.matches("input, select, li, .picture") && el.clientWidth > 0)
-        .filter((el) => el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight)
+        // Text is lost only if it spills sideways or a box hides it. Some system fonts
+        // draw a little past their line box, which shows in full.
+        .filter(
+          (el) =>
+            el.scrollWidth > el.clientWidth ||
+            (getComputedStyle(el).overflowY !== "visible" && el.scrollHeight > el.clientHeight),
+        )
         .map(describe),
       types: all
         .filter((el) => el.matches(text) && el.textContent.trim())

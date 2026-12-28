@@ -910,7 +910,7 @@ impl Engine {
                         thin: false,
                         games: 0,
                     },
-                    &card,
+                    card,
                 )),
                 source: "locked".into(),
                 ..PickView::default()
