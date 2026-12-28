@@ -70,7 +70,9 @@ pub fn open_strip(app: &AppHandle, settings: &Settings, mode: Mode) -> tauri::Re
         .decorations(false)
         .transparent(true)
         .shadow(false)
-        .resizable(false)
+        // Linux draws a window that cannot be resized at least 200 high; there the
+        // two size limits below hold it instead. The strip has no edges to drag.
+        .resizable(cfg!(target_os = "linux"))
         .always_on_top(true)
         .visible_on_all_workspaces(true)
         .skip_taskbar(true)
@@ -96,8 +98,7 @@ pub fn open_strip(app: &AppHandle, settings: &Settings, mode: Mode) -> tauri::Re
             .unwrap_or((origin.x + x, origin.y + y));
         builder = builder.position(x, y);
     }
-    // Both limits: without them Linux draws a window that cannot be resized at least
-    // 200 high, whatever size is asked for.
+    // Both limits, so that Linux cannot resize it.
     let window = builder
         .inner_size(width, HEIGHT)
         .min_inner_size(width, HEIGHT)
