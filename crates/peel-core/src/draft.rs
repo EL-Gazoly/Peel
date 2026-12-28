@@ -60,6 +60,9 @@ struct Member {
     champion_pick_intent: i64,
     #[serde(default)]
     puuid: String,
+    /// "HIDDEN" where the client does not show who this is, as in ranked solo.
+    #[serde(default)]
+    name_visibility_type: String,
 }
 
 #[derive(Deserialize, Default)]
@@ -91,13 +94,15 @@ fn champion(id: i64) -> Option<u32> {
 
 fn player(m: Member, locked: bool) -> Player {
     let champion_id = champion(m.champion_id);
+    let hidden = m.name_visibility_type == "HIDDEN";
     Player {
         cell_id: m.cell_id,
         champion_id,
         position: Some(m.assigned_position).filter(|p| !p.is_empty()),
         locked: locked && champion_id.is_some(),
         hover: champion(m.champion_pick_intent),
-        puuid: Some(m.puuid).filter(|p| !p.is_empty()),
+        // Peel must not identify a player the game hides.
+        puuid: Some(m.puuid).filter(|p| !p.is_empty() && !hidden),
     }
 }
 

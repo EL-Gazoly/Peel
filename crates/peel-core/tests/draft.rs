@@ -63,3 +63,13 @@ fn finished_session_without_actions_counts_as_locked() {
       "myTeam":[{"cellId":0,"championId":222}]}"#;
     assert!(parse_session(json).unwrap().mine[0].locked);
 }
+
+#[test]
+fn a_hidden_ally_is_never_identified() {
+    let json = r#"{"localPlayerCellId":0,"myTeam":[
+        {"cellId":1,"championId":412,"puuid":"abc","nameVisibilityType":"HIDDEN"},
+        {"cellId":2,"championId":89,"puuid":"def","nameVisibilityType":"VISIBLE"}]}"#;
+    let draft = peel_core::draft::parse_session(json).unwrap();
+    assert_eq!(draft.mine[0].puuid, None);
+    assert_eq!(draft.mine[1].puuid.as_deref(), Some("def"));
+}
