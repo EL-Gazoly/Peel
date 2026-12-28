@@ -84,3 +84,9 @@ Every stage adds the gaps it finds here, before fixing them.
 | 77 | Champion select starts while the lookup box is open | Go to champion select (`App.svelte`, not tested) |
 | 78 | The saved reviews file is damaged | Keep it as `reviews.json.broken`, start afresh and say so (`tests/review.rs`) |
 | 79 | Linux draws a fixed-size window at least 200 high | Give the strip both size limits so it is 88 high (`strip.rs`, measured) |
+| 80 | Claude is set up and champion select is still going, or Peel is quiet for this game | No game plan request: it is asked once, when the game starts (`tests/live_session.rs`) |
+| 81 | A setting that changes no question is saved in champion select (auto-apply, text size) | Do not ask Claude again; a final rune page stays as shown (`tests/engine.rs`) |
+| 82 | The page on screen changes after an apply (Claude answered after "Apply") | Stop saying "Applied to League" (`tests/engine.rs`) |
+| 83 | The player sets their ADC to the champion shown as their support, or the reverse | Swap the two (`src/matchup.test.js`) |
+| 84 | Lookup or in-game numbers come from an earlier visit because OP.GG is down | Say so (`tests/lookup.rs`, `tests/live_session.rs`) |
+| 85 | Two of one champion (One for All), or Claude repeats a line | List it once, or both players; never break the screen (`tests/live_plan.rs`, `tests/ai.rs`, `e2e/layout.test.js`) |
