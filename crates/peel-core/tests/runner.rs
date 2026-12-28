@@ -76,7 +76,9 @@ async fn league() -> Server {
 }
 
 async fn until(out: &mut watch::Receiver<Snapshot>, what: &str, done: impl Fn(&Snapshot) -> bool) {
-    let waited = tokio::time::timeout(Duration::from_secs(10), out.wait_for(|s| done(s))).await;
+    // Windows takes about 2 s to refuse a closed port, and a game is only given up after
+    // three such looks.
+    let waited = tokio::time::timeout(Duration::from_secs(30), out.wait_for(|s| done(s))).await;
     let ok = matches!(waited, Ok(Ok(_)));
     drop(waited);
     assert!(ok, "never saw: {what}; last {:?}", out.borrow().view);
