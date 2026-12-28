@@ -55,7 +55,7 @@ export type Live = {
   notices: string[];
 };
 
-export type Switches = Record<"strip" | "items" | "plan" | "watch_out" | "fed" | "recall" | "timers" | "jungle", boolean>;
+export type Switches = Record<"strip" | "items" | "plan" | "watch_out" | "fed" | "recall" | "timers" | "jungle" | "review", boolean>;
 
 export type Settings = {
   role: string;
@@ -72,6 +72,8 @@ export type Settings = {
   overwrite_page: number | null;
   live: Switches;
   strip_at: [number, number] | null;
+  open_with_league: boolean;
+  declined: [number, number][];
 };
 
 export type Snapshot = {
@@ -81,4 +83,59 @@ export type Snapshot = {
   pages_needed: { id: number; name: string }[];
   has_key: boolean;
   client_found: boolean;
+  lookup: Lookup | null;
+  helper: Helper | null;
+  reviews: Review[];
+};
+
+export type Matchup = { champion: Champ; win_rate: number; games: number };
+
+export type Lookup = {
+  champion: Champ;
+  position: "adc" | "support";
+  patch: string;
+  enemy_adc: number | null;
+  enemy_support: number | null;
+  loading: boolean;
+  matchup: Matchup | null;
+  best: Matchup[];
+  worst: Matchup[];
+  runes: Icon[];
+  spells: Icon[];
+  rune_games: number;
+  items: ItemIcon[];
+  item_games: number;
+  advice: string[];
+  notes: string[];
+  explanation: string[];
+  explaining: boolean;
+  can_explain: boolean;
+  error: string | null;
+};
+
+export type Helper = {
+  patch: string;
+  up: Champ;
+  up_group: string;
+  up_rate: number;
+  up_games: number;
+  down: Champ;
+  down_group: string;
+  down_rate: number;
+  down_games: number;
+};
+
+export type Review = {
+  role: string;
+  champion_id: number;
+  champion: string;
+  started: number;
+  minutes: number;
+  won: boolean | null;
+  kills: number;
+  deaths: number;
+  assists: number;
+  creeps: number;
+  followed: string[];
+  improve: string;
 };

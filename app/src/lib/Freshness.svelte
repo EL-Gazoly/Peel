@@ -9,7 +9,7 @@
 <p class={["caption", { low: label.low }]}>{label.text}{label.low ? " Low data." : ""}</p>
 
 <style>
-  .low {
+  .caption.low {
     color: var(--warn);
   }
 </style>

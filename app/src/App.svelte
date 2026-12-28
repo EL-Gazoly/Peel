@@ -4,12 +4,23 @@
   import { setMotion } from "./motion";
   import Game from "./screens/Game.svelte";
   import Idle from "./screens/Idle.svelte";
+  import Lookup from "./screens/Lookup.svelte";
   import Select from "./screens/Select.svelte";
   import Settings from "./screens/Settings.svelte";
   import type { Snapshot } from "./types";
 
   let snapshot = $state<Snapshot | null>(null);
-  let inSettings = $state(new URLSearchParams(location.search).get("scene") === "settings");
+  const opened = new URLSearchParams(location.search).get("scene");
+  let inSettings = $state(opened === "settings");
+  let inLookup = $state(opened === "lookup");
+
+  // Champion select comes first: it has a time limit.
+  let status = "";
+  $effect(() => {
+    const now = snapshot?.view.status ?? "";
+    if (now === "select" && status !== "select" && status !== "") inLookup = false;
+    status = now;
+  });
 
   $effect(() => setMotion(snapshot?.settings.animations ?? true));
 
@@ -22,7 +33,15 @@
   <div class="page stack">
     <header>
       <h1>Peel</h1>
-      <button onclick={() => (inSettings = !inSettings)}>{inSettings ? "Done" : "Settings"}</button>
+      <div class="row">
+        <button
+          onclick={() => {
+            inLookup = inSettings || !inLookup;
+            inSettings = false;
+          }}>{inLookup && !inSettings ? "Back" : "Look up"}</button
+        >
+        <button onclick={() => (inSettings = !inSettings)}>{inSettings ? "Done" : "Settings"}</button>
+      </div>
     </header>
     {#if snapshot}
       {#if snapshot.view.notices.length}
@@ -32,6 +51,8 @@
       {/if}
       {#if inSettings}
         <Settings {snapshot} />
+      {:else if inLookup}
+        <Lookup {snapshot} />
       {:else if snapshot.view.status === "in_game"}
         <Game {snapshot} openSettings={() => (inSettings = true)} />
       {:else if snapshot.view.status === "select"}

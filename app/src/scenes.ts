@@ -1,5 +1,5 @@
 // Fixed champion selects for tests and screenshots. Not real statistics.
-import type { Champ, Icon, Live, Settings, Snapshot, View } from "./types";
+import type { Champ, Helper, Icon, Live, Lookup, Review, Settings, Snapshot, View } from "./types";
 
 const champ = (id: number, name: string, key = name): Champ => ({ id, name, image: `champion/${key}` });
 const jinx = champ(222, "Jinx");
@@ -29,7 +29,9 @@ const settings: Settings = {
   flash_on_f: true,
   ai_model: "claude-sonnet-5-6",
   overwrite_page: null,
-  live: { strip: false, items: false, plan: false, watch_out: false, fed: false, recall: false, timers: false, jungle: false },
+  open_with_league: true,
+  declined: [],
+  live: { strip: false, items: false, plan: false, watch_out: false, fed: false, recall: false, timers: false, jungle: false, review: false },
   strip_at: null,
 };
 
@@ -94,7 +96,17 @@ const select: View = {
 
 const champions = [caitlyn, ezreal, jinx, kaisa, lulu, lux, missFortune, nautilus, thresh];
 
-const base: Snapshot = { view: select, settings, champions, pages_needed: [], has_key: true, client_found: true };
+const base: Snapshot = {
+  view: select,
+  settings,
+  champions,
+  pages_needed: [],
+  has_key: true,
+  client_found: true,
+  lookup: null,
+  helper: null,
+  reviews: [],
+};
 
 const item = (id: number, name: string) => ({ id, name, image: `item/${id}` });
 const step = (id: number, name: string, extra: Partial<NonNullable<Live["items"]>["steps"][number]> = {}) => ({
@@ -159,6 +171,58 @@ const idle = (status: View["status"], message: string): View => ({
   runes: null,
 });
 
+const against = (champion: Champ, win_rate: number, games: number) => ({ champion, win_rate, games });
+
+const lookup: Lookup = {
+  champion: kaisa,
+  position: "adc",
+  patch: "16.24.1",
+  enemy_adc: 51,
+  enemy_support: 99,
+  loading: false,
+  matchup: against(caitlyn, 47.2, 12480),
+  best: [against(ezreal, 53.1, 15230), against(jinx, 51.4, 19241)],
+  worst: [against(missFortune, 46.2, 8011), against(caitlyn, 47.2, 12480)],
+  runes: select.runes ? [...select.runes.primary, ...select.runes.secondary, ...select.runes.shards] : [],
+  spells: select.runes?.spells ?? [],
+  rune_games: 42642,
+  items: [item(6672, "Kraken Slayer"), item(3085, "Runaan's Hurricane"), item(3031, "Infinity Edge"), item(3006, "Berserker's Greaves")],
+  item_games: 150,
+  advice: live.plan?.lines.slice(0, 4) ?? [],
+  notes: ["Statistics have no numbers against a support: that part is reasoning from what the champions do."],
+  explanation: [],
+  explaining: false,
+  can_explain: true,
+  error: null,
+};
+
+const helper: Helper = {
+  patch: "16.24.1",
+  up: missFortune,
+  up_group: "secondary",
+  up_rate: 58.3,
+  up_games: 36,
+  down: kaisa,
+  down_group: "main",
+  down_rate: 46.9,
+  down_games: 49,
+};
+
+const review = (started: number, champion: string, won: boolean | null): Review => ({
+  role: "adc",
+  champion_id: 222,
+  champion,
+  started,
+  minutes: 31,
+  won,
+  kills: 7,
+  deaths: 9,
+  assists: 11,
+  creeps: 214,
+  followed: ["Pick: Peel's suggestion.", "Runes: Peel's page was applied.", "Items: 3 of the first 4 on the list bought."],
+  improve: "Die less: 9 deaths in 31 minutes. Stay further back until their engage is used.",
+});
+
 export function scene(name: string | null): Snapshot {
   switch (name) {
     case "select":
@@ -190,6 +254,15 @@ export function scene(name: string | null): Snapshot {
       return { ...base, view: idle("quiet", "You are assigned jungle, and Peel only advises the ADC for now.") };
     case "game":
       return { ...base, view: { ...idle("in_game", ""), message: null, live } };
+    case "lookup":
+      return { ...base, view: idle("waiting", "Waiting for champion select."), lookup };
+    case "reviews":
+      return {
+        ...base,
+        view: idle("waiting", "Waiting for champion select."),
+        helper,
+        reviews: [review(1798000000, "Miss Fortune", true), review(1797900000, "Jinx", false), review(1797800000, "Kai'Sa", null)],
+      };
     case "off":
       return { ...base, view: { ...idle("in_game", ""), message: null } };
     case "first":

@@ -8,7 +8,7 @@ import { preview } from "vite";
 
 // size/line weight, from the design's "Type scale".
 const SCALE = ["32/40 700", "24/32 600", "20/28 600", "16/24 500", "14/20 400", "12/16 500"];
-const SCENES = ["select", "problems", "settings", "first", "waiting", "quiet", "game", "off"];
+const SCENES = ["select", "problems", "settings", "first", "waiting", "quiet", "game", "off", "lookup", "reviews"];
 // Narrowest the window allows, one, two and three columns.
 const WIDTHS = [400, 640, 960, 1440];
 

@@ -92,6 +92,18 @@
     </label>
   </section>
 
+  <section class="panel stack" aria-label="Starting">
+    <h2>Starting</h2>
+    <label class="check">
+      <input type="checkbox" checked={settings.open_with_league} onchange={(e) => save({ open_with_league: e.currentTarget.checked })} />
+      Open with League
+    </label>
+    <p class="caption">
+      Peel starts when you log in, waits without a window and shows itself at champion select. Closing the window leaves it
+      waiting; quit it from its icon in the menu bar or tray.
+    </p>
+  </section>
+
   <section class="panel stack" aria-label="Screen">
     <h2>Screen</h2>
     <label class="tight">

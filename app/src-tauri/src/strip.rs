@@ -96,7 +96,13 @@ pub fn open_strip(app: &AppHandle, settings: &Settings, mode: Mode) -> tauri::Re
             .unwrap_or((origin.x + x, origin.y + y));
         builder = builder.position(x, y);
     }
-    let window = builder.inner_size(width, HEIGHT).build()?;
+    // Both limits: without them Linux draws a window that cannot be resized at least
+    // 200 high, whatever size is asked for.
+    let window = builder
+        .inner_size(width, HEIGHT)
+        .min_inner_size(width, HEIGHT)
+        .max_inner_size(width, HEIGHT)
+        .build()?;
     // A strip that takes clicks is worse than no strip, so give up if this fails.
     if let Err(e) = window.set_ignore_cursor_events(mode != Mode::Move) {
         window.destroy()?;

@@ -13,7 +13,11 @@
 {#if !live}
   <section class="panel stack narrow" {@attach appear}>
     <h2>You are in a game</h2>
-    <p>Live help is off, so Peel is not reading the game.</p>
+    <p>
+      {snapshot.settings.live.review
+        ? "Live help is off. Peel is only noting the game, for the review afterwards."
+        : "Live help is off, so Peel is not reading the game."}
+    </p>
     <p><button class="primary wide" onclick={openSettings}>Choose live help</button></p>
   </section>
 {:else}

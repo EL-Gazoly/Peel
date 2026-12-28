@@ -1,0 +1,42 @@
+<script lang="ts">
+  import type { Review } from "../types";
+
+  let { reviews }: { reviews: Review[] } = $props();
+  const last = $derived(reviews[0]);
+  const result = (review: Review) => (review.won === null ? "Result not seen" : review.won ? "Won" : "Lost");
+  const score = (review: Review) => `${review.kills}/${review.deaths}/${review.assists}`;
+  const day = (review: Review) =>
+    new Date(review.started * 1000).toLocaleDateString(undefined, { day: "numeric", month: "short" });
+</script>
+
+<section class="panel stack" aria-label="Last game">
+  <h2>Last game</h2>
+  <h3>{last.champion}: {result(last)}</h3>
+  <p>{score(last)} in {last.minutes} minutes, {last.creeps} minions.</p>
+  {#if last.followed.length}
+    <ul class="tight">
+      {#each last.followed as line (line)}<li>{line}</li>{/each}
+    </ul>
+  {/if}
+  <p class="improve">{last.improve}</p>
+</section>
+
+{#if reviews.length > 1}
+  <section class="panel stack" aria-label="Earlier games">
+    <h2>Earlier games</h2>
+    <ul class="tight">
+      {#each reviews.slice(1) as review (review.started)}
+        <li>
+          <p>{day(review)}. {review.champion}: {result(review)}, {score(review)}.</p>
+          <p class="caption">{review.improve}</p>
+        </li>
+      {/each}
+    </ul>
+  </section>
+{/if}
+
+<style>
+  .improve {
+    font: var(--type-body-large);
+  }
+</style>

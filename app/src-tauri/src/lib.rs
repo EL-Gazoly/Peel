@@ -1,14 +1,15 @@
 mod images;
 mod keys;
 mod strip;
+mod window;
 
 use images::Images;
 use peel_core::{
-    ddragon, lane::Correction, lcu, lockfile::default_lockfile_path, opgg, runner,
-    settings::Settings,
+    ddragon, helper::Choice, lane::Correction, lcu, lockfile::default_lockfile_path, lookup, opgg,
+    presence, runner, settings::Settings,
 };
 use runner::{Command, Config, LeagueSource, Snapshot};
-use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
+use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WindowEvent};
 use tokio::sync::{mpsc, watch};
 
 struct Engine {
@@ -72,6 +73,29 @@ async fn set_lane(
         .await
 }
 
+#[tauri::command]
+async fn look_up(
+    engine: State<'_, Engine>,
+    request: Option<lookup::Request>,
+) -> Result<(), String> {
+    engine.send(Command::Lookup(request)).await
+}
+
+#[tauri::command]
+async fn explain(engine: State<'_, Engine>) -> Result<(), String> {
+    engine.send(Command::Explain).await
+}
+
+#[tauri::command]
+async fn answer_helper(
+    engine: State<'_, Engine>,
+    up: u32,
+    down: u32,
+    choice: Choice,
+) -> Result<(), String> {
+    engine.send(Command::Helper { up, down, choice }).await
+}
+
 // Async so that window creation does not deadlock on Windows.
 #[tauri::command]
 async fn show_strip(app: AppHandle, engine: State<'_, Engine>, moving: bool) -> Result<(), String> {
@@ -109,7 +133,7 @@ async fn hide_strip(app: AppHandle) -> Result<(), String> {
 /// The strip exists only during a game, and only with its switch and a live one on.
 fn strip_wanted(snapshot: &Snapshot) -> bool {
     let live = snapshot.settings.live;
-    snapshot.view.status == "in_game" && live.strip && live.any()
+    snapshot.view.status == "in_game" && live.strip && live.advises()
 }
 
 fn start(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
@@ -129,6 +153,8 @@ fn start(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     let handle = app.clone();
     tauri::async_runtime::spawn(async move {
         let mut strip_open = false;
+        let mut status = String::new();
+        let mut opens_with_league = None;
         while changes.changed().await.is_ok() {
             let snapshot = changes.borrow_and_update().clone();
             // Only on a change, so a strip opened by hand is left alone.
@@ -144,6 +170,17 @@ fn start(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
                     eprintln!("strip: {e}");
                 }
             }
+            let on = snapshot.settings.open_with_league;
+            if opens_with_league != Some(on) {
+                opens_with_league = Some(on);
+                window::open_at_login(&handle, on);
+            }
+            if presence::shows_window(&status, &snapshot.view.status, on) {
+                if let Err(e) = window::show(&handle, false) {
+                    eprintln!("window: {e}");
+                }
+            }
+            status.clone_from(&snapshot.view.status);
             if let Ok(mut images) = handle.state::<Images>().0.lock() {
                 images.clone_from(&snapshot.assets);
             }
@@ -154,8 +191,25 @@ fn start(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
+/// Whether Peel stays when its window is closed.
+fn stays(app: &AppHandle) -> bool {
+    app.try_state::<Engine>()
+        .is_some_and(|e| !presence::closing_quits(e.latest.borrow().settings.open_with_league))
+}
+
 pub fn run() {
-    tauri::Builder::default()
+    let app = tauri::Builder::default()
+        // First, so that a second launch only brings the window forward.
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
+            let _ = window::show(app, true);
+        }))
+        .plugin(window::login_plugin())
+        // The window opens where it was left; the strip keeps its own place.
+        .plugin(
+            tauri_plugin_window_state::Builder::new()
+                .with_denylist(&["strip"])
+                .build(),
+        )
         .manage(Images::default())
         .register_uri_scheme_protocol("peelimg", |context, request| {
             images::respond(
@@ -163,7 +217,14 @@ pub fn run() {
                 request.uri().path(),
             )
         })
-        .setup(|app| start(app.handle()))
+        .setup(|app| {
+            start(app.handle())?;
+            window::tray(app.handle())?;
+            if !window::in_background() {
+                window::show(app.handle(), true)?;
+            }
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             get_snapshot,
             save_settings,
@@ -172,16 +233,34 @@ pub fn run() {
             apply_now,
             choose_page,
             set_lane,
+            look_up,
+            explain,
+            answer_helper,
             show_strip,
             lock_strip,
             hide_strip
         ])
         .on_window_event(|window, event| {
-            // Closing the main window quits, rather than leaving a stray strip.
-            if window.label() == "main" && matches!(event, WindowEvent::Destroyed) {
+            // With "open with League" off, closing the main window quits, rather than
+            // leaving a stray strip.
+            if window.label() == window::MAIN
+                && matches!(event, WindowEvent::Destroyed)
+                && !stays(window.app_handle())
+            {
                 window.app_handle().exit(0);
             }
         })
-        .run(tauri::generate_context!())
+        .build(tauri::generate_context!())
         .expect("could not start Peel");
+    app.run(|app, event| match event {
+        // Closing the last window must not end a Peel that waits for League.
+        RunEvent::ExitRequested {
+            code: None, api, ..
+        } if stays(app) => api.prevent_exit(),
+        #[cfg(target_os = "macos")]
+        RunEvent::Reopen { .. } => {
+            let _ = window::show(app, true);
+        }
+        _ => {}
+    });
 }
