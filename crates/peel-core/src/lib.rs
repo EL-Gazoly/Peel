@@ -10,6 +10,7 @@ pub mod role;
 pub mod runes;
 pub mod settings;
 pub mod stats;
+pub mod support;
 pub mod traits;
 
 /// "Kai'Sa", "KAISA" and "kaisa" are the same champion.
