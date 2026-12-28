@@ -86,3 +86,20 @@
 - Linux app builds need `libwebkit2gtk-4.1-dev` and friends (installed by hand in each container).
 - Styling is still the stage 2 look (the owner will pick a new one); live components are in
   `app/src/lib/live/` with little CSS of their own.
+
+## Stage 4: the rest of the app (2026-12-28)
+
+**Done**
+- Lookup box, post-game review, group helper, freshness label on every suggestion, "open with League" with tray,
+  login item and window memory, role foundation check (`role-check.md`), three logo proposals (`docs/design/`).
+- Waiting at login takes 104 MB instead of 349 (Linux). Strip is 88 high there. Objective times checked against
+  third-party guides; no timers in Swiftplay.
+- Plan: `plans/2026-12-28-peel-stage-4.md`. Results: `stage-4.md`.
+
+**Not verified:** `owner-checks.md`, checks 13 to 16, and everything before them.
+
+**For stage 5**
+- Not restyled, Impeccable not run: the owner has not chosen a look or a logo.
+- The window is created in code (`app/src-tauri/src/window.rs`); `tauri.conf.json` has `create: false`.
+- `spikes/measure-linux.py` runs the built app against a fake League client and game, and takes screenshots.
+- README, documentation and how-it-works are still to do.

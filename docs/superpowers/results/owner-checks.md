@@ -95,7 +95,7 @@ Everything is off until you turn it on in **Settings → Live help**. A Practice
 - [ ] Loading screen: game plan and watch-out card already there.
 - [ ] The next item and its price match the shop; a bought item is ticked off; a different item of your own is respected.
 - [ ] Recall advice never appears while dead or in the fountain, and is not nagging.
-- [ ] **Timers.** The spawn times are from memory, not from Riot: check dragon 5:00 (then +5:00), grubs 8:00,
+- [ ] **Timers.** The spawn times were checked against third-party guides only: check dragon 5:00 (then +5:00), grubs 8:00,
       herald 15:00, baron 20:00 (then +6:00), elder +6:00. Tell a session which are wrong (`live/alerts.rs`).
 - [ ] Grubs: after killing them, check the timer stops mentioning them (the event name `HordeKill` is not in
       Riot's published sample).
@@ -106,6 +106,31 @@ Everything is off until you turn it on in **Settings → Live help**. A Practice
 ### 12. Claude game plan (spends money, only if you want it)
 With a key saved and the game plan switch on, one request is made at the start of each game.
 - [ ] The plan is replaced by "Claude's plan" within a few seconds and reads sensibly.
+
+## Stage 4
+Use an installed build (not `tauri dev`: a development build adds no login item).
+
+### 13. Opens with League
+- [ ] After the first start, Peel is in your login items; after logging in again it runs with no window.
+- [ ] It appears at champion select, on the screen and place you left it, without taking the keyboard from League.
+- [ ] Closing the window leaves it waiting; the menu bar or tray icon opens and quits it. On a Mac, check that
+      Cmd+Q quits and clicking the Dock icon reopens.
+- [ ] Starting Peel while it waits brings up the window, not a second copy.
+- [ ] With **Open with League** off: the login item is gone and closing the window quits.
+
+### 14. Lookup, review and group helper
+- [ ] **Look up** a matchup; numbers and pictures appear.
+- [ ] With a key (spends money): **Ask Claude to explain** answers sensibly.
+- [ ] With **Review after the game** on, finish a real game: the review appears, says Won or Lost (tell a session
+      if it says "Result not seen"), and the items line matches what you bought.
+- [ ] Group helper: if it suggests a move, the game counts and win rates match your profile.
+
+### 15. Weight
+- [ ] Note memory and processor use in each state (waiting, champion select, game), and frame rate with and
+      without Peel. Compare with `stage-4.md`; the proposed limits are 250 MB and 3%.
+
+### 16. Logo
+- [ ] Pick one of the three in `docs/design/`, or say what to change.
 
 ### Spoken alerts
 Not built. They are only needed if check 10 fails in both full screen and Borderless. Tell a session if so.
