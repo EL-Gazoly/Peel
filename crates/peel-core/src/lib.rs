@@ -3,6 +3,7 @@ pub mod draft;
 pub mod lane;
 pub mod lcu;
 pub mod lockfile;
+pub mod opgg;
 pub mod role;
 pub mod runes;
 pub mod settings;
@@ -25,4 +26,13 @@ pub fn write_atomic(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()>
     let part = path.with_extension("part");
     std::fs::write(&part, bytes)?;
     std::fs::rename(&part, path)
+}
+
+/// For the public internet services. The League client has its own (`lcu`).
+pub fn https_client(timeout: std::time::Duration) -> reqwest::Client {
+    reqwest::Client::builder()
+        .timeout(timeout)
+        .user_agent(concat!("Peel/", env!("CARGO_PKG_VERSION")))
+        .build()
+        .expect("the TLS backend is built in")
 }

@@ -1,0 +1,129 @@
+mod common;
+#[path = "common/server.rs"]
+mod server;
+
+use peel_core::{
+    opgg::{champion_key, parse_compact, Opgg},
+    stats::{Data, Query},
+};
+use server::{temp_dir, Server};
+use serde_json::{json, Value};
+
+// Shapes copied from real replies, 2026-12-28.
+const ANALYSIS: &str = "class LolGetChampionAnalysis: champion,data\nclass Data: summoner_spells,runes\nclass SummonerSpells: ids,ids_names,win,play,pick_rate\nclass Runes: id,primary_page_id,primary_page_name,primary_rune_ids,primary_rune_names,secondary_page_id,secondary_page_name,secondary_rune_ids,secondary_rune_names,stat_mod_ids,stat_mod_names,play,win,pick_rate\n\nLolGetChampionAnalysis(\"JINX\",Data(SummonerSpells([4,21],[4,21],1005,1987,0.68),Runes(8008,8000,\"Precision\",[8008,8009,9103,8017],[\"Lethal Tempo\",\"Presence of Mind\",\"Legend: Bloodline\",\"Cut Down\"],8300,\"Inspiration\",[8313,8321],[\"Triple Tonic\",\"Cash Back\"],[5005,5008,5011],[5005,5008,5011],42642,21657,0.35)))";
+const SYNERGIES: &str = "class LolGetChampionSynergies: data\nclass Data: synergies\nclass Synergie: synergy_champion_name,play,win\n\nLolGetChampionSynergies(Data([Synergie(\"Kai'Sa\",9262,4987),Synergie(\"Nunu & Willump\",10,5)]))";
+const POOL: &str = "class LolGetSummonerProfile: data\nclass Data: summoner\nclass Summoner: most_champions\nclass MostChampions: champion_stats\nclass ChampionStat: play,win,champion_name\n\nLolGetSummonerProfile(Data(Summoner(MostChampions([ChampionStat(63,31,\"Lulu\")]))))";
+
+fn reply(text: &str) -> Vec<u8> {
+    json!({"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":text}]}})
+        .to_string()
+        .into_bytes()
+}
+
+async fn fake() -> Server {
+    Server::start(|r| {
+        let body: Value = serde_json::from_str(&r.body).unwrap_or_default();
+        let guide = json!({"data":{
+            "counters":[{"champion_name":"Caitlyn","play":1000,"win":520}],
+            "runes":[{"primary_page_id":8000,"primary_rune_ids":[8005,8009,9103,8017],
+                "secondary_page_id":8200,"secondary_rune_ids":[8233,8236],"stat_mod_ids":[5008,5008,5001],"play":40,"win":22}],
+            "summoner_spells":[{"ids":[4,7],"play":30,"win":15}]}});
+        match body["params"]["name"].as_str() {
+            Some("lol_get_champion_analysis") => (200, reply(ANALYSIS)),
+            Some("lol_get_champion_synergies") => (200, reply(SYNERGIES)),
+            Some("lol_get_summoner_profile") => (200, reply(POOL)),
+            Some("lol_get_lane_matchup_guide") => (200, reply(&guide.to_string())),
+            // The real server also answers as an event stream.
+            _ => {
+                let error = json!({"jsonrpc":"2.0","id":1,"error":{"code":-32603,"message":"Unknown champion provided."}});
+                (200, format!("event: message\ndata: {error}\n\n").into_bytes())
+            }
+        }
+    })
+    .await
+}
+
+fn build(champion: &str) -> Query {
+    Query::Build { champion: champion.into(), position: "adc".into() }
+}
+
+#[test]
+fn champion_names_become_opgg_keys() {
+    assert_eq!(champion_key("Kai'Sa"), "KAISA");
+    assert_eq!(champion_key("Nunu & Willump"), "NUNU_WILLUMP");
+    assert_eq!(champion_key("Dr. Mundo"), "DR_MUNDO");
+}
+
+#[test]
+fn compact_replies_parse_into_named_fields() {
+    let v = parse_compact(ANALYSIS).unwrap();
+    assert_eq!(v["data"]["runes"]["primary_rune_ids"][0], 8008);
+    assert_eq!(v["data"]["runes"]["primary_rune_names"][2], "Legend: Bloodline");
+    assert_eq!(parse_compact(SYNERGIES).unwrap()["data"]["synergies"][1]["synergy_champion_name"], "Nunu & Willump");
+    assert!(parse_compact("Internal error").is_none());
+    assert!(parse_compact("class A: x\n\nA([1,").is_none());
+    assert!(parse_compact(&format!("class A: x\n\nA({}", "[".repeat(100_000))).is_none());
+}
+
+#[tokio::test]
+async fn queries_become_typed_data() {
+    let server = fake().await;
+    let opgg = Opgg::new(&server.url, None);
+    let Data::Pages(pages) = opgg.fetch(&build("Jinx")).await.data else { panic!() };
+    assert_eq!(pages[0].page.primary, [8008, 8009, 9103, 8017]);
+    assert_eq!((pages[0].spells, pages[0].games, pages[0].wins), ([4, 21], 42642, 21657));
+
+    let q = Query::Synergies { champion: "Lulu".into(), position: "support".into(), partner: "adc".into() };
+    let Data::Rows(rows) = opgg.fetch(&q).await.data else { panic!() };
+    assert_eq!((rows[0].champion.as_str(), rows[0].games, rows[0].wins), ("Kai'Sa", 9262, 4987));
+
+    let q = Query::Matchups { champion: "Jinx".into(), position: "adc".into(), opponent: "Caitlyn".into() };
+    let Data::Rows(rows) = opgg.fetch(&q).await.data else { panic!() };
+    assert_eq!(rows.len(), 1);
+
+    let q = Query::MatchupBuild { champion: "Jinx".into(), opponent: "Caitlyn".into(), position: "adc".into() };
+    let Data::Pages(pages) = opgg.fetch(&q).await.data else { panic!() };
+    assert_eq!((pages[0].page.shards, pages[0].spells), ([5008, 5008, 5001], [4, 7]));
+
+    let q = Query::Pool { riot_id: "Duo Name#EUW".into(), region: "EUW".into() };
+    let Data::Rows(rows) = opgg.fetch(&q).await.data else { panic!() };
+    assert_eq!(rows[0].champion, "Lulu");
+    let sent: Value = serde_json::from_str(&server.seen().last().unwrap().body).unwrap();
+    assert_eq!(sent["params"]["arguments"]["game_name"], "Duo Name");
+    assert_eq!(sent["params"]["arguments"]["tag_line"], "EUW");
+}
+
+#[tokio::test]
+async fn builds_come_from_the_champion_wide_analysis() {
+    let server = fake().await;
+    Opgg::new(&server.url, None).fetch(&build("Jinx")).await;
+    assert!(server.seen()[0].body.contains("lol_get_champion_analysis"));
+}
+
+#[tokio::test]
+async fn errors_are_missing_data_not_zeroes() {
+    let server = Server::start(|_| (200, reply("Internal error"))).await;
+    let opgg = Opgg::new(&server.url, None);
+    assert!(matches!(opgg.fetch(&build("Nope")).await.data, Data::Missing(_)));
+    let bad = Query::Pool { riot_id: "no tag".into(), region: "EUW".into() };
+    assert!(matches!(opgg.fetch(&bad).await.data, Data::Missing(_)));
+}
+
+#[tokio::test]
+async fn the_cache_saves_calls_and_covers_an_outage() {
+    let server = fake().await;
+    let dir = temp_dir("opgg-cache");
+    let opgg = Opgg::new(&server.url, Some(dir.clone()));
+    let first = opgg.fetch(&build("Jinx")).await;
+    let second = opgg.fetch(&build("Jinx")).await;
+    assert_eq!(server.seen().len(), 1);
+    assert_eq!((second.stale, &second.data), (false, &first.data));
+
+    server.stop();
+    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    // Old enough to refresh, but the server is gone.
+    let old = Opgg::new(&server.url, Some(dir)).max_age(std::time::Duration::ZERO);
+    let third = old.fetch(&build("Jinx")).await;
+    assert_eq!((third.stale, third.data), (true, first.data));
+    assert!(matches!(old.fetch(&build("Ashe")).await.data, Data::Missing(_)));
+}
