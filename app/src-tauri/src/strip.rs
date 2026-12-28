@@ -119,10 +119,15 @@ pub fn close_strip(app: &AppHandle) -> tauri::Result<()> {
     }
 }
 
+/// League's borderless window sits at the screen saver level (1000); at the same level
+/// it covers the strip.
+#[cfg(target_os = "macos")]
+const LEVEL: isize = objc2_app_kit::NSScreenSaverWindowLevel + 1;
+
 /// macOS keeps ordinary top-most windows out of full-screen spaces.
 #[cfg(target_os = "macos")]
 fn float_over_full_screen(window: &WebviewWindow) -> tauri::Result<()> {
-    use objc2_app_kit::{NSScreenSaverWindowLevel, NSWindow, NSWindowCollectionBehavior};
+    use objc2_app_kit::{NSWindow, NSWindowCollectionBehavior};
 
     let target = window.clone();
     window.run_on_main_thread(move || {
@@ -134,7 +139,7 @@ fn float_over_full_screen(window: &WebviewWindow) -> tauri::Result<()> {
                     | NSWindowCollectionBehavior::FullScreenAuxiliary
                     | NSWindowCollectionBehavior::Stationary,
             );
-            ns_window.setLevel(NSScreenSaverWindowLevel);
+            ns_window.setLevel(LEVEL);
         }
     })
 }
@@ -159,6 +164,12 @@ mod tests {
     fn sits_on_the_8_point_grid() {
         let (x, y) = position(1366.0, 768.0, 520.0);
         assert_eq!((x % 8.0, y % 8.0), (0.0, 0.0));
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn floats_above_the_borderless_game() {
+        const { assert!(LEVEL > 1000) };
     }
 
     #[test]
