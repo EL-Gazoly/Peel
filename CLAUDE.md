@@ -17,3 +17,8 @@
 - Run Graphify (`graphify`, package `graphifyy`) on the code after every stage. `graphify-out/` is ignored.
 - Never call a paid API without the owner's yes.
 - Original logo and art only; no Riot artwork except Data Dragon icons.
+
+## UI
+- Before any screen work, load the `frontend-design:frontend-design` skill.
+- The design's rules (dark mode, contrast, 8-point grid, type scale) override the skill's suggestions.
+- Screenshot every screen and critique it before calling it done.
