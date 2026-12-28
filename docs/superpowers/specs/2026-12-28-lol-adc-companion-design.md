@@ -99,8 +99,46 @@ Waits in the background from Mac login, shows itself at champion select. Can be 
 - Claude designs an original logo and app icon for it.
 - The logo and interface are inspired by gaming and League's fantasy style. They do not copy Riot's logo,
   emblems or artwork, and the app does not present itself as a Riot product. Champion, rune, spell and item
-  icons come from Data Dragon.
+  icons and champion splash art come from Data Dragon.
 - The player approves mockups of the logo and main screens before they are built in.
+
+## Approved look (owner, 2026-12-28)
+
+Reference: `docs/design/champ-select-reference.html` (sample data, 1280 x 880; art is linked, not stored).
+It sets the style for champion select, the game screen, settings, lookup and review.
+
+- Champion select: your pick's splash art full bleed behind everything, darkened where text sits. Your team
+  in a left column, theirs in a right column, the answer in the middle: pick, verdict, other picks, support
+  picks, runes and spells with Apply, build order and skill order, watch-out. Lane plan sits under your team,
+  their team summary under theirs.
+- Fonts: Alegreya 800 for headings, Alegreya Sans 500 and 700 for the rest (SIL Open Font License; ship the
+  font files and licence with the app, no network request for fonts).
+- Base: background `#0a1020`, panel `#121b31`, line `#243252`, button text `#03121f`. Flat rounded panels,
+  16 px radius.
+- Fixed meanings: enemy red `#fb7185`, your support teal `#5eead4` with a dashed border while not picked,
+  runes and spells changed for this game glow white.
+- Two colours per champion, OKLCH hues. Main (name, verdict, your slot, headings, Apply) at
+  `oklch(.82 .16 h)`; second (runes, skill keys, end of the Apply gradient) at `oklch(.82 .14 h)`.
+
+| Champion | Main hue | Second hue |
+|---|---|---|
+| Aphelios | 262 | 215 |
+| Varus | 305 | 355 |
+| Jhin | 305 | 80 |
+| Kai'Sa | 325 | 285 |
+| Ezreal | 90 | 240 |
+| Jinx | 355 | 230 |
+| Caitlyn | 295 | 85 |
+
+  Every other ADC gets a pair picked by hand in the same token file, from the champion's own look, and the
+  owner may change any pair. Contrast tests cover every pair. Default for an unlisted champion: 305, 230.
+- Splash art is fetched for champions when needed, cached as WebP like other assets; only the one on screen
+  stays in memory. Without it the screen uses the plain background.
+- The rules below still apply over the reference where they differ: 8-point grid (snap its 12 px gaps and
+  uneven rows), minimum sizes with scrolling, contrast minimums, including text over splash art. The large
+  pick name adds one size to the type scale: `hero`, 64 / 72, 800, for the champion-select pick only.
+- Show only what the app really knows. A part with no data is hidden, never filled with invented text or
+  numbers. Champions that do not level Q, W and E in an order (Aphelios) show their upgrade order instead.
 
 ## Mac and Windows
 
@@ -174,7 +212,8 @@ Only these sizes, defined as tokens. Line heights sit on the 4-point step. Sizes
 
 | Token | Size / line | Weight | Use |
 |---|---|---|---|
-| display | 32 / 40 | 700 | The pick |
+| hero | 64 / 72 | 800 | The pick's name in champion select |
+| display | 32 / 40 | 700 | The pick elsewhere, the verdict |
 | title | 24 / 32 | 600 | Screen titles, next item on the strip |
 | heading | 20 / 28 | 600 | Panel headings |
 | body-large | 16 / 24 | 500 | Strip lines, runes, items |

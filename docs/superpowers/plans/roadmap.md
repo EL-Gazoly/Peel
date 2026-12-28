@@ -10,6 +10,7 @@ accounts or money are not run: write them up in `docs/superpowers/results/owner-
 | 2 | ADC groups and settings, data layer (OP.GG, Data Dragon), rules and AI picks, support suggestion, thin-data reasoning, runes and spells with auto-apply | write it in the stage |
 | 3 | Game feed, items, game plan, watch-out card, fed players, recall, timers, jungle reminders, strip, live switches (off by default) | write it in the stage |
 | 4 | Lookup box, post-game review, group helper, freshness label, opens with League, logo and UI polish, memory use, role foundation check | write it in the stage |
+| 4b | Apply the approved look to every screen and the strip (design doc, "Approved look") | write it in the stage |
 | 5 | README, `docs/documentation.md`, `docs/how-it-works.html` with diagrams, final review | stage 1 plan, task 7 |
 
 Logo: provide original proposals in `docs/design/` for the owner to approve.
