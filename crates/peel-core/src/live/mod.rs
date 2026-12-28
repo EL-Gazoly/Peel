@@ -467,7 +467,12 @@ impl Session {
         let mut threats = if chosen {
             Threats::default()
         } else {
-            self.draft_threats(game.enemies().map(|p| p.key.clone()))
+            // By the English name: the traits and the reasons both use it.
+            self.draft_threats(game.enemies().map(|p| {
+                self.catalog
+                    .by_key(&p.key)
+                    .map_or_else(|| p.champion.clone(), |c| c.name.clone())
+            }))
         };
         for enemy in game.enemies() {
             let Some(t) = self.traits.get(&enemy.key) else {

@@ -152,6 +152,8 @@ pub struct Engine {
     runes: Runes,
     build: Asked<BuildAdvice>,
     asked_build: u64,
+    /// Kept apart: a rune answer that works says nothing about the items.
+    build_error: Option<String>,
     ai_error: Option<String>,
     /// The question versions already sent, so none is asked twice.
     asked_pick: u64,
@@ -189,6 +191,7 @@ impl Engine {
             runes: Runes::default(),
             build: Asked::default(),
             asked_build: 0,
+            build_error: None,
             ai_error: None,
             asked_pick: 0,
             asked_runes: 0,
@@ -217,6 +220,7 @@ impl Engine {
         let old = &self.settings;
         let new_question = has_ai != self.has_ai
             || self.ai_error.is_some()
+            || self.build_error.is_some()
             || settings.ai_model != old.ai_model
             || settings.role != old.role
             || settings.groups() != old.groups()
@@ -232,6 +236,7 @@ impl Engine {
                 self.rune.drop_answer();
             }
             self.ai_error = None;
+            self.build_error = None;
         }
         self.forget_failed_lookups();
         self.advance(now)
@@ -338,10 +343,10 @@ impl Engine {
         match advice {
             Ok(advice) if self.usable(&advice) => {
                 self.build.answer = Some(advice);
-                self.ai_error = None;
+                self.build_error = None;
             }
-            Ok(_) => self.ai_error = Some("Claude's item order did not hold up".into()),
-            Err(why) => self.ai_error = Some(why),
+            Ok(_) => self.build_error = Some("Claude's answer did not hold up".into()),
+            Err(why) => self.build_error = Some(why),
         }
     }
 
@@ -408,12 +413,13 @@ impl Engine {
         if !self.has_ai || self.runes.last_lock.is_none() {
             return None;
         }
-        let lane = self.lane();
+        // Neither the order they are listed in nor the lane guess is worth paying again.
+        let mut enemies = self.enemies();
+        enemies.sort_unstable();
         self.build.turn_to(Subject {
             champions: vec![champion],
-            allies: Vec::new(),
-            enemies: self.enemies(),
-            lane: (lane.adc, lane.support),
+            enemies,
+            ..Subject::default()
         });
         let items = self.allowed_items();
         if waiting_for_numbers || items.is_empty() || self.asked_build == self.build.version {
@@ -436,7 +442,8 @@ impl Engine {
             "
 I am playing {}. The most played order: {}.
 Items you may use: {}.
-             Give the order to buy in for this game, three to six items by id, with exactly one              pair of boots and at most one armour penetration item. Change the usual order only              where this enemy team calls for it. For each changed item give one short reason in              plain English; leave the reason empty for the others.",
+             Give the order to buy in for this game, three to six items by id, with exactly one              pair of boots and at most one armour penetration item. Change the usual order only              where this enemy team calls for it; where they stack armour and the champion can use magic damage items that are \
+             listed, take them. For each changed item give one short reason in              plain English; leave the reason empty for the others.",
             self.name(champion).unwrap_or_default(),
             named(&usual),
             named(&items),
@@ -471,6 +478,7 @@ Items you may use: {}.
         self.runes = Runes::default();
         self.build.drop_answer();
         self.ai_error = None;
+        self.build_error = None;
         // Game data leaves memory after the game; the disk cache has it next time.
         self.facts = Facts::default();
         self.requested.clear();
@@ -1013,9 +1021,19 @@ Items you may use: {}.
                 ids(&p.spells),
             ));
         }
+        if let Some((base, true)) = self.base_page(champion) {
+            let against = self.lane().adc.and_then(|id| self.name(id));
+            context.push_str(&format!(
+                "\nStart from the page played against {}, the one with keystone {} and {} games, \
+                 in place of the first.",
+                against.unwrap_or_default(),
+                rune(base.page.primary[0]),
+                base.games,
+            ));
+        }
         context.push_str(
             "\nGive the rune page and two summoner spells for this game, by id, using only what is \
-             listed above. Keystone first in `primary`. Change the first page only where this game calls for it.",
+             listed above. Keystone first in `primary`. Change the starting page only where this game calls for it.",
         );
         context
     }
@@ -1080,6 +1098,10 @@ impl Engine {
         } else if let Some(why) = &self.ai_error {
             view.notices
                 .push(format!("{why}. Showing the data answer."));
+        }
+        if let Some(why) = &self.build_error {
+            view.notices
+                .push(format!("{why}. Showing the usual item order."));
         }
         if self.stale {
             view.notices.push(crate::STALE.into());

@@ -7,14 +7,15 @@
   let { champion, art = null }: { champion: string; art?: string | null } = $props();
   // "champion/Kaisa" -> "splash/Kaisa".
   const usual = $derived(champion.startsWith("champion/") ? champion.replace("champion/", "splash/") : "");
-  let failed = $state("");
+  let failed = $state<string[]>([]);
   // A chroma has no art of its own: the champion's usual art stands in.
-  const splash = $derived(art && failed !== art ? art : usual);
+  // Each failure is remembered, so two missing pictures do not take turns for ever.
+  const splash = $derived([art, usual].find((picture) => picture && !failed.includes(picture)));
 </script>
 
-{#if splash && failed !== splash}
+{#if splash}
   <div class="backdrop" aria-hidden="true">
-    {#key splash}<img src={imageUrl(splash)} alt="" onerror={() => (failed = splash)} />{/key}
+    {#key splash}<img src={imageUrl(splash)} alt="" onerror={() => failed.push(splash)} />{/key}
   </div>
 {/if}
 

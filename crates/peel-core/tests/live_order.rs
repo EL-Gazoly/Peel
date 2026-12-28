@@ -206,3 +206,24 @@ fn a_chosen_order_is_followed() {
     assert_eq!(build.steps[1].reason, None);
     assert_eq!(build.steps.len(), 6, "the usual items fill what is left");
 }
+
+#[test]
+fn armour_penetration_is_not_forced_on_a_build_without_it() {
+    // A magic damage champion: none of its listed items pierces armour.
+    let mut magic = data();
+    magic.fourth = vec![3072];
+    magic.fifth = vec![3026];
+    magic.sixth = vec![];
+    let traits = Traits::builtin();
+    let team = ["Ornn".to_owned(), "Malphite".to_owned()];
+    let build = plan(
+        &book(),
+        &magic,
+        &[],
+        0.0,
+        &team_threats(&traits, &team),
+        false,
+        &[],
+    );
+    assert!(!ids(&build).contains(&3036));
+}

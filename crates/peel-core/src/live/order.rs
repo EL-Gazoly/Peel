@@ -1,7 +1,10 @@
 //! The item order: the most played build, adjusted to the game in front of the player.
 
 use crate::{
-    live::{feed, items::ItemBook},
+    live::{
+        feed,
+        items::{ItemBook, ARMOUR_PENETRATION},
+    },
     stats::ItemBuild,
     traits::{Style, Traits},
 };
@@ -203,7 +206,18 @@ fn swap_in(
     }
 }
 
-fn adjust(book: &ItemBook, steps: &mut Vec<Step>, held: &[u32], threats: &Threats) {
+fn adjust(
+    book: &ItemBook,
+    data: &ItemBuild,
+    steps: &mut Vec<Step>,
+    held: &[u32],
+    threats: &Threats,
+) {
+    // A build whose statistics never pierce armour is not one to force it on.
+    let pierces = [&data.core, &data.fourth, &data.fifth, &data.sixth]
+        .into_iter()
+        .flatten()
+        .any(|id| ARMOUR_PENETRATION.contains(id));
     // The fourth and fifth places are where builds flex; fill from the later one
     // so two threats do not overwrite each other.
     let free = |steps: &[Step]| {
@@ -211,11 +225,16 @@ fn adjust(book: &ItemBook, steps: &mut Vec<Step>, held: &[u32], threats: &Threat
             .find(|&i| !steps[i].owned && steps[i].reason.is_none())
             .unwrap_or(steps.len())
     };
-    if let Some(who) = &threats.healer {
+    if let Some(who) = threats.healer.as_ref().filter(|_| pierces) {
         let at = free(steps);
         let why = format!("{who} heals a lot: this cuts healing.");
         swap_in(book, steps, held, at, MORTAL_REMINDER, why);
-    } else if let Some(who) = &threats.armoured {
+    } else if let Some(who) = threats
+        .armoured
+        .as_ref()
+        // Terminus or the like in the plan already answers armour.
+        .filter(|_| pierces && !steps.iter().any(|s| book.conflicts(LORD_DOMINIKS, &[s.id])))
+    {
         let at = free(steps);
         let why = format!("{who} brings armour.");
         swap_in(book, steps, held, at, LORD_DOMINIKS, why);
@@ -273,7 +292,7 @@ pub fn plan(
                 Some("Peel cannot see the quest slot, so it takes boots as bought.".into());
         }
     }
-    adjust(book, &mut steps, &held, threats);
+    adjust(book, data, &mut steps, &held, threats);
     // Finished items bought outside the plan take up room in it.
     let others = held
         .iter()

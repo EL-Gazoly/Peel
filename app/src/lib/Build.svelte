@@ -69,6 +69,7 @@
     color: var(--accent);
   }
   .line {
+    flex-wrap: wrap;
     display: flex;
     align-items: flex-start;
     gap: var(--space-1);

@@ -345,3 +345,24 @@ fn the_game_keeps_the_skin_you_picked_as_its_art() {
         Some("splash/Jinx_4")
     );
 }
+
+#[test]
+fn claudes_order_is_followed_in_the_game() {
+    let mut session = session(ALL, false);
+    let mut g = game(600.0);
+    give(&mut g, ME, &[3031]);
+    session.on_feed(Some(parsed(&g)));
+    serve(&mut session);
+    session.set_chosen(
+        JINX,
+        vec![
+            (3031, "Crit first.".into()),
+            (3006, String::new()),
+            (6672, String::new()),
+        ],
+    );
+    let items = session.view().unwrap().items.unwrap();
+    assert!(items.steps[0].owned);
+    assert!(items.next.unwrap().contains("Berserker's Greaves"));
+    assert_eq!(items.steps.iter().filter(|s| s.owned).count(), 1);
+}

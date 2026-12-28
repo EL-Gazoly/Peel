@@ -8,7 +8,7 @@ use serde_json::Value;
 const UNIQUE_PASSIVES: [&str; 5] = ["Lifeline", "Spellblade", "Annul", "Cleave", "Manaflow"];
 /// The game's "Fatality" group: Last Whisper, Mortal Reminder, Lord Dominik's Regards,
 /// Serylda's Grudge, Black Cleaver and Terminus. Data Dragon does not mark it.
-const ARMOUR_PENETRATION: [u32; 6] = [3035, 3033, 3036, 6694, 3071, 3302];
+pub(crate) const ARMOUR_PENETRATION: [u32; 6] = [3035, 3033, 3036, 6694, 3071, 3302];
 
 #[derive(Debug, Clone)]
 pub struct Item {

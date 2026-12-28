@@ -215,6 +215,9 @@ impl Advisor {
             .map_err(|e| match e {
                 CallError::Timeout(_) => "Claude took too long".to_owned(),
                 CallError::Connection(_) => "Claude could not be reached".to_owned(),
+                CallError::Api(e) if format!("{:?}", e.kind()).contains("Authentication") => {
+                    "Anthropic rejected your key. Paste a new one in Settings".to_owned()
+                }
                 CallError::Api(e) => format!("Claude refused the request: {:?}", e.kind()),
                 _ => "Claude's reply could not be read".to_owned(),
             })?;

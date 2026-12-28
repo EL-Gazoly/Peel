@@ -723,3 +723,49 @@ fn the_background_is_the_skin_you_picked() {
     drive(&mut e, &d, at(1));
     assert_eq!(e.view().art, None);
 }
+
+#[test]
+fn claude_starts_from_the_matchup_page() {
+    let (_, effects) = with_items(true);
+    let context = effects
+        .iter()
+        .find_map(|e| match e {
+            Effect::AskRunes { request, .. } => Some(request.context.clone()),
+            _ => None,
+        })
+        .expect("asked for runes");
+    assert!(
+        context.contains("Start from the page played against Draven"),
+        "{context}"
+    );
+}
+
+#[test]
+fn a_build_failure_stays_said_after_the_runes_arrive() {
+    let (mut e, effects) = with_items(true);
+    let (version, _) = build_ask(&effects).unwrap();
+    e.on_build_advice(version, Err("Claude took too long".into()));
+    let advice = RuneAdvice {
+        page: common::page(8021),
+        spells: [4, 7],
+        reason: "x".into(),
+    };
+    e.on_rune_advice(rune_version(&effects).unwrap(), Ok(advice), at(1));
+    let notices = e.view().notices;
+    assert!(
+        notices.iter().any(|n| n.contains("item order")),
+        "{notices:?}"
+    );
+}
+
+#[test]
+fn correcting_the_lane_does_not_pay_for_the_build_again() {
+    let (mut e, _) = with_items(true);
+    let fix = peel_core::lane::Correction {
+        adc: Some(LEONA),
+        support: Some(DRAVEN),
+    };
+    let effects = e.set_lane(fix, at(1));
+    let rest = serve_matchup(&mut e, effects);
+    assert!(build_ask(&rest).is_none());
+}

@@ -183,3 +183,16 @@ test("the game screen uses one, two, then three columns", async () => {
   assert.equal(new Set(await columns(960)).size, 2);
   assert.equal(new Set(await columns(1440)).size, 3);
 });
+
+test("missing splash art is asked for once each, not for ever", async () => {
+  const page = await browser.newPage();
+  let asked = 0;
+  await page.route("**/img/splash/**", (route) => {
+    asked++;
+    return route.fulfill({ status: 404 });
+  });
+  await page.goto(base + "?scene=select");
+  await page.waitForTimeout(800);
+  assert.ok(asked >= 1 && asked <= 2, `asked ${asked} times`);
+  await page.close();
+});

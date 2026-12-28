@@ -181,3 +181,14 @@ async fn a_build_is_asked_from_the_allowed_items() {
         json!([3006, 6672])
     );
 }
+
+#[tokio::test]
+async fn a_rejected_key_says_what_to_do() {
+    let body = br#"{"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"}}"#;
+    let server = answering(401, body.to_vec()).await;
+    let why = advisor(&server, "claude-haiku-5-5")
+        .pick(&pick_request())
+        .await
+        .unwrap_err();
+    assert!(why.contains("Paste a new one in Settings"), "{why}");
+}

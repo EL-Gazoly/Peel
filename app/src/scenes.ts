@@ -55,6 +55,7 @@ const seat = (champion: Champ | null, role: string, extra: Partial<Seat> = {}): 
 const bought = (id: number, name: string, cost: number) => ({ id, name, image: `item/${id}`, cost });
 
 const select: View = {
+  art: "splash/Kaisa_14",
   status: "select",
   message: null,
   notices: [],
@@ -151,6 +152,7 @@ const select: View = {
       bought(3124, "Guinsoo's Rageblade", 3000),
       bought(3115, "Nashor's Tooth", 2900),
       bought(3157, "Zhonya's Hourglass", 3250),
+      bought(3089, "Rabadon's Deathcap", 3500),
     ],
     games: 3400,
     notes: ["Lord Dominik's Regards: Ornn brings armour.", "Guardian Angel: Zed can reach you."],
