@@ -31,7 +31,10 @@ use crate::{
 pub enum LeagueSource {
     Lockfile(PathBuf),
     /// For tests.
-    Fixed { url: String, password: String },
+    Fixed {
+        url: String,
+        password: String,
+    },
 }
 
 #[derive(Debug, Clone)]
@@ -142,7 +145,10 @@ pub async fn run(
         let snapshot = runner.snapshot();
         // Only real changes wake the windows.
         let shown = serde_json::to_string(&snapshot).unwrap_or_default()
-            + &snapshot.assets.as_ref().map_or(String::new(), |a| a.patch.clone());
+            + &snapshot
+                .assets
+                .as_ref()
+                .map_or(String::new(), |a| a.patch.clone());
         if shown != published {
             published = shown;
             if out.send(snapshot).is_err() {

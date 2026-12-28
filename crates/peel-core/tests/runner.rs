@@ -15,7 +15,9 @@ use server::{temp_dir, Server};
 use tokio::sync::{mpsc, watch};
 
 fn text(t: &str) -> Vec<u8> {
-    json!({"result":{"content":[{"type":"text","text":t}]}}).to_string().into_bytes()
+    json!({"result":{"content":[{"type":"text","text":t}]}})
+        .to_string()
+        .into_bytes()
 }
 
 async fn internet() -> Server {
@@ -76,7 +78,10 @@ async fn until(out: &mut watch::Receiver<Snapshot>, what: &str, done: impl Fn(&S
 async fn champion_select_to_applied_runes() {
     let (internet, league) = (internet().await, league().await);
     let dir = temp_dir("runner");
-    let mut settings = Settings { auto_apply: true, ..Settings::default() };
+    let mut settings = Settings {
+        auto_apply: true,
+        ..Settings::default()
+    };
     settings.set_groups([vec![JINX], vec![], vec![]]);
     settings.save(&dir.join("settings.json")).unwrap();
 
@@ -87,7 +92,10 @@ async fn champion_select_to_applied_runes() {
         opgg_url: internet.url.clone(),
         ddragon_url: internet.url.clone(),
         anthropic_url: None,
-        league: LeagueSource::Fixed { url: league.url.clone(), password: "pw".into() },
+        league: LeagueSource::Fixed {
+            url: league.url.clone(),
+            password: "pw".into(),
+        },
     };
     tokio::spawn(run(config, None, inbox, publish));
 
@@ -110,13 +118,25 @@ async fn champion_select_to_applied_runes() {
         .filter(|r| r.method != "GET")
         .map(|r| format!("{} {}", r.method, r.path))
         .collect();
-    assert!(calls.contains(&"PUT /lol-perks/v1/pages/3".to_string()), "{calls:?}");
+    assert!(
+        calls.contains(&"PUT /lol-perks/v1/pages/3".to_string()),
+        "{calls:?}"
+    );
     assert!(calls.contains(&"PATCH /lol-champ-select/v1/session/my-selection".to_string()));
-    assert_eq!(Settings::load(&dir.join("settings.json")).0.overwrite_page, Some(3));
+    assert_eq!(
+        Settings::load(&dir.join("settings.json")).0.overwrite_page,
+        Some(3)
+    );
 
     let mut changed = out.borrow().settings.clone();
     changed.text_scale = 125;
-    commands.send(Command::SaveSettings(Box::new(changed))).await.unwrap();
+    commands
+        .send(Command::SaveSettings(Box::new(changed)))
+        .await
+        .unwrap();
     until(&mut out, "saved settings", |s| s.settings.text_scale == 125).await;
-    assert_eq!(Settings::load(&dir.join("settings.json")).0.overwrite_page, Some(3));
+    assert_eq!(
+        Settings::load(&dir.join("settings.json")).0.overwrite_page,
+        Some(3)
+    );
 }
