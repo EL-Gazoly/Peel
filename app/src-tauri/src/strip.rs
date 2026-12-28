@@ -10,11 +10,11 @@ const MIN_WIDTH: f64 = 520.0;
 pub const HEIGHT: f64 = 88.0;
 const GRID: f64 = 8.0;
 
-/// Top-left corner, in logical pixels: centred, with the bottom edge just above
-/// League's ability bar.
+/// Top-left corner, in logical pixels: centred, in the gap under League's recall
+/// bar and over its ability bar.
 pub fn position(screen_width: f64, screen_height: f64, width: f64) -> (f64, f64) {
     let x = (screen_width - width) / 2.0;
-    let y = screen_height * 0.78 - HEIGHT;
+    let y = screen_height * 0.845 - HEIGHT;
     let snap = |v: f64| (v / GRID).floor().max(0.0) * GRID;
     (snap(x), snap(y))
 }
@@ -154,10 +154,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn centred_and_above_the_ability_bar() {
-        let (x, y) = position(2560.0, 1440.0, 520.0);
-        assert!(((2560.0 - 520.0) / 2.0 - x).abs() < 8.0);
-        assert!((0.0..8.0).contains(&(1440.0 * 0.78 - y - HEIGHT)));
+    fn centred_between_the_recall_bar_and_the_abilities() {
+        let (x, y) = position(3440.0, 1440.0, 520.0);
+        assert!(((3440.0 - 520.0) / 2.0 - x).abs() < 8.0);
+        // Measured on a 1440 high game: the recall bar and its count end at 1105,
+        // the icons over the ability bar start at 1225.
+        assert!(y >= 1110.0 && y + HEIGHT <= 1220.0, "{y}");
     }
 
     #[test]
