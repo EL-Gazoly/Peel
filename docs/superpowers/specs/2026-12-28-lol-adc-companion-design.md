@@ -137,6 +137,17 @@ Intended later:
 - Top and mid: the same balance, plus a tank if the team lacks frontline.
 - Support: the ADC plan reversed. The player picks from support groups and gets suggestions for their ADC.
 
+## Dark mode and contrast
+
+- The app is dark mode, and comfortable to look at for hours.
+- Define all colours in one token file. A test computes the WCAG contrast ratio for every text, icon and control
+  pair used, in all states, and fails below the minimum.
+- Minimums: normal text 7:1 where it is read at a glance (strip, picks, runes, items), 4.5:1 elsewhere;
+  large text, icons, borders of controls and focus marks 3:1.
+- No pure black or pure white: dark grey backgrounds, off-white text, body text no higher than about 15:1.
+- Colour is never the only signal; pair it with an icon or word.
+- The strip has a solid enough background that its ratios hold over any game scene.
+
 ## Data and services
 
 - Champion select: League client's local interface (not officially supported by Riot for outside apps).
