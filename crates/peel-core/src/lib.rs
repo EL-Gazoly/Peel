@@ -6,6 +6,7 @@ pub mod draft;
 pub mod engine;
 pub mod lane;
 pub mod lcu;
+pub mod live;
 pub mod lockfile;
 pub mod opgg;
 pub mod picks;

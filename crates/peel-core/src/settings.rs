@@ -7,6 +7,35 @@ use serde::{Deserialize, Serialize};
 /// Main, secondary and third.
 pub type Groups = [Vec<u32>; 3];
 
+/// One switch for each group of live features. All off until the player says so
+/// (see `docs/superpowers/results/riot-policy.md`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Switches {
+    /// The strip over the game. It only shows what the others work out.
+    pub strip: bool,
+    pub items: bool,
+    pub plan: bool,
+    pub watch_out: bool,
+    pub fed: bool,
+    pub recall: bool,
+    pub timers: bool,
+    pub jungle: bool,
+}
+
+impl Switches {
+    /// Whether anything needs the game to be read at all.
+    pub fn any(&self) -> bool {
+        self.items
+            || self.plan
+            || self.watch_out
+            || self.fed
+            || self.recall
+            || self.timers
+            || self.jungle
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -27,6 +56,9 @@ pub struct Settings {
     pub ai_model: String,
     /// The rune page the player let Peel overwrite.
     pub overwrite_page: Option<u64>,
+    pub live: Switches,
+    /// Where the player dragged the strip, in logical pixels.
+    pub strip_at: Option<(f64, f64)>,
 }
 
 impl Default for Settings {
@@ -44,6 +76,8 @@ impl Default for Settings {
             flash_on_f: true,
             ai_model: "claude-sonnet-5-6".into(),
             overwrite_page: None,
+            live: Switches::default(),
+            strip_at: None,
         }
     }
 }

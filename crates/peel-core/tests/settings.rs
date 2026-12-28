@@ -79,3 +79,20 @@ fn strip_is_four_and_a_half_inches_on_the_grid() {
         "a bad size falls back to 34"
     );
 }
+
+#[test]
+fn live_switches_are_off_by_default() {
+    let settings = Settings::default();
+    assert_eq!(settings.live, peel_core::settings::Switches::default());
+    assert!(!settings.live.any() && !settings.live.strip);
+}
+
+#[test]
+fn a_settings_file_from_before_the_live_features_still_loads() {
+    let path = temp("old-settings");
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(&path, r#"{"support_riot_id":"A#1","live":{"recall":true}}"#).unwrap();
+    let (settings, notice) = Settings::load(&path);
+    assert!(notice.is_none());
+    assert!(settings.live.recall && !settings.live.items && settings.live.any());
+}
