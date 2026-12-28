@@ -194,8 +194,8 @@ cargo test --workspace                       # rules, data, engines, against loc
 cd app && npm ci
 npm test                                     # contrast, tokens, labels
 npm run check                                # types
-npx playwright install chromium              # once
-npm run test:layout                          # grid, type scale, clipping, columns in a browser
+npx playwright install chromium webkit       # once
+npm run test:layout                          # layout in a browser, and the settings screen in WebKit
 
 cd ../spikes && npm ci && npm test           # the early probe scripts
 ```
