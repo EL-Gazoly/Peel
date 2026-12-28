@@ -37,8 +37,8 @@
 {/if}
 
 <style>
-  :global(html),
-  :global(body) {
+  :global(html.strip-window),
+  :global(html.strip-window body) {
     margin: 0;
     background: transparent;
     overflow: hidden;
