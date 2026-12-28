@@ -39,7 +39,8 @@ jobs:
           npm ci
           npm test
           npm run check
-          npm run build
+          npx playwright install chromium
+          npm run test:layout
       - run: cargo fmt --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace

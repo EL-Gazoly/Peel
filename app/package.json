@@ -7,6 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "test": "node --test src/*.test.js",
+    "test:layout": "vite build && node --test e2e/*.test.js",
     "check": "svelte-check --tsconfig ./tsconfig.json",
     "tauri": "tauri"
   },
@@ -14,12 +15,14 @@
     "@sveltejs/vite-plugin-svelte": "^7.4.0",
     "@tauri-apps/cli": "^2.13.1",
     "@tsconfig/svelte": "^5.0.9",
+    "playwright": "^1.63.0",
     "svelte": "^5.63.0",
     "svelte-check": "^4.8.2",
     "typescript": "^5.9.3",
     "vite": "^8.4.6"
   },
   "dependencies": {
-    "@tauri-apps/api": "^2.13.0"
+    "@tauri-apps/api": "^2.13.0",
+    "motion": "^15.0.3"
   }
 }

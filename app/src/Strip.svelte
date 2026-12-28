@@ -25,14 +25,17 @@
     align-items: center;
     /* Solid, so that contrast holds over any game scene. */
     background: var(--strip-bg);
-    border: 1px solid var(--border);
+    /* A shadow, not a border: it takes no space, so the lines stay on the grid. */
+    box-shadow: inset 0 0 0 1px var(--border);
     border-radius: var(--space-1);
     color: var(--text);
     font: var(--type-body-large);
     font-variant-numeric: tabular-nums;
   }
   p {
+    align-self: stretch;
     margin: 0;
+    text-align: center;
     white-space: nowrap;
   }
 </style>

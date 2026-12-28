@@ -16,8 +16,10 @@
 <main>
   <h1>Peel</h1>
   <p>Stage 1 test build: check that the game strip shows over League.</p>
-  <button onclick={() => run("show_strip")}>Show strip</button>
-  <button onclick={() => run("hide_strip")}>Hide strip</button>
+  <div class="actions">
+    <button onclick={() => run("show_strip")}>Show strip</button>
+    <button onclick={() => run("hide_strip")}>Hide strip</button>
+  </div>
   {#if error}<p role="alert">Could not change the strip: {error}</p>{/if}
 </main>
 
@@ -40,12 +42,19 @@
   }
   p {
     margin: 0 0 var(--space-2);
+    /* Room for two lines, so the buttons stay on the grid whether or not it wraps. */
+    min-height: var(--space-5);
+  }
+  .actions {
+    display: flex;
+    gap: var(--space-1);
   }
   button {
     font: var(--type-body);
+    box-sizing: border-box;
+    width: var(--button-width);
     height: var(--space-5);
-    padding: 0 var(--space-2);
-    margin-right: var(--space-1);
+    padding: 0;
     background: var(--surface);
     color: inherit;
     border: 1px solid var(--border);
