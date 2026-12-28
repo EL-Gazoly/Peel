@@ -1,0 +1,7 @@
+[
+  { "name": "lux-morgana-thin", "mine": ["support: Thresh"], "theirs": ["adc: not picked", "support: Lux", "mid: Morgana"], "banned": ["Draven"], "note": "Matchup numbers for this bot lane are thin or missing. Reason from what each champion does." },
+  { "name": "three-divers", "mine": ["support: Lulu", "top: Ornn"], "theirs": ["top: Camille", "jungle: Vi", "mid: Akali"], "banned": ["Caitlyn"] },
+  { "name": "tank-heavy", "mine": ["support: Nautilus", "mid: Ahri"], "theirs": ["top: Ornn", "jungle: Sejuani", "support: Braum", "adc: Caitlyn"], "banned": [] },
+  { "name": "blind-pick", "mine": [], "theirs": [], "banned": ["Jinx"] },
+  { "name": "all-in-lane", "mine": ["support: Morgana"], "theirs": ["adc: Draven", "support: Leona", "jungle: Lee Sin"], "banned": ["Ashe"] }
+]
