@@ -5,6 +5,11 @@ on:
     branches: [main]
   workflow_dispatch:
 
+# Only the newest push matters.
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
@@ -30,6 +35,7 @@ jobs:
         working-directory: app
         run: |
           npm ci
+          npm test
           npm run check
           npm run build
       - run: cargo fmt --check
