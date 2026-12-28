@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Augments from "../lib/Augments.svelte";
   import Items from "../lib/live/Items.svelte";
   import Plan from "../lib/live/Plan.svelte";
   import Players from "../lib/live/Players.svelte";
@@ -39,12 +40,15 @@
       </section>
     {/if}
     <div class="columns">
-      {#if live.items}<Items items={live.items} patch={live.patch} />{/if}
+      {#if live.items}<Items items={live.items} patch={live.patch} abyss={live.abyss} />{/if}
       <div class="stack">
         {#if live.watch_out.length}<WatchOut list={live.watch_out} patch={live.patch} />{/if}
         {#if live.players.length}<Players players={live.players} />{/if}
       </div>
       {#if live.plan}<Plan plan={live.plan} patch={live.patch} />{/if}
+      {#if live.augments.length}
+        <Augments augments={live.augments} champion={live.champion?.name ?? "your champion"} />
+      {/if}
     </div>
   </div>
 {/if}

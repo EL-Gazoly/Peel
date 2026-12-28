@@ -4,7 +4,7 @@
   import Picture from "../Picture.svelte";
   import Freshness from "../Freshness.svelte";
 
-  let { items, patch }: { items: NonNullable<Live["items"]>; patch: string } = $props();
+  let { items, patch, abyss = false }: { items: NonNullable<Live["items"]>; patch: string; abyss?: boolean } = $props();
   // Two potions are one line.
   const starter = $derived(
     [...new Map(items.starter.map((i) => [i.id, i])).values()].map((item) => ({
@@ -42,7 +42,7 @@
       </li>
     {/each}
   </ul>
-  <p class="caption">Most played build, adjusted to this game.</p>
+  <p class="caption">{abyss ? "Most built items in ARAM games." : "Most played build, adjusted to this game."}</p>
   <Freshness {patch} games={items.games} />
 </section>
 

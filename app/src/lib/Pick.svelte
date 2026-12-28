@@ -9,7 +9,7 @@
   let { view }: { view: View } = $props();
   const pick = $derived(view.pick);
   const best = $derived(pick.best);
-  const sources: Record<string, string> = { ai: "Claude's choice", data: "From data and rules", locked: "Locked in" };
+  const sources: Record<string, string> = { ai: "Claude's choice", data: "From data and rules", aram: "From ARAM statistics", locked: "Locked in" };
   const fresh = $derived(freshness(view.patch, best?.games));
 </script>
 
@@ -44,7 +44,7 @@
 </section>
 
 {#if pick.others.length}
-  <Cards title="Or pick" cards={pick.others} />
+  <Cards title={pick.source === "aram" ? "On the bench" : "Or pick"} cards={pick.others} />
 {/if}
 
 <style>

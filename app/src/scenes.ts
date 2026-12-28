@@ -55,6 +55,9 @@ const seat = (champion: Champ | null, role: string, extra: Partial<Seat> = {}): 
 const bought = (id: number, name: string, cost: number) => ({ id, name, image: `item/${id}`, cost });
 
 const select: View = {
+  mode: "rift",
+  spells: [],
+  augments: [],
   art: "splash/Kaisa_14",
   status: "select",
   message: null,
@@ -236,6 +239,8 @@ const live: Live = {
   ],
   strip: { next: null, lines: [] },
   notices: [],
+  abyss: false,
+  augments: [],
 };
 
 const bare = { team: { mine: [], theirs: [] }, verdict: null, plan: [], watch_out: [], build: null, damage: null };
@@ -301,6 +306,61 @@ const review = (started: number, champion: string, won: boolean | null): Review 
   improve: "Die less: 9 deaths in 31 minutes. Stay further back until their engage is used.",
 });
 
+// Longest names and texts, as OP.GG words them.
+const augments = [
+  { name: "Ultimate Awakening", text: "Gain 30 Ultimate Ability Haste. After using your Ultimate, refresh your basic abilities and gain 300 basic ability haste for 15s. (20s Cooldown)" },
+  { name: "Gift of the Drowned", text: "Bonus Health is converted into Lethality. Gain 10 - 25 Lethality." },
+  { name: "Back To Basics", text: "Gain increased Ability Damage, Healing, Shielding, and Ability Haste, but you cannot use your Ultimate Ability." },
+  { name: "Omni Soul", text: "Gain 3 random Dragon Souls." },
+];
+
+const onBench = (champion: Champ, rate: number, games: number) => ({
+  champion,
+  group: "",
+  reasons: [`${rate}% of ARAM games won`],
+  thin: false,
+  games,
+  win_rate: rate,
+  against: null,
+});
+
+const aram: View = {
+  ...select,
+  ...bare,
+  mode: "aram",
+  team: {
+    mine: [kaisa, missFortune, thresh, lux, nautilus].map((c) => seat(c, "", { you: c === kaisa })),
+    theirs: [],
+  },
+  pick: {
+    best: onBench(kaisa, 48, 98234),
+    others: [onBench(caitlyn, 53, 88120), onBench(ezreal, 49, 150321), onBench(jinx, 47, 167434)],
+    source: "aram",
+    message: null,
+    thinking: false,
+  },
+  support: { suggestions: [], message: null, note: null },
+  lane: { my_support: null, enemy_adc: null, enemy_support: null, guessed: false, note: null, enemies: [] },
+  verdict: { title: "Swap for Caitlyn", why: "It wins 53% of ARAM games, yours 48%." },
+  build: select.build && { ...select.build, notes: [] },
+  runes: select.runes && {
+    ...select.runes,
+    source: "data",
+    reason: null,
+    primary: select.runes.primary.map((i) => ({ ...i, changed: false })),
+    secondary: select.runes.secondary.map((i) => ({ ...i, changed: false })),
+    spells: [spell(32, "Mark"), spell(4, "Flash")],
+  },
+};
+
+const mayhem: View = {
+  ...aram,
+  mode: "mayhem",
+  runes: null,
+  spells: [spell(4, "Flash"), spell(32, "Mark")],
+  augments,
+};
+
 export function scene(name: string | null): Snapshot {
   switch (name) {
     case "select":
@@ -329,6 +389,26 @@ export function scene(name: string | null): Snapshot {
           support: { suggestions: [], message: "Your support has locked in.", note: null },
           lane: { my_support: null, enemy_adc: null, enemy_support: null, guessed: false, note: null, enemies: [] },
           runes: select.runes && { ...select.runes, applied: false, source: "data", reason: null, error: "All rune pages are in use. Choose one for Peel." },
+        },
+      };
+    case "aram":
+      return { ...base, view: aram };
+    case "mayhem":
+      return { ...base, view: mayhem };
+    case "mayhemgame":
+      return {
+        ...base,
+        view: {
+          ...idle("in_game", ""),
+          message: null,
+          live: {
+            ...live,
+            abyss: true,
+            plan: null,
+            augments,
+            items: live.items && { ...live.items, steps: live.items.steps.map((s) => ({ ...s, reason: null, alternative: null })) },
+            alerts: [{ kind: "threat", text: "Miss Fortune is fed (7/1): keep your distance" }],
+          },
         },
       };
     case "settings":

@@ -44,7 +44,12 @@ export type Runes = {
   error: string | null;
 };
 
+export type Augment = { name: string; text: string };
+
 export type View = {
+  mode: string;
+  spells: Icon[];
+  augments: Augment[];
   art?: string | null;
   status: "waiting" | "quiet" | "in_game" | "select";
   message: string | null;
@@ -81,6 +86,8 @@ export type Live = {
   } | null;
   plan: { lines: string[]; source: string; games: number | null } | null;
   watch_out: WatchOut[];
+  abyss: boolean;
+  augments: Augment[];
   players: { champion: Champ; enemy: boolean; score: string; note: string }[];
   alerts: { kind: string; text: string }[];
   strip: { next: string | null; lines: string[] };

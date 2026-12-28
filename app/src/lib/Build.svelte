@@ -1,8 +1,8 @@
 <script lang="ts">
-  import type { Build, ItemCost } from "../types";
+  import type { Build, Icon, ItemCost } from "../types";
   import Picture from "./Picture.svelte";
 
-  let { build }: { build: Build } = $props();
+  let { build, spells = [], abyss = false }: { build: Build; spells?: Icon[]; abyss?: boolean } = $props();
 </script>
 
 {#snippet items(list: ItemCost[], steps: boolean)}
@@ -17,11 +17,24 @@
   </ol>
 {/snippet}
 
-<section class="panel build" aria-label="Build for {build.champion.name}">
+<section class={["panel build", { abyss }]} aria-label="Build for {build.champion.name}">
   {#if build.starter.length}
     <div>
       <h3>Start</h3>
       {@render items(build.starter, false)}
+    </div>
+  {/if}
+  {#if spells.length}
+    <div>
+      <h3>Spells</h3>
+      <ul class="line">
+        {#each spells as icon (icon.id)}
+          <li class="step" aria-label={icon.name}>
+            <Picture image={icon.image} name={icon.name} size="face" />
+            <p class="caption">{icon.name}</p>
+          </li>
+        {/each}
+      </ul>
     </div>
   {/if}
   {#if build.order.length}
@@ -52,6 +65,7 @@
       </ol>
     </div>
   {/if}
+  {#if abyss}<p class="caption muted from">Items and skill order from ARAM games.</p>{/if}
 </section>
 
 <style>
@@ -62,8 +76,14 @@
     gap: var(--space-2);
     padding-block: var(--space-1);
   }
+  .from,
   .why {
     flex-basis: 100%;
+  }
+  /* Four blocks spread apart would land off the grid. */
+  .abyss {
+    justify-content: flex-start;
+    column-gap: var(--space-5);
   }
   h3 {
     color: var(--accent);
