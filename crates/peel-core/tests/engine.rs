@@ -1,0 +1,276 @@
+mod common;
+use std::{sync::Arc, time::Duration};
+
+use common::*;
+use peel_core::{
+    ai::{PickAdvice, RuneAdvice},
+    draft::Draft,
+    engine::{Effect, Engine},
+    settings::Settings,
+    stats::{Data, Query},
+    traits::Traits,
+};
+
+fn at(seconds: u64) -> Duration {
+    Duration::from_secs(seconds)
+}
+
+fn engine(has_ai: bool, auto_apply: bool) -> Engine {
+    let mut settings = Settings { auto_apply, ..Settings::default() };
+    settings.set_groups([vec![JINX, CAITLYN], vec![EZREAL], vec![]]);
+    Engine::new(settings, Arc::new(catalog()), Traits::builtin(), has_ai, "EUW".into())
+}
+
+/// Answers every fetch the way OP.GG would, and returns the other effects.
+fn serve(engine: &mut Engine, effects: Vec<Effect>, now: Duration) -> Vec<Effect> {
+    let mut rest = Vec::new();
+    for effect in effects {
+        let Effect::Fetch(query) = effect else {
+            rest.push(effect);
+            continue;
+        };
+        let data = match &query {
+            Query::Build { champion, .. } => {
+                let keystone = if champion == "Caitlyn" { 8005 } else { 8008 };
+                Data::Pages(vec![build(keystone, [4, 21], 40_000)])
+            }
+            Query::MatchupBuild { .. } => Data::Pages(vec![build(8021, [4, 7], 30)]),
+            Query::Matchups { champion, .. } => {
+                Data::Rows(vec![row("Draven", 5000, if champion == "Jinx" { 49.0 } else { 52.0 })])
+            }
+            _ => Data::Missing("not found".into()),
+        };
+        let more = engine.on_data(query, data, false, now);
+        rest.extend(serve(engine, more, now));
+    }
+    rest
+}
+
+fn drive(engine: &mut Engine, draft: &Draft, now: Duration) -> Vec<Effect> {
+    let effects = engine.on_draft(Some(draft.clone()), now);
+    serve(engine, effects, now)
+}
+
+fn pick_version(effects: &[Effect]) -> Option<u64> {
+    effects.iter().find_map(|e| match e {
+        Effect::AskPick { version, .. } => Some(*version),
+        _ => None,
+    })
+}
+
+fn rune_version(effects: &[Effect]) -> Option<u64> {
+    effects.iter().find_map(|e| match e {
+        Effect::AskRunes { version, .. } => Some(*version),
+        _ => None,
+    })
+}
+
+fn applies(effects: &[Effect]) -> Vec<(u32, u32, [u32; 2])> {
+    effects
+        .iter()
+        .filter_map(|e| match e {
+            Effect::Apply { champion, page, spells } => Some((*champion, page.primary[0], *spells)),
+            _ => None,
+        })
+        .collect()
+}
+
+/// I have locked `me`, everyone is in.
+fn final_draft(me: u32) -> Draft {
+    let mut d = draft(me, LULU, &[DRAVEN, LEONA]);
+    d.mine[0].locked = true;
+    d.phase = "FINALIZATION".into();
+    d
+}
+
+fn best(engine: &Engine) -> u32 {
+    engine.view().pick.best.unwrap().champion.id
+}
+
+#[test]
+fn no_champion_select_is_waiting_and_a_dodge_clears_everything() {
+    let mut e = engine(false, false);
+    assert_eq!(e.view().status, "waiting");
+    drive(&mut e, &draft(0, 0, &[DRAVEN]), at(0));
+    assert_eq!(e.view().status, "select");
+    e.on_draft(None, at(1));
+    let v = e.view();
+    assert!(v.status == "waiting" && v.pick.best.is_none() && v.runes.is_none());
+}
+
+#[test]
+fn another_role_or_mode_stays_quiet_and_says_why() {
+    let mut e = engine(true, true);
+    let mut d = draft(0, 0, &[DRAVEN]);
+    d.mine[0].position = Some("jungle".into());
+    assert!(drive(&mut e, &d, at(0)).is_empty());
+    let v = e.view();
+    assert!(v.status == "quiet" && v.message.unwrap().contains("jungle"));
+
+    let mut e = engine(true, true);
+    e.set_game("ChampSelect", Some(12), at(0));
+    assert!(drive(&mut e, &draft(0, 0, &[]), at(0)).is_empty());
+    assert!(e.view().message.unwrap().contains("Summoner's Rift"));
+}
+
+#[test]
+fn a_game_already_running_is_reported_without_a_champion_select() {
+    let mut e = engine(false, false);
+    e.set_game("InProgress", Some(11), at(0));
+    assert_eq!(e.view().status, "in_game");
+}
+
+#[test]
+fn every_grouped_champion_gone_is_said_plainly() {
+    let mut e = engine(false, false);
+    let mut d = draft(0, 0, &[]);
+    d.banned = vec![JINX, CAITLYN, EZREAL];
+    drive(&mut e, &d, at(0));
+    let v = e.view();
+    assert!(v.pick.best.is_none() && v.pick.message.unwrap().contains("banned or taken"));
+}
+
+#[test]
+fn the_data_answer_is_there_before_any_ai_and_ai_replaces_it() {
+    let mut e = engine(true, false);
+    let effects = drive(&mut e, &draft(0, 0, &[DRAVEN]), at(0));
+    assert_eq!(best(&e), CAITLYN);
+    assert_eq!(e.view().pick.source, "data");
+    assert!(e.view().pick.thinking);
+    let version = pick_version(&effects).unwrap();
+    e.on_pick_advice(version, Ok(PickAdvice { champion: "Jinx".into(), reason: "Scales.".into() }));
+    let v = e.view();
+    assert_eq!((best(&e), v.pick.source.as_str(), v.pick.thinking), (JINX, "ai", false));
+    assert_eq!(v.pick.best.unwrap().reasons[0], "Scales.");
+}
+
+#[test]
+fn ai_is_asked_again_only_when_something_that_matters_changes() {
+    let mut e = engine(true, false);
+    let mut d = draft(0, 0, &[DRAVEN]);
+    assert!(pick_version(&drive(&mut e, &d, at(0))).is_some());
+    assert!(pick_version(&drive(&mut e, &d, at(1))).is_none(), "same draft");
+    d.banned = vec![ZED];
+    assert!(pick_version(&drive(&mut e, &d, at(2))).is_none(), "a ban outside the groups");
+    d.banned = vec![ZED, EZREAL];
+    assert!(pick_version(&drive(&mut e, &d, at(3))).is_some());
+}
+
+#[test]
+fn a_late_or_impossible_pick_answer_is_discarded() {
+    let mut e = engine(true, false);
+    let mut d = draft(0, 0, &[DRAVEN]);
+    let old = pick_version(&drive(&mut e, &d, at(0))).unwrap();
+    d.banned = vec![JINX];
+    let new = pick_version(&drive(&mut e, &d, at(1))).unwrap();
+    let advice = |c: &str| Ok(PickAdvice { champion: c.into(), reason: "r".into() });
+    e.on_pick_advice(old, advice("Ezreal"));
+    assert_eq!(e.view().pick.source, "data");
+    for wrong in ["Jinx", "Ashe", "Nobody"] {
+        e.on_pick_advice(new, advice(wrong));
+        assert_eq!(e.view().pick.source, "data", "{wrong} is banned, ungrouped or unknown");
+    }
+}
+
+#[test]
+fn without_a_key_nothing_is_asked_and_it_says_so() {
+    let mut e = engine(false, false);
+    let effects = drive(&mut e, &final_draft(JINX), at(0));
+    assert!(pick_version(&effects).is_none() && rune_version(&effects).is_none());
+    let v = e.view();
+    assert!(v.notices.iter().any(|n| n.contains("key")), "{:?}", v.notices);
+    assert!(v.runes.unwrap().frozen, "nothing to wait for");
+}
+
+#[test]
+fn a_locked_pick_ends_suggestions() {
+    let mut e = engine(true, false);
+    let effects = drive(&mut e, &final_draft(EZREAL), at(0));
+    assert!(pick_version(&effects).is_none());
+    assert_eq!(e.view().pick.source, "locked");
+    assert_eq!(best(&e), EZREAL);
+}
+
+#[test]
+fn runes_apply_once_when_ai_answers_in_time() {
+    let mut e = engine(true, true);
+    let effects = drive(&mut e, &final_draft(JINX), at(0));
+    assert!(applies(&effects).is_empty(), "still waiting for Claude");
+    let version = rune_version(&effects).unwrap();
+    let mut page = common::page(8021);
+    page.primary[0] = 8021;
+    let advice = RuneAdvice { page, spells: [4, 7], reason: "Heal for all-in.".into() };
+    let effects = e.on_rune_advice(version, Ok(advice), at(3));
+    assert_eq!(applies(&effects), vec![(JINX, 8021, [7, 4])], "Flash on F");
+    let runes = e.view().runes.unwrap();
+    assert_eq!((runes.source.as_str(), runes.frozen), ("ai", true));
+    assert!(runes.primary[0].changed);
+    assert!(e.tick(at(20)).is_empty());
+    assert!(applies(&drive(&mut e, &final_draft(JINX), at(21))).is_empty());
+}
+
+#[test]
+fn at_eight_seconds_the_data_page_applies_and_a_late_answer_is_ignored() {
+    let mut e = engine(true, true);
+    let effects = drive(&mut e, &final_draft(JINX), at(10));
+    let version = rune_version(&effects).unwrap();
+    assert!(e.tick(at(17)).is_empty());
+    assert_eq!(applies(&e.tick(at(18))), vec![(JINX, 8008, [21, 4])]);
+    let advice = RuneAdvice { page: common::page(8021), spells: [4, 7], reason: "late".into() };
+    assert!(e.on_rune_advice(version, Ok(advice), at(19)).is_empty());
+    assert_eq!(e.view().runes.unwrap().source, "data");
+}
+
+#[test]
+fn a_page_with_parts_outside_the_data_is_rejected() {
+    let mut e = engine(true, true);
+    let effects = drive(&mut e, &final_draft(JINX), at(0));
+    let version = rune_version(&effects).unwrap();
+    let advice = RuneAdvice { page: common::page(8010), spells: [4, 21], reason: "x".into() };
+    let effects = e.on_rune_advice(version, Ok(advice), at(2));
+    assert_eq!(applies(&effects), vec![(JINX, 8008, [21, 4])], "data page instead, at once");
+}
+
+#[test]
+fn a_trade_recomputes_and_applies_once_for_the_new_champion() {
+    let mut e = engine(false, true);
+    assert_eq!(applies(&drive(&mut e, &final_draft(JINX), at(0))).len(), 1);
+    let effects = drive(&mut e, &final_draft(CAITLYN), at(5));
+    assert_eq!(applies(&effects), vec![(CAITLYN, 8005, [21, 4])]);
+    assert!(applies(&drive(&mut e, &final_draft(CAITLYN), at(6))).is_empty());
+}
+
+#[test]
+fn auto_apply_off_only_applies_on_request() {
+    let mut e = engine(false, false);
+    assert!(applies(&drive(&mut e, &final_draft(JINX), at(0))).is_empty());
+    assert!(applies(&e.tick(at(30))).is_empty());
+    assert_eq!(applies(&e.apply_now()).len(), 1);
+    assert!(e.view().runes.unwrap().applying);
+    e.on_applied(JINX, Err("no page".into()));
+    let runes = e.view().runes.unwrap();
+    assert!(!runes.applied && runes.error.unwrap().contains("no page"));
+    assert_eq!(applies(&e.apply_now()).len(), 1, "can retry");
+    e.on_applied(JINX, Ok(()));
+    assert!(e.view().runes.unwrap().applied);
+}
+
+#[test]
+fn an_edited_page_is_not_overwritten_by_a_later_refresh() {
+    let mut e = engine(false, true);
+    drive(&mut e, &final_draft(JINX), at(0));
+    e.on_applied(JINX, Ok(()));
+    let mut changed = final_draft(JINX);
+    changed.banned = vec![ZED];
+    assert!(applies(&drive(&mut e, &changed, at(3))).is_empty());
+    assert!(applies(&e.tick(at(40))).is_empty());
+}
+
+#[test]
+fn thin_data_is_labelled() {
+    let mut e = engine(false, false);
+    drive(&mut e, &draft(0, 0, &[LUX, MORGANA]), at(0));
+    let v = e.view();
+    assert!(v.low_data && v.pick.best.unwrap().thin);
+    assert!(v.lane.guessed);
+}

@@ -1,0 +1,990 @@
+//! The champion select state machine. It does no I/O: it takes what arrives and
+//! says what to do next.
+
+use std::{collections::HashSet, sync::Arc, time::Duration};
+
+use crate::{
+    ai::{PickAdvice, PickRequest, RuneAdvice, RuneRequest},
+    catalog::{Catalog, Champion},
+    draft::{Draft, Player},
+    lane::{self, Correction, Lane},
+    picks::{self, Ranked},
+    role::ADC,
+    runes::{self, RunePage, SHARDS},
+    settings::Settings,
+    stats::{BuildPage, Data, Facts, Query},
+    support,
+    traits::Traits,
+    view::{Card, Champ, Icon, LaneView, PickView, RunesView, SupportView, View},
+};
+
+/// After the last lock, Claude has this long before the data page is final.
+const RUNE_DEADLINE: Duration = Duration::from_secs(8);
+/// Support champions looked up in detail.
+const POOL_LOOKUPS: usize = 10;
+const SUMMONERS_RIFT: u32 = 11;
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Effect {
+    Fetch(Query),
+    AskPick {
+        version: u64,
+        request: PickRequest,
+    },
+    AskRunes {
+        version: u64,
+        request: RuneRequest,
+    },
+    Apply {
+        champion: u32,
+        page: RunePage,
+        spells: [u32; 2],
+    },
+}
+
+/// What an AI question was about. A change means a new question.
+#[derive(Debug, Clone, Default, PartialEq)]
+struct Subject {
+    champions: Vec<u32>,
+    allies: Vec<u32>,
+    enemies: Vec<u32>,
+    lane: (Option<u32>, Option<u32>),
+}
+
+#[derive(Debug)]
+struct Asked<T> {
+    version: u64,
+    subject: Option<Subject>,
+    waiting: bool,
+    answer: Option<T>,
+}
+
+impl<T> Default for Asked<T> {
+    fn default() -> Self {
+        Asked {
+            version: 0,
+            subject: None,
+            waiting: false,
+            answer: None,
+        }
+    }
+}
+
+impl<T> Asked<T> {
+    /// Forgets the old answer if the subject changed. True if the question is new.
+    fn turn_to(&mut self, subject: Subject) -> bool {
+        if self.subject.as_ref() == Some(&subject) {
+            return false;
+        }
+        self.version += 1;
+        self.subject = Some(subject);
+        self.waiting = false;
+        self.answer = None;
+        true
+    }
+
+    fn drop_answer(&mut self) {
+        self.version += 1;
+        self.subject = None;
+        self.waiting = false;
+        self.answer = None;
+    }
+}
+
+/// Where the runes stand for the champion the player has.
+#[derive(Debug, Default)]
+struct Runes {
+    champion: Option<u32>,
+    last_lock: Option<Duration>,
+    frozen: bool,
+    /// An apply was sent for this champion; never send a second one unasked.
+    sent: bool,
+    outcome: Option<Result<(), String>>,
+}
+
+pub struct Engine {
+    settings: Settings,
+    catalog: Arc<Catalog>,
+    traits: Traits,
+    has_ai: bool,
+    region: String,
+    /// The player's own `name#tag`.
+    me: Option<String>,
+    /// The support's `name#tag`, when champion select shows it.
+    partner: Option<String>,
+    facts: Facts,
+    requested: HashSet<Query>,
+    stale: bool,
+    draft: Option<Draft>,
+    phase: String,
+    map: Option<u32>,
+    fix: Correction,
+    pick: Asked<PickAdvice>,
+    rune: Asked<RuneAdvice>,
+    runes: Runes,
+    ai_error: Option<String>,
+    /// The question versions already sent, so none is asked twice.
+    asked_pick: u64,
+    asked_runes: u64,
+}
+
+impl Engine {
+    pub fn new(
+        settings: Settings,
+        catalog: Arc<Catalog>,
+        traits: Traits,
+        has_ai: bool,
+        region: String,
+    ) -> Self {
+        Engine {
+            settings,
+            catalog,
+            traits,
+            has_ai,
+            region,
+            me: None,
+            partner: None,
+            facts: Facts::default(),
+            requested: HashSet::new(),
+            stale: false,
+            draft: None,
+            phase: String::new(),
+            map: None,
+            fix: Correction::default(),
+            pick: Asked::default(),
+            rune: Asked::default(),
+            runes: Runes::default(),
+            ai_error: None,
+            asked_pick: 0,
+            asked_runes: 0,
+        }
+    }
+
+    pub fn settings(&self) -> &Settings {
+        &self.settings
+    }
+
+    pub fn set_settings(&mut self, settings: Settings, has_ai: bool, now: Duration) -> Vec<Effect> {
+        self.settings = settings;
+        self.has_ai = has_ai;
+        self.pick.drop_answer();
+        self.rune.drop_answer();
+        self.ai_error = None;
+        self.forget_failed_lookups();
+        self.advance(now)
+    }
+
+    /// Who the player and their support are, as far as the client says.
+    pub fn set_players(
+        &mut self,
+        me: Option<String>,
+        partner: Option<String>,
+        region: Option<String>,
+        now: Duration,
+    ) -> Vec<Effect> {
+        self.me = me;
+        self.partner = partner;
+        if let Some(region) = region {
+            self.region = region;
+        }
+        self.advance(now)
+    }
+
+    /// The client's game phase ("ChampSelect", "InProgress", ...) and map.
+    pub fn set_game(&mut self, phase: &str, map: Option<u32>, now: Duration) -> Vec<Effect> {
+        self.phase = phase.to_owned();
+        self.map = map;
+        self.advance(now)
+    }
+
+    pub fn set_lane(&mut self, fix: Correction, now: Duration) -> Vec<Effect> {
+        self.fix = fix;
+        self.advance(now)
+    }
+
+    pub fn on_draft(&mut self, draft: Option<Draft>, now: Duration) -> Vec<Effect> {
+        let Some(draft) = draft else {
+            self.reset();
+            return Vec::new();
+        };
+        self.draft = Some(draft);
+        self.advance(now)
+    }
+
+    pub fn on_data(&mut self, query: Query, data: Data, stale: bool, now: Duration) -> Vec<Effect> {
+        self.stale |= stale;
+        self.facts.insert(query, data);
+        self.advance(now)
+    }
+
+    pub fn on_pick_advice(&mut self, version: u64, advice: Result<PickAdvice, String>) {
+        if version != self.pick.version {
+            return;
+        }
+        self.pick.waiting = false;
+        match advice {
+            Ok(advice) => {
+                let allowed = self.ranked().iter().any(|r| {
+                    self.name(r.champion).is_some_and(|n| n == advice.champion)
+                });
+                if allowed {
+                    self.pick.answer = Some(advice);
+                    self.ai_error = None;
+                }
+            }
+            Err(why) => self.ai_error = Some(why),
+        }
+    }
+
+    pub fn on_rune_advice(
+        &mut self,
+        version: u64,
+        advice: Result<RuneAdvice, String>,
+        now: Duration,
+    ) -> Vec<Effect> {
+        let late = self.runes.frozen
+            || self
+                .runes
+                .last_lock
+                .is_some_and(|t| now.saturating_sub(t) >= RUNE_DEADLINE);
+        if version != self.rune.version || late {
+            return self.advance(now);
+        }
+        self.rune.waiting = false;
+        match advice {
+            Ok(advice) => {
+                let allowed = self.allowed_pages();
+                let valid =
+                    runes::validate(&advice.page, advice.spells, &self.catalog, &allowed).is_ok();
+                if valid {
+                    self.rune.answer = Some(advice);
+                    self.ai_error = None;
+                }
+            }
+            Err(why) => self.ai_error = Some(why),
+        }
+        self.advance(now)
+    }
+
+    pub fn on_applied(&mut self, champion: u32, result: Result<(), String>) {
+        if self.runes.champion == Some(champion) {
+            self.runes.outcome = Some(result);
+        }
+    }
+
+    /// The "Apply all" button.
+    pub fn apply_now(&mut self) -> Vec<Effect> {
+        self.apply_effect().into_iter().collect()
+    }
+
+    pub fn tick(&mut self, now: Duration) -> Vec<Effect> {
+        self.advance(now)
+    }
+
+    fn reset(&mut self) {
+        self.draft = None;
+        self.partner = None;
+        self.fix = Correction::default();
+        self.pick.drop_answer();
+        self.rune.drop_answer();
+        self.runes = Runes::default();
+        self.ai_error = None;
+        self.stale = false;
+        self.forget_failed_lookups();
+    }
+
+    /// A lookup that failed is worth another try in the next game.
+    fn forget_failed_lookups(&mut self) {
+        let facts = &self.facts;
+        self.requested.retain(|q| facts.missing(q).is_none());
+    }
+
+    /// Why nothing is suggested, if the game is not one Peel helps with.
+    fn quiet(&self) -> Option<String> {
+        if self.map.is_some_and(|m| m != SUMMONERS_RIFT) {
+            return Some("Peel only helps on Summoner's Rift.".into());
+        }
+        let position = self.my_player()?.position.clone()?;
+        (position != ADC.position).then(|| {
+            let shown = match position.as_str() {
+                "utility" => "support",
+                "middle" => "mid",
+                other => other,
+            };
+            format!("You are assigned {shown}, and Peel only advises the ADC for now.")
+        })
+    }
+
+    fn my_player(&self) -> Option<&Player> {
+        let draft = self.draft.as_ref()?;
+        draft.mine.iter().find(|p| p.cell_id == draft.my_cell)
+    }
+
+    fn partner_player(&self) -> Option<&Player> {
+        self.draft.as_ref()?.mine.iter().find(|p| {
+            p.position.as_deref() == Some(ADC.partner_position)
+        })
+    }
+
+    fn champion(&self, id: u32) -> Option<&Champion> {
+        self.catalog.champion(id)
+    }
+
+    fn name(&self, id: u32) -> Option<String> {
+        self.champion(id).map(|c| c.name.clone())
+    }
+
+    fn lane(&self) -> Lane {
+        self.draft.as_ref().map_or_else(Lane::default, |d| {
+            lane::guess(&d.theirs, &self.catalog, &self.traits, &self.fix)
+        })
+    }
+
+    fn support_id(&self) -> Option<String> {
+        self.partner.clone().or_else(|| {
+            let saved = self.settings.support_riot_id.trim();
+            (!saved.is_empty()).then(|| saved.to_owned())
+        })
+    }
+
+    fn ranked(&self) -> Vec<Ranked> {
+        let Some(draft) = &self.draft else {
+            return Vec::new();
+        };
+        let groups = self.settings.groups();
+        picks::rank(&picks::Context {
+            catalog: &self.catalog,
+            traits: &self.traits,
+            groups: &groups,
+            draft,
+            lane: self.lane(),
+            facts: &self.facts,
+            personal: self.me.as_deref().and_then(|id| self.facts.pool(id)),
+        })
+    }
+
+    fn support_advice(&self) -> support::Advice {
+        let Some(draft) = &self.draft else {
+            return support::Advice::default();
+        };
+        let gone = picks::unavailable(draft);
+        let mains: Vec<u32> = self.settings.groups()[0]
+            .iter()
+            .copied()
+            .filter(|id| !gone.contains(id))
+            .collect();
+        support::suggest(&support::Context {
+            catalog: &self.catalog,
+            traits: &self.traits,
+            draft,
+            lane: self.lane(),
+            facts: &self.facts,
+            pool: self.support_id().and_then(|id| self.facts.pool(&id)),
+            saved: &self.settings.support_pool,
+            mains: &mains,
+        })
+    }
+
+    /// Everything the current draft needs that has not been asked for yet.
+    fn wanted(&self) -> Vec<Query> {
+        let mut wanted = Vec::new();
+        for id in [self.me.clone(), self.support_id()].into_iter().flatten() {
+            wanted.push(Query::Pool {
+                riot_id: id,
+                region: self.region.clone(),
+            });
+        }
+        let groups = self.settings.groups();
+        for name in groups.iter().flatten().filter_map(|&id| self.name(id)) {
+            wanted.push(matchups_query(&name, ADC.stats_position));
+            wanted.push(Query::Synergies {
+                champion: name,
+                position: ADC.stats_position.into(),
+                partner: ADC.partner_stats_position.into(),
+            });
+        }
+        let mut pool: Vec<u32> = self
+            .support_id()
+            .and_then(|id| self.facts.pool(&id))
+            .unwrap_or_default()
+            .iter()
+            .filter_map(|r| self.catalog.by_name(&r.champion))
+            .filter(|c| self.traits.get(&c.name).is_some_and(|t| t.support))
+            .map(|c| c.id)
+            .collect();
+        if pool.is_empty() {
+            pool.clone_from(&self.settings.support_pool);
+        }
+        for name in pool.iter().take(POOL_LOOKUPS).filter_map(|&id| self.name(id)) {
+            wanted.push(matchups_query(&name, ADC.partner_stats_position));
+            wanted.push(Query::Synergies {
+                champion: name,
+                position: ADC.partner_stats_position.into(),
+                partner: ADC.stats_position.into(),
+            });
+        }
+        let enemy = self.lane().adc.and_then(|id| self.name(id));
+        let mine = self.my_player().and_then(|p| p.champion_id);
+        let likely = self.ranked().first().map(|r| r.champion);
+        for name in [mine, likely].into_iter().flatten().filter_map(|id| self.name(id)) {
+            wanted.push(Query::Build {
+                champion: name.clone(),
+                position: ADC.stats_position.into(),
+            });
+            if let Some(enemy) = enemy.clone().filter(|e| *e != name) {
+                wanted.push(Query::MatchupBuild {
+                    champion: name,
+                    opponent: enemy,
+                    position: ADC.stats_position.into(),
+                });
+            }
+        }
+        wanted
+    }
+
+    fn advance(&mut self, now: Duration) -> Vec<Effect> {
+        if self.draft.is_none() || self.quiet().is_some() {
+            return Vec::new();
+        }
+        let mut effects = Vec::new();
+        for query in self.wanted() {
+            if self.requested.insert(query.clone()) {
+                effects.push(Effect::Fetch(query));
+            }
+        }
+        let waiting_for_numbers = self.requested.iter().any(|q| !self.facts.has(q));
+        effects.extend(self.ask_pick(waiting_for_numbers));
+        effects.extend(self.advance_runes(now, waiting_for_numbers));
+        effects
+    }
+
+    fn ask_pick(&mut self, waiting_for_numbers: bool) -> Option<Effect> {
+        let locked = self.my_player().is_some_and(|p| p.locked);
+        let draft = self.draft.as_ref()?;
+        let ranked = self.ranked();
+        let champions_of = |list: &[Player], only_locked: bool| -> Vec<u32> {
+            list.iter()
+                .filter(|p| p.cell_id != draft.my_cell && (p.locked || !only_locked))
+                .filter_map(|p| p.champion_id)
+                .collect()
+        };
+        let allies = champions_of(&draft.mine, true);
+        let enemies = champions_of(&draft.theirs, false);
+        if !self.has_ai || locked || ranked.len() < 2 || (allies.is_empty() && enemies.is_empty()) {
+            if locked {
+                self.pick.drop_answer();
+            }
+            return None;
+        }
+        let lane = self.lane();
+        let mut champions: Vec<u32> = ranked.iter().map(|r| r.champion).collect();
+        champions.sort_unstable();
+        self.pick.turn_to(Subject {
+            champions,
+            allies,
+            enemies,
+            lane: (lane.adc, lane.support),
+        });
+        if waiting_for_numbers || self.pick.waiting || self.pick.answer.is_some() {
+            return None;
+        }
+        // One question for each subject, whether or not it was answered.
+        if self.asked_pick == self.pick.version {
+            return None;
+        }
+        self.pick.waiting = true;
+        self.asked_pick = self.pick.version;
+        let mut context = self.describe_draft();
+        context.push_str("\nMy ADC choices, best first by fixed rules:\n");
+        for r in &ranked {
+            let name = self.name(r.champion).unwrap_or_default();
+            let group = ["main", "secondary", "third"][r.group.min(2)];
+            context.push_str(&format!("- {name} ({group} group): {}\n", r.reasons.join(" ")));
+        }
+        context.push_str(
+            "\nRules: main beats secondary beats third when close. A lower group may win only if \
+             clearly better or if the higher choices have a really bad matchup.\nWhich should I pick?",
+        );
+        Some(Effect::AskPick {
+            version: self.pick.version,
+            request: PickRequest {
+                champions: ranked.iter().filter_map(|r| self.name(r.champion)).collect(),
+                context,
+            },
+        })
+    }
+
+    fn advance_runes(&mut self, now: Duration, waiting_for_numbers: bool) -> Vec<Effect> {
+        let Some((champion, locked)) = self
+            .my_player()
+            .and_then(|p| Some((p.champion_id?, p.locked)))
+        else {
+            return Vec::new();
+        };
+        if self.runes.champion != Some(champion) {
+            // A new champion, by pick or trade: start again.
+            self.runes = Runes {
+                champion: Some(champion),
+                ..Runes::default()
+            };
+            self.rune.drop_answer();
+        }
+        let Some(draft) = self.draft.as_ref() else {
+            return Vec::new();
+        };
+        let everyone_in = draft.phase == "FINALIZATION"
+            || (draft.mine.iter().all(|p| p.locked)
+                && draft.theirs.len() == draft.mine.len()
+                && draft.theirs.iter().all(|p| p.champion_id.is_some()));
+        if everyone_in && locked {
+            self.runes.last_lock.get_or_insert(now);
+        }
+        let enemies: Vec<u32> = draft.theirs.iter().filter_map(|p| p.champion_id).collect();
+        let allies: Vec<u32> = self
+            .partner_player()
+            .and_then(|p| p.champion_id)
+            .into_iter()
+            .collect();
+
+        let mut effects = Vec::new();
+        let pages = self.allowed_pages();
+        if self.has_ai && locked && !self.runes.frozen {
+            let lane = self.lane();
+            self.rune.turn_to(Subject {
+                champions: vec![champion],
+                allies,
+                enemies,
+                lane: (lane.adc, lane.support),
+            });
+            let ready = !waiting_for_numbers && !pages.is_empty();
+            if ready && !self.rune.waiting && self.rune.answer.is_none() && self.asked_runes != self.rune.version
+            {
+                self.rune.waiting = true;
+                self.asked_runes = self.rune.version;
+                effects.push(Effect::AskRunes {
+                    version: self.rune.version,
+                    request: RuneRequest {
+                        context: self.describe_runes(champion, &pages),
+                        pages,
+                    },
+                });
+            }
+        }
+        if let Some(since) = self.runes.last_lock {
+            let answered = self.rune.answer.is_some()
+                || (self.asked_runes == self.rune.version && !self.rune.waiting);
+            if !self.has_ai || answered || now.saturating_sub(since) >= RUNE_DEADLINE {
+                self.runes.frozen = true;
+            }
+        }
+        if self.runes.frozen && self.settings.auto_apply && !self.runes.sent {
+            effects.extend(self.apply_effect());
+        }
+        effects
+    }
+
+    fn apply_effect(&mut self) -> Option<Effect> {
+        let champion = self.runes.champion?;
+        let (page, spells, _) = self.shown_page()?;
+        self.runes.sent = true;
+        self.runes.outcome = None;
+        Some(Effect::Apply {
+            champion,
+            page,
+            spells,
+        })
+    }
+
+    fn pages_for(&self, champion: u32) -> (Vec<BuildPage>, Vec<BuildPage>) {
+        let Some(name) = self.name(champion) else {
+            return (Vec::new(), Vec::new());
+        };
+        let wide = self
+            .facts
+            .pages(&Query::Build {
+                champion: name.clone(),
+                position: ADC.stats_position.into(),
+            })
+            .unwrap_or_default()
+            .to_vec();
+        let matchup = self
+            .lane()
+            .adc
+            .and_then(|id| self.name(id))
+            .and_then(|opponent| {
+                self.facts.pages(&Query::MatchupBuild {
+                    champion: name,
+                    opponent,
+                    position: ADC.stats_position.into(),
+                })
+            })
+            .unwrap_or_default()
+            .to_vec();
+        (wide, matchup)
+    }
+
+    /// Every page listed for the player's champion.
+    fn allowed_pages(&self) -> Vec<BuildPage> {
+        let Some(champion) = self.runes.champion else {
+            return Vec::new();
+        };
+        let (mut wide, matchup) = self.pages_for(champion);
+        // Without the champion-wide page there is no default to fall back on.
+        if !wide.is_empty() {
+            wide.extend(matchup);
+        }
+        wide
+    }
+
+    /// The page on screen: Claude's if it holds, else the most played one.
+    fn shown_page(&self) -> Option<(RunePage, [u32; 2], bool)> {
+        let champion = self.runes.champion?;
+        let data = self.pages_for(champion).0.first().cloned()?;
+        let flash = self.settings.flash_on_f;
+        Some(match &self.rune.answer {
+            Some(ai) => (ai.page, runes::order_spells(ai.spells, flash), true),
+            None => (data.page, runes::order_spells(data.spells, flash), false),
+        })
+    }
+
+    fn describe_draft(&self) -> String {
+        let Some(draft) = &self.draft else {
+            return String::new();
+        };
+        let list = |players: &[Player]| {
+            let names: Vec<String> = players
+                .iter()
+                .filter_map(|p| {
+                    let name = self.name(p.champion_id?)?;
+                    Some(match &p.position {
+                        Some(position) => format!("{name} ({position})"),
+                        None => name,
+                    })
+                })
+                .collect();
+            if names.is_empty() {
+                "nobody yet".to_owned()
+            } else {
+                names.join(", ")
+            }
+        };
+        let lane = self.lane();
+        let named = |id: Option<u32>| id.and_then(|id| self.name(id)).unwrap_or("unknown".into());
+        format!(
+            "Patch {}.\nMy team: {}.\nEnemy team: {}.\nEnemy bot lane{}: {} and {}.\nBanned: {}.\n",
+            self.catalog.patch,
+            list(&draft.mine),
+            list(&draft.theirs),
+            if lane.guessed { " (guessed)" } else { "" },
+            named(lane.adc),
+            named(lane.support),
+            draft
+                .banned
+                .iter()
+                .filter_map(|&id| self.name(id))
+                .collect::<Vec<_>>()
+                .join(", "),
+        )
+    }
+
+    fn describe_runes(&self, champion: u32, pages: &[BuildPage]) -> String {
+        let rune = |id: u32| {
+            let found = self.catalog.runes.iter().find_map(|tree| {
+                if tree.id == id {
+                    return Some(tree.name.clone());
+                }
+                tree.slots
+                    .iter()
+                    .flat_map(|s| &s.runes)
+                    .find(|r| r.id == id)
+                    .map(|r| r.name.clone())
+            });
+            let shard = SHARDS.iter().find(|s| s.id == id).map(|s| s.name.to_owned());
+            let spell = self.catalog.spell(id).map(|s| s.name.clone());
+            format!("{id} {}", found.or(shard).or(spell).unwrap_or_default())
+        };
+        let ids = |list: &[u32]| list.iter().map(|&id| rune(id)).collect::<Vec<_>>().join(", ");
+        let mut context = self.describe_draft();
+        context.push_str(&format!(
+            "\nI am playing {}. Its listed rune pages, the first being the most played overall:\n",
+            self.name(champion).unwrap_or_default()
+        ));
+        for p in pages {
+            context.push_str(&format!(
+                "- {} games, {} won: tree {}: {}; tree {}: {}; shards {}; spells {}\n",
+                p.games,
+                p.wins,
+                rune(p.page.primary_tree),
+                ids(&p.page.primary),
+                rune(p.page.secondary_tree),
+                ids(&p.page.secondary),
+                ids(&p.page.shards),
+                ids(&p.spells),
+            ));
+        }
+        context.push_str(
+            "\nGive the rune page and two summoner spells for this game, by id, using only what is \
+             listed above. Keystone first in `primary`. Change the first page only where this game calls for it.",
+        );
+        context
+    }
+}
+
+fn matchups_query(champion: &str, position: &str) -> Query {
+    // The opponent only picks which guide page comes back; the list of all
+    // opponents is the same, so one fixed name keeps the cache small.
+    let opponent = match (position, champion) {
+        ("support", "Leona") => "Nautilus",
+        ("support", _) => "Leona",
+        (_, "Caitlyn") => "Ezreal",
+        _ => "Caitlyn",
+    };
+    Query::Matchups {
+        champion: champion.into(),
+        position: position.into(),
+        opponent: opponent.into(),
+    }
+}
+
+impl Engine {
+    fn champ(&self, id: u32) -> Champ {
+        match self.champion(id) {
+            Some(c) => Champ {
+                id,
+                name: c.name.clone(),
+                image: format!("champion/{}", c.key),
+            },
+            None => Champ {
+                id,
+                name: format!("Unknown champion {id}"),
+                image: String::new(),
+            },
+        }
+    }
+
+    pub fn view(&self) -> View {
+        let mut view = View {
+            status: "waiting".into(),
+            patch: self.catalog.patch.clone(),
+            ..View::default()
+        };
+        if self.phase == "InProgress" {
+            view.status = "in_game".into();
+            view.message = Some("You are in a game. Live help arrives in a later version.".into());
+            return view;
+        }
+        if self.draft.is_none() {
+            view.message = Some("Waiting for champion select.".into());
+            return view;
+        }
+        if let Some(why) = self.quiet() {
+            view.status = "quiet".into();
+            view.message = Some(why);
+            return view;
+        }
+        view.status = "select".into();
+        if !self.has_ai {
+            view.notices
+                .push("No Anthropic key: advice comes from data and rules only.".into());
+        } else if let Some(why) = &self.ai_error {
+            view.notices.push(format!("{why}. Showing the data answer."));
+        }
+        if self.stale {
+            view.notices
+                .push("OP.GG could not be reached: some numbers are from an earlier visit.".into());
+        }
+        if self
+            .requested
+            .iter()
+            .any(|q| matches!(q, Query::Build { .. }) && self.facts.missing(q).is_some())
+        {
+            view.notices
+                .push("Runes could not be loaded from OP.GG.".into());
+        }
+        view.lane = self.lane_view();
+        view.pick = self.pick_view();
+        view.support = self.support_view();
+        view.runes = self.runes_view();
+        view.games = view.pick.best.as_ref().map_or(0, |c| c.games);
+        view.low_data = view.pick.best.as_ref().is_some_and(|c| c.thin || c.games == 0);
+        view
+    }
+
+    fn lane_view(&self) -> LaneView {
+        let lane = self.lane();
+        LaneView {
+            enemy_adc: lane.adc.map(|id| self.champ(id)),
+            enemy_support: lane.support.map(|id| self.champ(id)),
+            guessed: lane.guessed,
+            enemies: self
+                .draft
+                .iter()
+                .flat_map(|d| &d.theirs)
+                .filter_map(|p| p.champion_id)
+                .map(|id| self.champ(id))
+                .collect(),
+        }
+    }
+
+    fn pick_view(&self) -> PickView {
+        let ranked = self.ranked();
+        let card = |r: &Ranked| Card {
+            champion: self.champ(r.champion),
+            group: ["main", "secondary", "third"][r.group.min(2)].into(),
+            reasons: r.reasons.clone(),
+            thin: r.thin,
+            games: r.games,
+        };
+        if let Some(p) = self.my_player().filter(|p| p.locked) {
+            let id = p.champion_id.unwrap_or_default();
+            let found = ranked.iter().find(|r| r.champion == id);
+            return PickView {
+                best: Some(found.map_or_else(
+                    || Card {
+                        champion: self.champ(id),
+                        group: String::new(),
+                        reasons: Vec::new(),
+                        thin: false,
+                        games: 0,
+                    },
+                    &card,
+                )),
+                source: "locked".into(),
+                ..PickView::default()
+            };
+        }
+        let mut cards: Vec<Card> = ranked.iter().map(card).collect();
+        let mut source = "data";
+        if let Some(advice) = &self.pick.answer {
+            if let Some(i) = cards.iter().position(|c| c.champion.name == advice.champion) {
+                let mut chosen = cards.remove(i);
+                chosen.reasons.insert(0, advice.reason.clone());
+                cards.insert(0, chosen);
+                source = "ai";
+            }
+        }
+        let message = cards.is_empty().then(|| {
+            if self.settings.groups().iter().all(Vec::is_empty) {
+                "Choose your ADC groups in Settings.".to_owned()
+            } else {
+                "Every champion in your groups is banned or taken.".to_owned()
+            }
+        });
+        let best = (!cards.is_empty()).then(|| cards.remove(0));
+        PickView {
+            best,
+            others: cards,
+            source: source.into(),
+            message,
+            thinking: self.pick.waiting,
+        }
+    }
+
+    fn support_view(&self) -> SupportView {
+        let advice = self.support_advice();
+        let note = if advice.suggestions.is_empty() {
+            None
+        } else if !advice.from_profile {
+            Some("From the champions saved in Settings.".to_owned())
+        } else if self.partner.is_some() {
+            Some("From your support's profile.".to_owned())
+        } else {
+            Some("From your saved support's profile (their name is hidden here).".to_owned())
+        };
+        SupportView {
+            suggestions: advice
+                .suggestions
+                .iter()
+                .map(|s| Card {
+                    champion: self.champ(s.champion),
+                    group: String::new(),
+                    reasons: s.reasons.clone(),
+                    thin: s.thin,
+                    games: s.games,
+                })
+                .collect(),
+            message: advice.message,
+            note,
+        }
+    }
+
+    fn runes_view(&self) -> Option<RunesView> {
+        let champion = self.runes.champion?;
+        let (page, spells, from_ai) = self.shown_page()?;
+        let data = self.pages_for(champion).0.first().cloned()?;
+        let changed = runes::changes(&data.page, data.spells, &page, spells);
+        let is_changed = |slot: &str| changed.iter().any(|c| c == slot);
+        let tree = |id: u32| self.catalog.runes.iter().find(|t| t.id == id);
+        let rune = |id: u32, changed: bool| Icon {
+            id,
+            name: self
+                .catalog
+                .runes
+                .iter()
+                .flat_map(|t| &t.slots)
+                .flat_map(|s| &s.runes)
+                .find(|r| r.id == id)
+                .map_or_else(|| format!("Rune {id}"), |r| r.name.clone()),
+            image: format!("rune/{id}"),
+            changed,
+        };
+        let tree_icon = |id: u32| Icon {
+            id,
+            name: tree(id).map_or_else(|| format!("Tree {id}"), |t| t.name.clone()),
+            image: format!("rune/{id}"),
+            changed: false,
+        };
+        let applied = matches!(self.runes.outcome, Some(Ok(())));
+        Some(RunesView {
+            champion: self.champ(champion),
+            primary_tree: tree_icon(page.primary_tree),
+            primary: ["keystone", "primary1", "primary2", "primary3"]
+                .iter()
+                .zip(page.primary)
+                .map(|(slot, id)| rune(id, is_changed(slot)))
+                .collect(),
+            secondary_tree: tree_icon(page.secondary_tree),
+            secondary: page
+                .secondary
+                .iter()
+                .map(|&id| rune(id, is_changed("secondary") && !data.page.secondary.contains(&id)))
+                .collect(),
+            shards: page
+                .shards
+                .iter()
+                .enumerate()
+                .map(|(i, &id)| Icon {
+                    id,
+                    name: SHARDS
+                        .iter()
+                        .find(|s| s.id == id)
+                        .map_or_else(|| format!("Shard {id}"), |s| s.name.to_owned()),
+                    image: format!("shard/{id}"),
+                    changed: is_changed(&format!("shard{}", i + 1)),
+                })
+                .collect(),
+            spells: spells
+                .iter()
+                .map(|&id| Icon {
+                    id,
+                    name: self
+                        .catalog
+                        .spell(id)
+                        .map_or_else(|| format!("Spell {id}"), |s| s.name.clone()),
+                    image: format!("spell/{id}"),
+                    changed: is_changed("spells") && !data.spells.contains(&id),
+                })
+                .collect(),
+            source: if from_ai { "ai" } else { "data" }.into(),
+            reason: self.rune.answer.as_ref().map(|a| a.reason.clone()),
+            games: data.games,
+            frozen: self.runes.frozen,
+            applied,
+            applying: self.runes.sent && self.runes.outcome.is_none(),
+            error: match &self.runes.outcome {
+                Some(Err(why)) => Some(why.clone()),
+                _ => None,
+            },
+        })
+    }
+}

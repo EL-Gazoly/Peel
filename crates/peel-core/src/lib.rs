@@ -2,6 +2,7 @@ pub mod ai;
 pub mod catalog;
 pub mod ddragon;
 pub mod draft;
+pub mod engine;
 pub mod lane;
 pub mod lcu;
 pub mod lockfile;
@@ -13,6 +14,7 @@ pub mod settings;
 pub mod stats;
 pub mod support;
 pub mod traits;
+pub mod view;
 
 /// "Kai'Sa", "KAISA" and "kaisa" are the same champion.
 pub fn name_key(name: &str) -> String {
