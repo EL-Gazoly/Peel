@@ -3,7 +3,9 @@ pub mod draft;
 pub mod lane;
 pub mod lcu;
 pub mod lockfile;
+pub mod role;
 pub mod runes;
+pub mod settings;
 pub mod stats;
 pub mod traits;
 
@@ -13,4 +15,14 @@ pub fn name_key(name: &str) -> String {
         .filter(|c| c.is_alphanumeric())
         .flat_map(char::to_lowercase)
         .collect()
+}
+
+/// Writes beside the target and renames, so a reader never sees half a file.
+pub fn write_atomic(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    let part = path.with_extension("part");
+    std::fs::write(&part, bytes)?;
+    std::fs::rename(&part, path)
 }
