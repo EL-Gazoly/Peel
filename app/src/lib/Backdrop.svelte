@@ -26,7 +26,8 @@
     top: 0;
     left: 0;
     width: 100%;
-    height: min(100%, 100vh);
+    /* No taller than the art itself at this width, or it is blown up and goes soft. */
+    height: min(100%, 100vh, max(59vw, 480px));
     z-index: -1;
     pointer-events: none;
   }

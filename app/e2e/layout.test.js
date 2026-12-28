@@ -196,3 +196,14 @@ test("missing splash art is asked for once each, not for ever", async () => {
   assert.ok(asked >= 1 && asked <= 2, `asked ${asked} times`);
   await page.close();
 });
+
+test("splash art is not blown up to fill a tall window", async () => {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 1440 } });
+  const pixel = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+  await page.route("**/img/splash/**", (r) => r.fulfill({ body: Buffer.from(pixel, "base64"), contentType: "image/png" }));
+  await page.goto(base + "?scene=select");
+  const box = await page.locator(".backdrop img").boundingBox();
+  // Data Dragon's art is 1215 x 717, the largest there is.
+  assert.ok(Math.max(box.width / 1215, box.height / 717) <= 1.1, `${box.width} x ${box.height}`);
+  await page.close();
+});

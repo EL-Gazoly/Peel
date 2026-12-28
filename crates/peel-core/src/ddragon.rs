@@ -88,8 +88,10 @@ pub async fn picture(base: &str, cache: &Cache, kind: &str, name: &str) -> Optio
         .join("img")
         .join(kind)
         .join(format!("{name}.webp"));
+    // The splash art fills the window, where compression shows.
+    let quality = if kind == "splash" { 95.0 } else { 85.0 };
     // Converting a large picture is work for a thread of its own.
-    let small = tokio::task::spawn_blocking(move || webp_of(&bytes, size))
+    let small = tokio::task::spawn_blocking(move || webp_of(&bytes, size, quality))
         .await
         .ok()?
         .ok()?;
@@ -218,7 +220,7 @@ async fn download(
             let Some(png) = get(&http, url).await? else {
                 return Ok(());
             };
-            write_atomic(&path, &webp_of(&png, size)?).map_err(|e| e.to_string())
+            write_atomic(&path, &webp_of(&png, size, 85.0)?).map_err(|e| e.to_string())
         });
     }
     while let Some(job) = jobs.join_next().await {
@@ -277,13 +279,15 @@ fn pictures(base: &str, patch: &str, files: &[serde_json::Value]) -> Vec<Picture
     all
 }
 
-/// Resized to the width shown (never enlarged), WebP at quality 85.
-fn webp_of(png: &[u8], size: u32) -> Result<Vec<u8>, String> {
+/// Resized to the width shown (never enlarged), as WebP.
+fn webp_of(png: &[u8], size: u32, quality: f32) -> Result<Vec<u8>, String> {
     let image = image::load_from_memory(png).map_err(|e| e.to_string())?;
     let size = size.min(image.width()).max(1);
     let small = image
         .resize(size, u32::MAX, image::imageops::FilterType::Lanczos3)
         .to_rgba8();
     let (w, h) = small.dimensions();
-    Ok(webp::Encoder::from_rgba(&small, w, h).encode(85.0).to_vec())
+    Ok(webp::Encoder::from_rgba(&small, w, h)
+        .encode(quality)
+        .to_vec())
 }
