@@ -50,7 +50,7 @@ fn reply(text: &str) -> Vec<u8> {
 
 #[tokio::test]
 async fn aram_queries_ask_for_aram_and_single_items() {
-    const ITEMS: &str = "class A: data\nclass D: starter_items,boots,last_items\nclass I: ids,play,win\n\nA(D(I([1038,2003],148,74),I([3006],39443,20468),[I([3085],4415,2429),I([3032],3703,2013)]))";
+    const ITEMS: &str = "class A: data\nclass D: starter_items,boots,last_items,fourth_items,fifth_items,sixth_items\nclass I: ids,play,win\n\nA(D(I([1038,2003],148,74),I([3006],39443,20468),[I([3085],4415,2429),I([3032],3703,2013),I([3031],3537,1944)],[I([3036],12814,6996)],[I([3072],4067,2261)],[I([3153],900,400)]))";
     const RECORD: &str = "class A: data\nclass D: summary\nclass S: average_stats\nclass T: play,win_rate\n\nA(D(S(T(167434,0.52))))";
     const AUGMENTS: &str = "class L: data\nclass D: augments\nclass G: name,desc,popular\n\nL(D([G(\"Rare\",\"One<br>two\",0.1),G(\"Often\",\"<magicDamage>More</magicDamage> damage\",0.5),G(\"Blank\",\"Gain ? haste\",0.3)]))";
     let server = Server::start(|r| {
@@ -77,7 +77,14 @@ async fn aram_queries_ask_for_aram_and_single_items() {
     let Data::Items(build) = items.data else {
         panic!("{:?}", items.data)
     };
-    assert_eq!((build.core, build.boots), (vec![3085, 3032], vec![3006]));
+    assert_eq!(
+        (build.core, build.boots),
+        (vec![3085, 3032, 3031], vec![3006])
+    );
+    assert_eq!(
+        (build.fourth, build.fifth, build.sixth),
+        (vec![3036], vec![3072], vec![3153])
+    );
     assert_eq!(build.games, 4415);
     assert!(server
         .seen()

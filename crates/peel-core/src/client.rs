@@ -124,6 +124,8 @@ impl League {
                     .filter(|&id| id > 0),
                 session["gameData"]["queue"]["gameMode"]
                     .as_str()
+                    // Empty until the client has filled the queue in.
+                    .filter(|mode| !mode.is_empty())
                     .or(session["map"]["gameMode"].as_str())
                     .unwrap_or_default(),
             ),

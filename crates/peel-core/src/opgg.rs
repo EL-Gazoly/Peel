@@ -175,6 +175,9 @@ fn tool_call(query: &Query) -> Option<(&'static str, Value)> {
                 "data.starter_items.{ids[],play,win}",
                 "data.boots.{ids[],play,win}",
                 "data.last_items[].{ids[],play,win}",
+                "data.fourth_items[].{ids[],play,win}",
+                "data.fifth_items[].{ids[],play,win}",
+                "data.sixth_items[].{ids[],play,win}",
             ],
         ),
         Query::Items { champion, position } => champion_analysis(
@@ -272,7 +275,7 @@ fn items(data: &Value) -> Option<ItemBuild> {
     })
 }
 
-/// ARAM's answer: each item on its own, most built first.
+/// ARAM's answer: each item on its own, most built first, then each later slot's.
 fn single_items(data: &Value) -> Option<ItemBuild> {
     let core: Vec<u32> = choices(&data["last_items"]).into_iter().take(5).collect();
     (!core.is_empty()).then(|| ItemBuild {
@@ -280,7 +283,9 @@ fn single_items(data: &Value) -> Option<ItemBuild> {
         boots: ids(&data["boots"]),
         games: number(&data["last_items"][0]["play"]).unwrap_or(0),
         core,
-        ..ItemBuild::default()
+        fourth: choices(&data["fourth_items"]),
+        fifth: choices(&data["fifth_items"]),
+        sixth: choices(&data["sixth_items"]),
     })
 }
 

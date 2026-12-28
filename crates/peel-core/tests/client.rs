@@ -164,3 +164,24 @@ async fn spells_are_set_on_the_players_selection() {
 async fn a_closed_client_is_not_running() {
     assert!(League::at("http://127.0.0.1:1", "x").game().await.is_err());
 }
+
+#[tokio::test]
+async fn the_abyss_modes_are_read_from_the_queue_or_else_the_map() {
+    for (queue, map, mode) in [
+        ("ARAM", "", Mode::Aram),
+        ("KIWI", "", Mode::Mayhem),
+        ("", "KIWI", Mode::Mayhem),
+    ] {
+        let server = Server::start(move |_| {
+            let session = json!({"phase":"ChampSelect","map":{"id":12,"gameMode":map},
+                                 "gameData":{"queue":{"gameMode":queue}}});
+            (200, session.to_string().into_bytes())
+        })
+        .await;
+        assert_eq!(
+            league(&server).game().await.unwrap().1,
+            mode,
+            "{queue}/{map}"
+        );
+    }
+}
