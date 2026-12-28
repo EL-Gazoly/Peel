@@ -22,8 +22,13 @@
   </section>
 {:else}
   <div class="stack">
+    {#if live.champion}
+      <div class="title scrim">
+        {#key live.champion.id}<h2 class="name" {@attach appear}>{live.champion.name}</h2>{/key}
+        {#if live.loading}<p class="caption">Loading screen: from champion select until the game reports.</p>{/if}
+      </div>
+    {/if}
     {#if live.message}<p class="panel">{live.message}</p>{/if}
-    {#if live.loading}<p class="caption">Loading screen: from champion select until the game reports.</p>{/if}
     {#each live.notices as notice (notice)}<p class="warning">{notice}</p>{/each}
     {#if live.alerts.length}
       <section class="panel stack" aria-label="Now">
@@ -48,8 +53,20 @@
   .narrow {
     max-width: 640px;
   }
+  .title {
+    align-self: flex-start;
+    margin-top: var(--space-5);
+  }
+  :global(.app) .name {
+    font: var(--type-hero);
+    padding-right: var(--space-half);
+    background: linear-gradient(90deg, var(--text) 40%, var(--accent));
+    background-clip: text;
+    -webkit-background-clip: text;
+    color: transparent;
+  }
   .alert {
-    font: var(--type-body-large);
+    font: var(--type-strong);
   }
   /* One column, then two or three; widths are whole grid steps. */
   .columns {

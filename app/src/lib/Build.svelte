@@ -1,0 +1,101 @@
+<script lang="ts">
+  import type { Build, ItemCost } from "../types";
+  import Picture from "./Picture.svelte";
+
+  let { build }: { build: Build } = $props();
+</script>
+
+{#snippet items(list: ItemCost[], steps: boolean)}
+  <ol class="line">
+    {#each list as item, i (i)}
+      {#if steps && i}<li class="then" aria-hidden="true">›</li>{/if}
+      <li class="step" aria-label="{item.name}, {item.cost} gold">
+        <Picture image={item.image} name={item.name} size="face" />
+        <p class="caption">{item.cost.toLocaleString("en-US")}</p>
+      </li>
+    {/each}
+  </ol>
+{/snippet}
+
+<section class="panel build" aria-label="Build for {build.champion.name}">
+  {#if build.starter.length}
+    <div>
+      <h3>Start</h3>
+      {@render items(build.starter, false)}
+    </div>
+  {/if}
+  {#if build.order.length}
+    <div>
+      <h3>Build in this order</h3>
+      {@render items(build.order, true)}
+    </div>
+  {/if}
+  {#if build.max_order.length}
+    <div>
+      <h3>{build.upgrade ? "Upgrade order" : "Max skills"}</h3>
+      <ol class="line">
+        {#each build.max_order as skill, i (skill.key)}
+          {#if i}<li class="then" aria-hidden="true">›</li>{/if}
+          <li class="skill" aria-label={skill.name ? `${skill.key}, ${skill.name}` : skill.key}>
+            {#if skill.image}<Picture image={skill.image} name={skill.name} size="face" />{/if}
+            <p class={["key", { alone: !skill.image }]}>{skill.key}</p>
+          </li>
+        {/each}
+      </ol>
+    </div>
+  {/if}
+</section>
+
+<style>
+  .build {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: var(--space-2);
+    padding-block: var(--space-1);
+  }
+  h3 {
+    color: var(--accent);
+  }
+  .line {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-1);
+  }
+  .step {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    width: var(--face);
+  }
+  .then {
+    color: var(--muted);
+    font: var(--type-name);
+    padding-top: var(--space-1);
+    width: var(--space-1);
+    text-align: center;
+  }
+  .skill {
+    position: relative;
+  }
+  /* The key in a corner of the ability, or on its own where there is no icon. */
+  .key {
+    position: absolute;
+    right: calc(-1 * var(--space-half));
+    bottom: calc(-1 * var(--space-half));
+    width: var(--space-2);
+    height: var(--space-2);
+    border-radius: var(--space-half);
+    background: var(--accent2);
+    color: var(--on-accent);
+    font: var(--type-caption);
+    text-align: center;
+  }
+  .key.alone {
+    position: static;
+    width: var(--face);
+    height: var(--face);
+    font: var(--type-name);
+    line-height: var(--space-5);
+  }
+</style>

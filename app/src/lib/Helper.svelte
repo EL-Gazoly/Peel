@@ -16,8 +16,8 @@
 <section class="panel stack" aria-label="Group helper">
   <h2>Group helper</h2>
   <div class="row">
-    <Picture image={helper.up.image} name={helper.up.name} size="portrait" />
-    <Picture image={helper.down.image} name={helper.down.name} size="portrait" />
+    <Picture image={helper.up.image} name={helper.up.name} size="large" round />
+    <Picture image={helper.down.image} name={helper.down.name} size="large" round />
   </div>
   <p>
     You win {rate(helper.up_rate)} of {helper.up_games} games on {helper.up.name} ({helper.up_group} group), against {rate(

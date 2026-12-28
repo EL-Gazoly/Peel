@@ -1,7 +1,26 @@
 // The shapes the Rust side sends (crates/peel-core/src/view.rs and runner.rs).
 
 export type Champ = { id: number; name: string; image: string };
-export type Card = { champion: Champ; group: string; reasons: string[]; thin: boolean; games: number };
+export type Card = {
+  champion: Champ;
+  group: string;
+  reasons: string[];
+  thin: boolean;
+  games: number;
+  win_rate: number | null;
+  against: string | null;
+};
+export type Seat = { champion: Champ | null; role: string; you: boolean; support: boolean; lane: boolean };
+export type ItemCost = { id: number; name: string; image: string; cost: number };
+export type Build = {
+  champion: Champ;
+  starter: ItemCost[];
+  order: ItemCost[];
+  games: number;
+  max_order: { key: string; name: string; image: string }[];
+  upgrade: boolean;
+};
+export type WatchOut = { champion: Champ; key: string; ability: string; text: string; image: string };
 export type Icon = { id: number; name: string; image: string; changed: boolean };
 
 export type Runes = {
@@ -13,6 +32,8 @@ export type Runes = {
   shards: Icon[];
   spells: Icon[];
   source: string;
+  primary_rows: Icon[][];
+  secondary_rows: Icon[][];
   reason: string | null;
   games: number;
   frozen: boolean;
@@ -30,6 +51,12 @@ export type View = {
   support: { suggestions: Card[]; message: string | null; note: string | null };
   lane: { my_support: Champ | null; enemy_adc: Champ | null; enemy_support: Champ | null; guessed: boolean; note: string | null; enemies: Champ[] };
   runes: Runes | null;
+  team: { mine: Seat[]; theirs: Seat[] };
+  verdict: { title: string; why: string | null } | null;
+  plan: { title: string; text: string }[];
+  watch_out: WatchOut[];
+  build: Build | null;
+  damage: { physical: number; magic: number; mixed: number } | null;
   live: Live | null;
   games: number;
   low_data: boolean;
@@ -39,6 +66,7 @@ export type ItemIcon = { id: number; name: string; image: string };
 
 export type Live = {
   patch: string;
+  champion: Champ | null;
   message: string | null;
   loading: boolean;
   items: {
@@ -48,7 +76,7 @@ export type Live = {
     games: number;
   } | null;
   plan: { lines: string[]; source: string; games: number | null } | null;
-  watch_out: { champion: Champ; key: string; ability: string; text: string }[];
+  watch_out: WatchOut[];
   players: { champion: Champ; enemy: boolean; score: string; note: string }[];
   alerts: { kind: string; text: string }[];
   strip: { next: string | null; lines: string[] };

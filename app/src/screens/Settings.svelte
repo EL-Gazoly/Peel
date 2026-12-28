@@ -31,9 +31,10 @@
   {#each snapshot.champions as champion (champion.id)}<option value={champion.name}></option>{/each}
 </datalist>
 
-<div class="stack settings">
-  {#if failure}<p class="warning" role="alert">{failure}</p>{/if}
+<div class="settings">
+  {#if failure}<p class="warning legal" role="alert">{failure}</p>{/if}
 
+  <div class="stack">
   <section class="panel stack" aria-label="Your ADCs">
     <h2>Your ADCs</h2>
     <p>Only these are ever suggested. When it is close, main beats secondary and secondary beats third.</p>
@@ -72,6 +73,8 @@
     </div>
   </section>
 
+  </div>
+  <div class="stack">
   <LiveSettings {settings} hasKey={snapshot.has_key} {save} {run} />
 
   <section class="panel stack" aria-label="Claude">
@@ -128,7 +131,8 @@
     </label>
   </section>
 
-  <p class="caption">
+  </div>
+  <p class="caption scrim legal">
     Peel isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially
     involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or
     registered trademarks of Riot Games, Inc.
@@ -137,7 +141,18 @@
 
 <style>
   .settings {
-    max-width: 640px;
+    display: grid;
+    grid-template-columns: minmax(0, 640px);
+    align-items: start;
+    gap: var(--space-2);
+  }
+  @container (min-width: 1104px) {
+    .settings {
+      grid-template-columns: round(down, (100cqw - var(--space-2)) / 2, 8px) minmax(0, 1fr);
+    }
+    .settings > p {
+      grid-column: 1 / -1;
+    }
   }
   .flash,
   .keys {

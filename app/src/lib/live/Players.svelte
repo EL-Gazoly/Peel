@@ -10,7 +10,7 @@
   <ul class="stack">
     {#each players as player (player.champion.name + player.enemy)}
       <li class="player">
-        <Picture image={player.champion.image} name={player.champion.name} size="portrait" />
+        <Picture image={player.champion.image} name={player.champion.name} size="portrait" round />
         <div>
           <h3>{player.champion.name} {player.score}</h3>
           <p>{player.enemy ? "Enemy." : "Your team."} {player.note}</p>

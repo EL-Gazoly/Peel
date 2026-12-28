@@ -1,41 +1,69 @@
 <script lang="ts">
+  // The page as League lays it out: both trees whole, what to take lit.
   import { send } from "../bridge";
-  import { appear } from "../motion";
+  import { freshness } from "../freshness.js";
   import type { Icon, Snapshot } from "../types";
   import Picture from "./Picture.svelte";
-  import Freshness from "./Freshness.svelte";
 
   let { snapshot }: { snapshot: Snapshot } = $props();
   const runes = $derived(snapshot.view.runes);
+  const trees = $derived(
+    runes
+      ? [
+          { tree: runes.primary_tree, rows: runes.primary_rows, picked: runes.primary, main: true },
+          { tree: runes.secondary_tree, rows: runes.secondary_rows, picked: runes.secondary, main: false },
+        ]
+      : [],
+  );
+  const changed = $derived(
+    runes ? [...runes.primary, ...runes.secondary, ...runes.shards, ...runes.spells].filter((i) => i.changed) : [],
+  );
+  const fresh = $derived(freshness(snapshot.view.patch, runes?.games));
   let failure = $state("");
 
   async function run(command: string, args?: Record<string, unknown>) {
     failure = await send(command, args);
   }
+  const taken = (picked: Icon[], icon: Icon) => picked.some((p) => p.id === icon.id);
 </script>
 
-{#snippet line(icon: Icon, size: "portrait" | "icon", key = "")}
-  <li class={{ changed: icon.changed }}>
-    <Picture image={icon.image} name={icon.name} {size} />
-    <span class="name">{icon.name}</span>
-    {#if key}<span class="caption">on {key}</span>{/if}
-    {#if icon.changed}<span class="mark" role="img" aria-label="changed">◆</span>{/if}
-  </li>
-{/snippet}
-
-<section class="panel stack" aria-label="Runes and spells">
-  <h2>Runes and spells</h2>
-  {#if !runes}
-    <p>They appear once your champion is showing.</p>
-  {:else}
-    <p class="caption">
-      For {runes.champion.name}. {runes.source === "ai" ? "Claude's page" : "Most played page"}{runes.frozen ? "" : ", may still change"}.
-    </p>
-    <Freshness patch={snapshot.view.patch} games={runes.games} />
-    <!-- The action comes first: it is what there is little time for. -->
-    <div class="row">
+{#if runes}
+  <section class="panel page" aria-label="Runes and spells">
+    <div class="trees">
+      {#each trees as { tree, rows, picked, main } (main)}
+        <div class={["tree", { main }]}>
+          <h3>{tree.name}</h3>
+          {#each rows as row, i (i)}
+            <ul class={["runes", { keys: main && i === 0 }]}>
+              {#each row as icon (icon.id)}
+                {const on = $derived(taken(picked, icon))}
+                <li class={["rune", { on, changed: on && icon.changed }]} aria-label="{icon.name}{on ? ', take' : ''}">
+                  <Picture image={icon.image} name={icon.name} size={main && i === 0 ? "portrait" : "face"} round />
+                </li>
+              {/each}
+            </ul>
+          {/each}
+        </div>
+      {/each}
+    </div>
+    <div class="side">
+      <ul class="spells" aria-label="Summoner spells">
+        {#each runes.spells as icon, i (icon.id)}
+          <li class={["spell", { changed: icon.changed }]}>
+            <Picture image={icon.image} name={icon.name} size="face" />
+            <p class="caption">{icon.name} on {i === 0 ? "D" : "F"}</p>
+          </li>
+        {/each}
+      </ul>
+      <ul class="shards" aria-label="Stat shards">
+        {#each runes.shards as icon, i (i)}
+          <li class={["rune on", { changed: icon.changed }]} aria-label={icon.name}>
+            <Picture image={icon.image} name={icon.name} round />
+          </li>
+        {/each}
+      </ul>
       <button class="primary" disabled={runes.applying} onclick={() => run("apply_now")}>
-        {runes.applying ? "Applying" : "Apply all"}
+        {runes.applying ? "Applying" : "Apply"}
       </button>
       <label class="check">
         <input
@@ -46,7 +74,7 @@
         Auto-apply
       </label>
     </div>
-    <div class="tight" role="status">
+    <div class="notes" role="status">
       {#if runes.applied}<p>Applied to League.</p>{/if}
       {#if runes.error}<p class="error">{runes.error}</p>{/if}
       {#if failure}<p class="error">{failure}</p>{/if}
@@ -58,71 +86,103 @@
           {/each}
         </div>
       {/if}
+      {#if changed.length}<p>Changed for this game, glowing white: {changed.map((i) => i.name).join(", ")}.</p>{/if}
+      {#if runes.reason}<p>{runes.reason}</p>{/if}
+      <p class={["caption", { low: fresh.low }]}>
+        {runes.source === "ai" ? "Claude's page" : "Most played page"} for {runes.champion.name}{runes.frozen
+          ? ""
+          : ", may still change"}. {fresh.text}{fresh.low ? " Low data." : ""}
+      </p>
     </div>
-    {#key `${runes.champion.id}-${runes.source}`}
-      <div class="stack" {@attach appear}>
-        <div class="trees">
-          <div class="tree tight">
-            <h3>{runes.primary_tree.name}</h3>
-            <ul>
-              {#each runes.primary as icon, i (icon.id)}{@render line(icon, i === 0 ? "portrait" : "icon")}{/each}
-            </ul>
-          </div>
-          <div class="tree tight">
-            <h3>{runes.secondary_tree.name}</h3>
-            <ul>
-              {#each runes.secondary as icon (icon.id)}{@render line(icon, "icon")}{/each}
-            </ul>
-            <ul aria-label="Stat shards">
-              {#each runes.shards as icon, i (i)}{@render line(icon, "icon")}{/each}
-            </ul>
-          </div>
-        </div>
-        <ul class="trees" aria-label="Summoner spells">
-          {#each runes.spells as icon, i (icon.id)}{@render line(icon, "icon", i === 0 ? "D" : "F")}{/each}
-        </ul>
-      </div>
-    {/key}
-    {#if [...runes.primary, ...runes.secondary, ...runes.shards, ...runes.spells].some((i) => i.changed)}
-      <p class="caption">◆ changed from the most played page for this game.</p>
-    {/if}
-    {#if runes.reason}<p>{runes.reason}</p>{/if}
-  {/if}
-</section>
+  </section>
+{/if}
 
 <style>
+  .page {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: flex-start;
+    column-gap: var(--space-3);
+    row-gap: var(--space-1);
+    padding-block: var(--space-1);
+  }
   .trees {
     display: flex;
     flex-wrap: wrap;
-    align-items: flex-start;
-    gap: var(--space-1) var(--space-2);
+    gap: var(--space-2) var(--space-5);
   }
-  .tree,
-  .trees > li {
-    width: 200px;
-  }
-  .tree ul + ul {
-    margin-top: var(--space-1);
-  }
-  li {
+  .tree {
     display: flex;
+    flex-direction: column;
+    gap: var(--space-half);
+    width: 168px;
+  }
+  .tree.main {
+    width: 240px;
+  }
+  .tree h3 {
+    color: var(--accent);
+  }
+  .runes {
+    display: flex;
+    justify-content: space-between;
+  }
+  .rune {
+    border-radius: 50%;
+  }
+  .runes .rune:not(.on) {
+    filter: grayscale(1);
+    opacity: 0.35;
+  }
+  .rune.on {
+    box-shadow:
+      0 0 0 2px var(--accent2),
+      0 0 12px var(--accent2);
+  }
+  .rune.changed {
+    box-shadow:
+      0 0 0 2px var(--glow),
+      0 0 16px 4px var(--glow);
+  }
+  .side {
+    display: flex;
+    flex-direction: column;
     align-items: center;
     gap: var(--space-1);
-    padding: var(--space-half) var(--space-1);
-    border-radius: var(--space-half);
+    width: 184px;
   }
-  .changed {
-    background: var(--surface-active);
+  .side button {
+    width: 100%;
   }
-  .name {
-    font: var(--type-body-large);
+  .spells,
+  .shards {
+    display: flex;
+    gap: var(--space-2);
   }
-  .mark {
-    margin-left: auto;
-    font: var(--type-caption);
-    color: var(--warn);
+  .spell {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    width: 80px;
+    gap: var(--space-half);
+    text-align: center;
+  }
+  .spell :global(.picture) {
+    box-shadow: 0 0 0 2px var(--accent);
+  }
+  .spell.changed :global(.picture) {
+    box-shadow:
+      0 0 0 2px var(--glow),
+      0 0 16px 4px var(--glow);
+  }
+  .notes {
+    flex-basis: 100%;
   }
   .error {
     color: var(--danger);
+  }
+  :global(.app) .caption.low {
+    color: var(--warn);
   }
 </style>

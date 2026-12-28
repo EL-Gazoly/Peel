@@ -9,11 +9,11 @@
 
 <section class="panel stack" aria-label="Items">
   <h2>Items</h2>
-  {#if items.next}<h3 {@attach appear}>{items.next}</h3>{/if}
+  {#if items.next}<h3 class="buy" {@attach appear}>{items.next}</h3>{/if}
   <ul class="tight">
     {#each items.steps as step (step.item.id)}
       <li class="item">
-        <Picture image={step.item.image} name={step.item.name} />
+        <Picture image={step.item.image} name={step.item.name} size="face" />
         <div>
           <p class={step.next ? "next" : ""}>{step.item.name}{step.owned ? " (owned)" : step.next ? " (next)" : ""}</p>
           {#if step.reason}<p>{step.reason}</p>{/if}
@@ -33,6 +33,9 @@
     min-height: var(--space-5);
   }
   .next {
-    font: var(--type-body-large);
+    font: var(--type-strong);
+  }
+  :global(.app) .buy {
+    font: var(--type-title);
   }
 </style>

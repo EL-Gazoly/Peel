@@ -11,7 +11,7 @@
 
 <section class="panel stack" aria-label="Last game">
   <h2>Last game</h2>
-  <h3>{last.champion}: {result(last)}</h3>
+  <h3 class="result">{last.champion}: {result(last)}</h3>
   <p>{score(last)} in {last.minutes} minutes, {last.creeps} minions.</p>
   {#if last.followed.length}
     <ul class="tight">
@@ -36,7 +36,11 @@
 {/if}
 
 <style>
+  :global(.app) .result {
+    font: var(--type-display);
+    color: var(--accent);
+  }
   .improve {
-    font: var(--type-body-large);
+    font: var(--type-strong);
   }
 </style>

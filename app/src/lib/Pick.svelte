@@ -1,74 +1,113 @@
 <script lang="ts">
+  // The answer: the pick on the splash art, the verdict beside it, then the other choices.
+  import { freshness } from "../freshness.js";
+  import { others } from "../matchup.js";
   import { appear } from "../motion";
   import type { View } from "../types";
-  import Picture from "./Picture.svelte";
-  import Freshness from "./Freshness.svelte";
+  import Cards from "./Cards.svelte";
 
   let { view }: { view: View } = $props();
   const pick = $derived(view.pick);
+  const best = $derived(pick.best);
   const sources: Record<string, string> = { ai: "Claude's choice", data: "From data and rules", locked: "Locked in" };
-  const group = (name: string) => (name ? `${name[0].toUpperCase()}${name.slice(1)} group` : "Outside your groups");
+  const fresh = $derived(freshness(view.patch, best?.games));
 </script>
 
-<section class="panel stack" aria-label="Your pick">
-  <h2>Your pick</h2>
-  {#if pick.best}
-    {#key pick.best.champion.id}
-      <div class="best" {@attach appear}>
-        <Picture image={pick.best.champion.image} name={pick.best.champion.name} size="large" />
-        <div>
-          <p class="champion">{pick.best.champion.name}</p>
-          <p class="caption">{group(pick.best.group)}. {sources[pick.source] ?? ""}{pick.thinking ? ". Asking Claude" : ""}</p>
-        </div>
-      </div>
-    {/key}
-    {#if pick.best.reasons.length}
-      <ul class="tight">
-        {#each pick.best.reasons as reason (reason)}<li>{reason}</li>{/each}
+<section class="hero" aria-label="Your pick">
+  <div class="who scrim">
+    {#if best}
+      {#key best.champion.id}<h2 class="name" {@attach appear}>{best.champion.name}</h2>{/key}
+      {#each others(best).slice(0, 1) as reason (reason)}<p class="why">{reason}</p>{/each}
+      <ul class="chips">
+        {#if best.win_rate !== null && best.against}
+          <li><b>{Math.round(best.win_rate)}%</b> into {best.against}</li>
+        {/if}
+        {#if best.group}<li>Your <b>{best.group}</b> pick</li>{/if}
+        <li class={{ low: fresh.low }}>{fresh.text}{fresh.low ? " Low data." : ""}</li>
       </ul>
+      <p class={["caption source", { low: best.thin }]}>
+        {sources[pick.source] ?? ""}{pick.thinking ? ". Asking Claude" : ""}{best.thin
+          ? ". Partly reasoning from what the champions do, not statistics"
+          : ""}
+      </p>
+    {:else}
+      <h2>Your pick</h2>
+      <p>{pick.message ?? "Nothing to suggest yet."}</p>
     {/if}
-    <Freshness patch={view.patch} games={pick.best.games} />
-    {#if pick.best.thin}
-      <p class="warning">Low data: part of this is reasoning from what the champions do, not statistics.</p>
-    {/if}
-  {:else}
-    <p>{pick.message ?? "Nothing to suggest yet."}</p>
-  {/if}
-  {#if pick.others.length}
-    <ul class="tight" aria-label="Other choices">
-      {#each pick.others as card (card.champion.id)}
-        <li class="other">
-          <Picture image={card.champion.image} name={card.champion.name} />
-          <div>
-            <p><span class="name">{card.champion.name}</span> <span class="caption">{group(card.group)}</span></p>
-            {#if card.reasons[0]}<p>{card.reasons[0]}</p>{/if}
-            <Freshness patch={view.patch} games={card.games} />
-          </div>
-        </li>
-      {/each}
-    </ul>
+  </div>
+  {#if view.verdict}
+    <div class="call scrim">
+      <p class="verdict">{view.verdict.title}</p>
+      {#if view.verdict.why}<p class="why">{view.verdict.why}</p>{/if}
+    </div>
   {/if}
 </section>
 
+{#if pick.others.length}
+  <Cards title="Or pick" cards={pick.others} />
+{/if}
+
 <style>
-  .best {
+  .hero {
     display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    padding: var(--space-1);
-    border-radius: var(--space-1);
-    background: var(--surface-active);
-    box-shadow: inset 0 0 0 1px var(--border);
-  }
-  .champion {
-    font: var(--type-display);
-  }
-  .other {
-    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: flex-end;
+    align-content: flex-end;
     gap: var(--space-1);
-    padding: var(--space-half) var(--space-1);
+    min-height: 176px;
+  }
+  /* Leaves the verdict its place beside it, and the buttons theirs above. */
+  .who {
+    flex: 0 1 512px;
+  }
+  .source {
+    margin-top: var(--space-half);
+  }
+  :global(.app) .source.low {
+    color: var(--warn);
   }
   .name {
+    width: max-content;
+    max-width: 100%;
+    /* Room for the overhang of the last letter inside the clipped fill. */
+    padding-right: var(--space-half);
+  }
+  :global(.app) .name {
+    font: var(--type-hero);
+    background: linear-gradient(90deg, var(--text) 40%, var(--accent));
+    background-clip: text;
+    -webkit-background-clip: text;
+    color: transparent;
+  }
+  .call {
+    margin-left: auto;
+    text-align: right;
+  }
+  .verdict {
+    font: var(--type-display);
+    color: var(--accent);
+  }
+  .why {
     font: var(--type-body-large);
+  }
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1);
+    margin-top: var(--space-1);
+  }
+  .chips li {
+    padding: var(--space-half) var(--space-2);
+    border-radius: var(--space-2);
+    box-shadow: inset 0 0 0 1px var(--line);
+    background: var(--card);
+  }
+  .chips b {
+    font: var(--type-label);
+    color: var(--accent);
+  }
+  .chips li.low {
+    color: var(--warn);
   }
 </style>

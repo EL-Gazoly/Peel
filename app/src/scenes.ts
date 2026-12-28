@@ -1,5 +1,5 @@
 // Fixed champion selects for tests and screenshots. Not real statistics.
-import type { Champ, Helper, Icon, Live, Lookup, Review, Settings, Snapshot, View } from "./types";
+import type { Champ, Helper, Icon, Live, Lookup, Review, Seat, Settings, Snapshot, View } from "./types";
 
 const champ = (id: number, name: string, key = name): Champ => ({ id, name, image: `champion/${key}` });
 const jinx = champ(222, "Jinx");
@@ -35,6 +35,25 @@ const settings: Settings = {
   strip_at: null,
 };
 
+// Every rune of a tree, so that the page is drawn whole.
+const row = (...ids: number[]): Icon[] => ids.map((id) => rune(id, `Rune ${id}`));
+const lit = (rows: Icon[][], picked: Icon[]) =>
+  rows.map((r) => r.map((icon) => picked.find((p) => p.id === icon.id) ?? icon));
+const precision = [row(8005, 8008, 8021, 8010), row(9101, 9111, 8009), row(9104, 9105, 9103), row(8014, 8017, 8299)];
+const inspiration = [row(8306, 8304, 8321), row(8313, 8352, 8345), row(8347, 8410, 8316)];
+const keystones = [rune(8008, "Lethal Tempo"), rune(8009, "Presence of Mind"), rune(9103, "Legend: Bloodline"), rune(8014, "Coup de Grace", true)];
+const minor = [rune(8345, "Biscuit Delivery", true), rune(8321, "Cash Back")];
+
+const seat = (champion: Champ | null, role: string, extra: Partial<Seat> = {}): Seat => ({
+  champion,
+  role,
+  you: false,
+  support: false,
+  lane: false,
+  ...extra,
+});
+const bought = (id: number, name: string, cost: number) => ({ id, name, image: `item/${id}`, cost });
+
 const select: View = {
   status: "select",
   message: null,
@@ -51,11 +70,13 @@ const select: View = {
       ],
       thin: true,
       games: 12480,
+      win_rate: 51,
+      against: "Caitlyn",
     },
     others: [
-      { champion: jinx, group: "main", reasons: ["Wins 52% of 19,241 games against Caitlyn."], thin: true, games: 19241 },
-      { champion: missFortune, group: "secondary", reasons: ["Heavy crowd control in lane and little way to dodge it."], thin: true, games: 8011 },
-      { champion: ezreal, group: "third", reasons: ["Can get away when Lux goes in."], thin: true, games: 15230 },
+      { champion: jinx, group: "main", reasons: ["Wins 52% of 19,241 games against Caitlyn."], thin: true, games: 19241, win_rate: null, against: null },
+      { champion: missFortune, group: "secondary", reasons: ["Heavy crowd control in lane and little way to dodge it."], thin: true, games: 8011, win_rate: null, against: null },
+      { champion: ezreal, group: "third", reasons: ["Can get away when Lux goes in."], thin: true, games: 15230, win_rate: null, against: null },
     ],
     source: "ai",
     message: null,
@@ -63,9 +84,9 @@ const select: View = {
   },
   support: {
     suggestions: [
-      { champion: thresh, group: "", reasons: ["Wins 52% of 9,877 games against Lux.", "Wins 54% with your Jinx."], thin: false, games: 9877 },
-      { champion: nautilus, group: "", reasons: ["Can jump on Lux."], thin: true, games: 0 },
-      { champion: lulu, group: "", reasons: ["Comfort: 63 games, 49% won."], thin: false, games: 9156 },
+      { champion: thresh, group: "", reasons: ["Wins 52% of 9,877 games against Lux.", "Wins 54% with your Jinx."], thin: false, games: 9877, win_rate: null, against: null },
+      { champion: nautilus, group: "", reasons: ["Can jump on Lux."], thin: true, games: 0, win_rate: null, against: null },
+      { champion: lulu, group: "", reasons: ["Comfort: 63 games, 49% won."], thin: false, games: 9156, win_rate: null, against: null },
     ],
     message: null,
     note: "From your saved support's profile (their name is hidden here).",
@@ -77,9 +98,11 @@ const select: View = {
   runes: {
     champion: kaisa,
     primary_tree: rune(8000, "Precision"),
-    primary: [rune(8008, "Lethal Tempo"), rune(8009, "Presence of Mind"), rune(9103, "Legend: Bloodline"), rune(8014, "Coup de Grace", true)],
+    primary: keystones,
+    primary_rows: lit(precision, keystones),
     secondary_tree: rune(8300, "Inspiration"),
-    secondary: [rune(8345, "Biscuit Delivery", true), rune(8321, "Cash Back")],
+    secondary: minor,
+    secondary_rows: lit(inspiration, minor),
     shards: [shard(5005, "Attack Speed"), shard(5008, "Adaptive Force"), shard(5011, "Health")],
     spells: [spell(7, "Heal", true), spell(4, "Flash")],
     source: "ai",
@@ -92,6 +115,52 @@ const select: View = {
   },
   games: 12480,
   low_data: true,
+  team: {
+    mine: [
+      seat(champ(516, "Ornn"), "Top"),
+      seat(champ(254, "Vi"), "Jungle"),
+      seat(champ(103, "Ahri"), "Mid"),
+      seat(kaisa, "Bot", { you: true }),
+      seat(null, "Support", { support: true }),
+    ],
+    theirs: [
+      seat(champ(122, "Darius"), ""),
+      seat(champ(64, "Lee Sin", "LeeSin"), ""),
+      seat(champ(134, "Syndra"), ""),
+      seat(caitlyn, "", { lane: true }),
+      seat(lux, "", { lane: true }),
+    ],
+  },
+  verdict: { title: "Play safe", why: "They poke" },
+  plan: [
+    { title: "Early", text: "Play safe early (47% of games won against Caitlyn)." },
+    { title: "Trading", text: "Trade just after their poke misses, and keep your health up." },
+    { title: "The wave", text: "Let the wave come to you and freeze it near your tower." },
+    { title: "Power spikes", text: "Level 2 and level 6 are the all-in moments." },
+  ],
+  watch_out: [
+    { champion: lux, key: "Q", ability: "Light Binding", text: "Lux releases a sphere of light that binds and deals damage to up to two enemy units.", image: "ability/LuxLightBinding" },
+    { champion: caitlyn, key: "W", ability: "Yordle Snap Trap", text: "Caitlyn sets a trap that roots the first enemy champion to step on it.", image: "ability/CaitlynW" },
+  ],
+  build: {
+    champion: kaisa,
+    starter: [bought(1055, "Doran's Blade", 450), bought(2003, "Health Potion", 50)],
+    order: [
+      bought(6672, "Kraken Slayer", 3000),
+      bought(3006, "Berserker's Greaves", 1100),
+      bought(3124, "Guinsoo's Rageblade", 3000),
+      bought(3115, "Nashor's Tooth", 2900),
+      bought(3157, "Zhonya's Hourglass", 3250),
+    ],
+    games: 3400,
+    max_order: [
+      { key: "Q", name: "Icathian Rain", image: "ability/KaisaQ" },
+      { key: "E", name: "Supercharge", image: "ability/KaisaE" },
+      { key: "W", name: "Void Seeker", image: "ability/KaisaW" },
+    ],
+    upgrade: false,
+  },
+  damage: { physical: 3, magic: 2, mixed: 0 },
 };
 
 const champions = [caitlyn, ezreal, jinx, kaisa, lulu, lux, missFortune, nautilus, thresh];
@@ -121,6 +190,7 @@ const step = (id: number, name: string, extra: Partial<NonNullable<Live["items"]
 // Every panel at once, with the longest names, to check nothing is clipped.
 const live: Live = {
   patch: "16.24.1",
+  champion: kaisa,
   message: null,
   loading: false,
   items: {
@@ -148,8 +218,8 @@ const live: Live = {
     games: 12480,
   },
   watch_out: [
-    { champion: lux, key: "Q", ability: "Light Binding", text: "Lux releases a sphere of light that binds and deals damage to up to two enemy units." },
-    { champion: caitlyn, key: "W", ability: "Yordle Snap Trap", text: "Caitlyn sets a trap that roots the first enemy champion to step on it." },
+    { champion: lux, key: "Q", ability: "Light Binding", text: "Lux releases a sphere of light that binds and deals damage to up to two enemy units.", image: "ability/LuxLightBinding" },
+    { champion: caitlyn, key: "W", ability: "Yordle Snap Trap", text: "Caitlyn sets a trap that roots the first enemy champion to step on it.", image: "ability/CaitlynW" },
   ],
   players: [
     { champion: missFortune, enemy: true, score: "7/1/3", note: "Do not trade with them alone." },
@@ -163,8 +233,11 @@ const live: Live = {
   notices: [],
 };
 
+const bare = { team: { mine: [], theirs: [] }, verdict: null, plan: [], watch_out: [], build: null, damage: null };
+
 const idle = (status: View["status"], message: string): View => ({
   ...select,
+  ...bare,
   status,
   message,
   pick: { best: null, others: [], source: "", message: null, thinking: false },
@@ -238,6 +311,11 @@ export function scene(name: string | null): Snapshot {
         ],
         view: {
           ...select,
+          ...bare,
+          team: {
+            mine: [seat(null, "Bot", { you: true }), seat(thresh, "Support", { support: true })],
+            theirs: [],
+          },
           notices: [
             "No Anthropic key: advice comes from data and rules only.",
             "OP.GG could not be reached: some numbers are from an earlier visit.",

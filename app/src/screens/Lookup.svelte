@@ -40,7 +40,7 @@
   <ul class="tight">
     {#each list as entry (entry.champion.id)}
       <li class="entry">
-        <Picture image={entry.champion.image} name={entry.champion.name} />
+        <Picture image={entry.champion.image} name={entry.champion.name} size="face" round />
         <p>{entry.champion.name}: wins {Math.round(entry.win_rate)}% of {entry.games.toLocaleString("en-US")} games</p>
       </li>
     {/each}
@@ -68,9 +68,9 @@
     <div class="columns">
       <section class="panel stack" aria-label="The matchup">
         <div class="entry">
-          <Picture image={found.champion.image} name={found.champion.name} size="large" />
+          <Picture image={found.champion.image} name={found.champion.name} size="large" round />
           <div>
-            <h2>{found.champion.name}</h2>
+            <h2 class="name">{found.champion.name}</h2>
             <p class="caption">As {found.position === "support" ? "support" : "ADC"}.</p>
           </div>
         </div>
@@ -154,6 +154,9 @@
 <style>
   input {
     width: 184px;
+  }
+  :global(.app) .name {
+    font: var(--type-display);
   }
   /* Top-aligned, with 4 above the text: centring 20 in 32 would leave the grid. */
   .entry {

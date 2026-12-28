@@ -44,7 +44,7 @@
     gap: var(--space-1);
     padding: var(--space-half) var(--space-half) var(--space-half) var(--space-1);
     border-radius: var(--space-half);
-    background: var(--surface-active);
+    background: var(--card-active);
   }
   li button {
     width: var(--icon);
