@@ -87,7 +87,7 @@ const select: View = {
     suggestions: [
       { champion: thresh, group: "", reasons: ["Wins 52% of 9,877 games against Lux.", "Wins 54% with your Jinx."], thin: false, games: 9877, win_rate: null, against: null },
       { champion: nautilus, group: "", reasons: ["Can jump on Lux."], thin: true, games: 0, win_rate: null, against: null },
-      { champion: lulu, group: "", reasons: ["Comfort: 63 games, 49% won."], thin: false, games: 9156, win_rate: null, against: null },
+      { champion: lulu, group: "", reasons: ["Comfort, all roles: 63 games, 49% won."], thin: false, games: 9156, win_rate: null, against: null },
     ],
     message: null,
     note: "From your saved support's profile (their name is hidden here).",

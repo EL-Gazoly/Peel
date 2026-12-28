@@ -107,7 +107,7 @@ fn judge(cx: &Context, me: &Champion, record: Option<&Row>) -> Suggestion {
     if let Some(r) = record.filter(|r| r.games >= 5) {
         s.score += (r.win_rate() - 50.0) * 0.2 + r.games.min(100) as f32 / 40.0;
         s.reasons.push(format!(
-            "Comfort: {} games, {:.0}% won.",
+            "Comfort, all roles: {} games, {:.0}% won.",
             r.games,
             r.win_rate()
         ));

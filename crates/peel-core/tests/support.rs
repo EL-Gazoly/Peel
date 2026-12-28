@@ -40,6 +40,11 @@ fn only_support_champions_they_play_and_that_are_free() {
     let a = run(&d, &Facts::default(), Some(&pool), &[LEONA]);
     assert_eq!(ids(&a), vec![LULU]);
     assert!(a.from_profile);
+    // The profile counts every role, so the card must not read as support games.
+    assert_eq!(
+        a.suggestions[0].reasons[0],
+        "Comfort, all roles: 40 games, 55% won."
+    );
 }
 
 #[test]
