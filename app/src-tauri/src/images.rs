@@ -2,7 +2,7 @@
 
 use std::sync::Mutex;
 
-use peel_core::ddragon::Cache;
+use peel_core::ddragon::{self, Cache};
 use tauri::http::{Response, StatusCode};
 
 #[derive(Default)]
@@ -15,24 +15,31 @@ pub fn parse(path: &str) -> Option<(String, String)> {
         .replace("%2F", "/")
         .replace("%2f", "/");
     let (kind, name) = path.split_once('/')?;
-    let plain = |s: &str| !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric());
-    (plain(kind) && plain(name)).then(|| (kind.to_owned(), name.to_owned()))
+    (ddragon::plain(kind) && ddragon::plain(name)).then(|| (kind.to_owned(), name.to_owned()))
 }
 
-pub fn respond(images: &Images, path: &str) -> Response<Vec<u8>> {
-    let bytes = parse(path).and_then(|(kind, name)| {
-        let cache = images.0.lock().ok()?.clone()?;
-        std::fs::read(cache.image(&kind, &name)?).ok()
-    });
+/// The picture, from the cache; splash art and ability icons are fetched first if need be.
+pub async fn respond(cache: Option<Cache>, path: &str) -> Response<Vec<u8>> {
+    let mut bytes = None;
+    let mut large = false;
+    if let (Some(cache), Some((kind, name))) = (cache, parse(path)) {
+        large = kind == "splash";
+        if let Some(found) = ddragon::picture(ddragon::URL, &cache, &kind, &name).await {
+            bytes = std::fs::read(found).ok();
+        }
+    }
     let (status, body) = match bytes {
         Some(bytes) => (StatusCode::OK, bytes),
         None => (StatusCode::NOT_FOUND, Vec::new()),
     };
-    Response::builder()
+    let mut response = Response::builder()
         .status(status)
-        .header("content-type", "image/webp")
-        .body(body)
-        .unwrap_or_default()
+        .header("content-type", "image/webp");
+    // Only the splash art on screen is worth its memory.
+    if large {
+        response = response.header("cache-control", "no-store");
+    }
+    response.body(body).unwrap_or_default()
 }
 
 #[cfg(test)]
@@ -52,6 +59,7 @@ mod tests {
             "/champion%2FJinx.webp",
             "/champion",
             "/%2Fetc",
+            "/splash%2F..",
         ] {
             assert_eq!(parse(bad), None, "{bad}");
         }

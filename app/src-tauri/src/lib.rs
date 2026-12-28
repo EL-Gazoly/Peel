@@ -211,11 +211,12 @@ pub fn run() {
                 .build(),
         )
         .manage(Images::default())
-        .register_uri_scheme_protocol("peelimg", |context, request| {
-            images::respond(
-                &context.app_handle().state::<Images>(),
-                request.uri().path(),
-            )
+        .register_asynchronous_uri_scheme_protocol("peelimg", |context, request, responder| {
+            let images = context.app_handle().state::<Images>();
+            let cache = images.0.lock().ok().and_then(|c| c.clone());
+            tauri::async_runtime::spawn(async move {
+                responder.respond(images::respond(cache, request.uri().path()).await);
+            });
         })
         .setup(|app| {
             start(app.handle())?;
