@@ -34,8 +34,8 @@ use order::{Build, Threats};
 const SUMMONERS_RIFT: u32 = 11;
 /// Claude is only asked for a plan this early: later it is not worth a request.
 const PLAN_UNTIL: f64 = 300.0;
-/// By now the bot quest is done (16:05 at the latest, sooner with kills), and boots
-/// that are nowhere to be seen are in its slot.
+/// By about now the bot quest is done for someone in lane, and boots that are nowhere
+/// to be seen are taken to be in its slot.
 const QUEST_DONE: f64 = 840.0;
 /// The starting items are the next buy until here.
 const START: f64 = 90.0;
@@ -140,6 +140,7 @@ struct PlanAsk {
     version: u64,
     asked: bool,
     answer: Option<Vec<String>>,
+    failed: Option<String>,
 }
 
 pub struct Session {
@@ -263,7 +264,7 @@ impl Session {
 
     fn wears_boots(&self, game: &Game) -> bool {
         let mut items = game.mine().items.iter();
-        items.any(|i| self.book.get(i.id).is_some_and(|i| i.has_tag("Boots")))
+        items.any(|i| self.book.is_boots(i.id))
     }
 
     pub fn on_data(&mut self, query: Query, data: Data) {
@@ -281,7 +282,10 @@ impl Session {
 
     pub fn on_plan_advice(&mut self, version: u64, advice: Result<Vec<String>, String>) {
         if version == self.ai_plan.version {
-            self.ai_plan.answer = advice.ok();
+            match advice {
+                Ok(lines) => self.ai_plan.answer = Some(lines),
+                Err(why) => self.ai_plan.failed = Some(why),
+            }
         }
     }
 
@@ -671,9 +675,7 @@ impl Session {
         let first = steps.iter().take(FOLLOWED);
         let listed = first.clone().count() as u32;
         // Boots that are only assumed do not count as followed.
-        let bought = |s: &&order::Step| {
-            s.owned && (self.seen_boots || !self.book.get(s.id).is_some_and(|i| i.has_tag("Boots")))
-        };
+        let bought = |s: &&order::Step| s.owned && (self.seen_boots || !self.book.is_boots(s.id));
         (listed > 0).then(|| (first.filter(bought).count() as u32, listed))
     }
 
@@ -710,6 +712,11 @@ impl Session {
             }
         }
         if self.switches.plan {
+            if let Some(why) = &self.ai_plan.failed {
+                view.notices.push(format!(
+                    "Claude's game plan failed ({why}). These are the usual rules."
+                ));
+            }
             view.plan = self.plan_view(&matchup);
         }
         if self.switches.watch_out {

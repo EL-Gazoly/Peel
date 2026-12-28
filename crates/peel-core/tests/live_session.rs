@@ -292,6 +292,20 @@ fn next_at(session: &mut Session, time: f64, items: &[u32]) -> String {
     session.view().unwrap().items.unwrap().next.unwrap()
 }
 
+#[test]
+fn a_failed_claude_plan_says_so() {
+    let mut session = session(ALL, true);
+    session.on_feed(Some(parsed(&game(100.0))));
+    let asked = serve(&mut session);
+    let Some(Effect::AskPlan { version, .. }) = asked.first() else {
+        panic!("no plan was asked for: {asked:?}");
+    };
+    session.on_plan_advice(*version, Err("timed out".into()));
+    let view = session.view().unwrap();
+    assert!(view.notices.iter().any(|n| n.contains("timed out")));
+    assert_eq!(view.plan.unwrap().source, "rules");
+}
+
 // The bot quest moves boots to a slot the game's feed leaves out.
 #[test]
 fn boots_that_leave_the_inventory_are_not_asked_for_again() {
