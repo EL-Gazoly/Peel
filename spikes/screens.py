@@ -79,6 +79,10 @@ def main():
             tool("key", "Tab")
         tool("key", "Return")
         shot("lookup", 15)
+        click(1080, 36)  # Back
+        fake.DRAFT["myTeam"][3]["assignedPosition"] = "jungle"
+        fake.set_phase("ChampSelect", lockfile, port)
+        shot("other-role", 10)
     finally:
         running.kill()
         xvfb.kill()

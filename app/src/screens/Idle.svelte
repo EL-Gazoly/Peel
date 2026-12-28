@@ -28,6 +28,6 @@
 
 <style>
   .idle {
-    max-width: 640px;
+    max-width: 656px;
   }
 </style>

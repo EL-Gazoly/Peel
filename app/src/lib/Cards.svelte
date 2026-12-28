@@ -20,7 +20,8 @@
   <ul class="cards">
     {#each cards as card (card.champion.id)}
       {const count = $derived(behind(card.games))}
-      <li class="card" {@attach appear}>
+      <!-- Every reason is there on hover; the card shows the one that fits. -->
+      <li class="card" title={card.reasons.join(" ")} {@attach appear}>
         <Picture image={card.champion.image} name={card.champion.name} size="face" round />
         <div class="words">
           <div class="top">
@@ -28,6 +29,7 @@
             <p class={["caption", { low: count.low }]}>{count.text}</p>
           </div>
           {#if shortReason(card)}<p class="reason">{shortReason(card)}</p>{/if}
+          {#if support && card.thin}<p class="caption reasoning">Reasoning, not statistics</p>{/if}
         </div>
       </li>
     {/each}
@@ -92,6 +94,9 @@
   }
   .top p {
     padding-top: var(--space-half);
+  }
+  :global(.app) .reasoning {
+    color: var(--warn);
   }
   :global(.app) .top p.low {
     color: var(--warn);
