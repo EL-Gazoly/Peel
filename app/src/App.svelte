@@ -18,27 +18,49 @@
   <p>Stage 1 test build: check that the game strip shows over League.</p>
   <button onclick={() => run("show_strip")}>Show strip</button>
   <button onclick={() => run("hide_strip")}>Hide strip</button>
-  {#if error}<p role="alert">{error}</p>{/if}
+  {#if error}<p role="alert">Could not change the strip: {error}</p>{/if}
 </main>
 
 <style>
+  :global(body) {
+    margin: 0;
+  }
   /* Colours sit on `main`: both windows share one stylesheet and the strip's body is clear. */
   main {
     box-sizing: border-box;
     min-height: 100vh;
-    padding: 1.5rem;
-    background: #0b121c;
-    color: #e8dfc8;
-    font-family: system-ui, sans-serif;
+    padding: var(--space-3);
+    background: var(--bg);
+    color: var(--text);
+    font: var(--type-body);
+  }
+  h1 {
+    margin: 0 0 var(--space-1);
+    font: var(--type-title);
+  }
+  p {
+    margin: 0 0 var(--space-2);
   }
   button {
-    font: inherit;
-    padding: 0.5rem 1rem;
-    margin-right: 0.5rem;
-    background: #16263a;
+    font: var(--type-body);
+    height: var(--space-5);
+    padding: 0 var(--space-2);
+    margin-right: var(--space-1);
+    background: var(--surface);
     color: inherit;
-    border: 1px solid #c8a050;
-    border-radius: 4px;
+    border: 1px solid var(--border);
+    border-radius: var(--space-half);
     cursor: pointer;
+  }
+  button:hover {
+    background: var(--surface-active);
+  }
+  button:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+  [role="alert"] {
+    margin-top: var(--space-2);
+    color: var(--danger);
   }
 </style>

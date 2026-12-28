@@ -23,11 +23,13 @@
     flex-direction: column;
     justify-content: center;
     align-items: center;
-    background: rgb(11 18 28 / 0.82);
-    border: 1px solid #c8a050;
-    border-radius: 8px;
-    color: #f2ead6;
-    font: 600 15px/1.45 system-ui, sans-serif;
+    /* Solid, so that contrast holds over any game scene. */
+    background: var(--strip-bg);
+    border: 1px solid var(--border);
+    border-radius: var(--space-1);
+    color: var(--text);
+    font: var(--type-body-large);
+    font-variant-numeric: tabular-nums;
   }
   p {
     margin: 0;

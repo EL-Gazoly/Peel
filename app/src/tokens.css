@@ -1,0 +1,22 @@
+/* Every colour, spacing and type value the screens use. */
+:root {
+  --bg: #121820;
+  --surface: #1b2633;
+  --surface-active: #243344;
+  --strip-bg: #121820;
+  --text: #e8e2d0;
+  --border: #c8a050;
+  --focus: #5fd0c4;
+  --danger: #ffa08f;
+
+  /* 8-point grid; 4 is the half step for text spacing only. */
+  --space-half: 4px;
+  --space-1: 8px;
+  --space-2: 16px;
+  --space-3: 24px;
+  --space-5: 40px;
+
+  --type-title: 600 24px/32px system-ui, sans-serif;
+  --type-body-large: 500 16px/24px system-ui, sans-serif;
+  --type-body: 400 14px/20px system-ui, sans-serif;
+}
