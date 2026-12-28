@@ -73,7 +73,7 @@ fn fits(book: &ItemBook, id: u32, held: &[u32], steps: &[Step]) -> bool {
         && (book.owns(id, held) || (!book.conflicts(id, held) && !book.conflicts(id, &planned)))
 }
 
-fn usual(book: &ItemBook, data: &ItemBuild, held: &[u32]) -> Vec<Step> {
+pub(crate) fn usual(book: &ItemBook, data: &ItemBuild, held: &[u32]) -> Vec<Step> {
     let mut steps: Vec<Step> = Vec::new();
     let add = |steps: &mut Vec<Step>, choices: &[u32]| {
         if let Some(&id) = choices.iter().find(|&&id| fits(book, id, held, steps)) {

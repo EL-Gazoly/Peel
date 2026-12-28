@@ -20,6 +20,8 @@ pub struct Ability {
     pub name: String,
     /// The sentence of the game's description that says why to watch for it.
     pub text: String,
+    /// "ability/KaisaQ", served from the image cache.
+    pub image: String,
     danger: u8,
 }
 
@@ -29,6 +31,7 @@ pub struct WatchOut {
     pub key: char,
     pub ability: String,
     pub text: String,
+    pub image: String,
 }
 
 fn plain(text: &str) -> String {
@@ -86,6 +89,10 @@ pub fn parse(json: &str) -> Vec<Ability> {
                 name: spell["name"].as_str()?.to_owned(),
                 danger: score + u8::from(score >= 2 && key == 'R'),
                 text: text.to_owned(),
+                image: spell["image"]["full"]
+                    .as_str()
+                    .and_then(|f| f.strip_suffix(".png"))
+                    .map_or_else(String::new, |f| format!("ability/{f}")),
             })
         })
         .collect()
@@ -113,6 +120,7 @@ pub fn watch_out(champions: &[(&str, &[Ability])]) -> Vec<WatchOut> {
             key: a.key,
             ability: a.name.clone(),
             text: a.text.clone(),
+            image: a.image.clone(),
         })
         .collect()
 }

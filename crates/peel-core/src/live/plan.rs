@@ -21,26 +21,55 @@ enum Posture {
     Press,
 }
 
-pub fn lines(lane: &Lane, traits: &Traits) -> Vec<String> {
-    let styles = |names: [Option<&str>; 2]| -> Vec<Style> {
-        names
-            .into_iter()
-            .flatten()
-            .filter_map(|n| Some(traits.get(n)?.style))
-            .collect()
+/// The whole plan in two or three words, and the reason for it.
+pub fn verdict(lane: &Lane, traits: &Traits) -> (&'static str, Option<String>) {
+    let theirs = styles(traits, [lane.enemy_adc, lane.enemy_support]);
+    let title = match posture(lane, traits) {
+        Posture::Safe => "Play safe",
+        Posture::Press => "Press early",
+        Posture::Even => "Even lane",
     };
-    let ours = styles([Some(lane.adc), lane.support]);
-    let theirs = styles([lane.enemy_adc, lane.enemy_support]);
+    let why = [
+        (Style::Poke, "They poke"),
+        (Style::AllIn, "They go all in"),
+        (Style::Sustain, "They heal"),
+        (Style::Scaling, "They scale"),
+    ]
+    .iter()
+    .find(|(style, _)| theirs.contains(style))
+    .map(|(_, why)| (*why).to_owned());
+    (title, why)
+}
+
+fn styles(traits: &Traits, names: [Option<&str>; 2]) -> Vec<Style> {
+    names
+        .into_iter()
+        .flatten()
+        .filter_map(|n| Some(traits.get(n)?.style))
+        .collect()
+}
+
+fn posture(lane: &Lane, traits: &Traits) -> Posture {
+    let ours = styles(traits, [Some(lane.adc), lane.support]);
+    let theirs = styles(traits, [lane.enemy_adc, lane.enemy_support]);
     let they = |s| theirs.contains(&s);
     let we = |s| ours.contains(&s);
-
-    let posture = match lane.win_rate {
+    match lane.win_rate {
         Some(rate) if rate >= 52.0 => Posture::Press,
         Some(rate) if rate <= 48.0 => Posture::Safe,
         _ if they(Style::AllIn) && !we(Style::AllIn) => Posture::Safe,
         _ if we(Style::AllIn) && !they(Style::AllIn) => Posture::Press,
         _ => Posture::Even,
-    };
+    }
+}
+
+pub fn lines(lane: &Lane, traits: &Traits) -> Vec<String> {
+    let ours = styles(traits, [Some(lane.adc), lane.support]);
+    let theirs = styles(traits, [lane.enemy_adc, lane.enemy_support]);
+    let they = |s| theirs.contains(&s);
+    let we = |s| ours.contains(&s);
+
+    let posture = posture(lane, traits);
     let numbers = match (lane.win_rate, lane.enemy_adc) {
         (Some(rate), Some(enemy)) => format!(" ({rate:.0}% of games won against {enemy})"),
         _ => String::new(),

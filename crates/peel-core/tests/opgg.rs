@@ -200,3 +200,29 @@ async fn item_builds_keep_each_slot_and_its_other_choices() {
     assert_eq!(build.sixth, [3026]);
     assert_eq!(build.games, 563);
 }
+
+#[tokio::test]
+async fn skill_order_and_damage_type_are_read() {
+    let server = Server::start(|r| {
+        let text = if r.body.contains("skill_masteries") {
+            "class LolGetChampionAnalysis: data\nclass Data: skill_masteries\nclass SkillMasteries: ids,play,win,pick_rate\n\nLolGetChampionAnalysis(Data(SkillMasteries([\"Q\",\"E\",\"W\"],3732,2185,0.87)))"
+        } else {
+            "class LolGetChampionAnalysis: data\nclass Data: damage_type\n\nLolGetChampionAnalysis(Data(\"AP\"))"
+        };
+        (200, reply(text))
+    })
+    .await;
+    let opgg = Opgg::new(&server.url, None);
+    let skills = Query::Skills {
+        champion: "Kai'Sa".into(),
+        position: "adc".into(),
+    };
+    assert_eq!(
+        opgg.fetch(&skills).await.data,
+        Data::Skills(vec!["Q".into(), "E".into(), "W".into()])
+    );
+    let damage = Query::Damage {
+        champion: "Lux".into(),
+    };
+    assert_eq!(opgg.fetch(&damage).await.data, Data::Damage("AP".into()));
+}

@@ -6,7 +6,7 @@ use std::sync::{
     Arc,
 };
 
-use peel_core::ddragon::{load, sync};
+use peel_core::ddragon::{load, picture, sync};
 use server::{temp_dir, Server};
 
 fn png() -> Vec<u8> {
@@ -110,4 +110,44 @@ async fn offline_uses_the_cache_and_without_one_is_an_error() {
         sync("http://127.0.0.1:1", &dir).await.unwrap().patch,
         "16.24.1"
     );
+}
+
+fn jpeg() -> Vec<u8> {
+    let mut bytes = std::io::Cursor::new(Vec::new());
+    image::RgbImage::from_pixel(1215, 717, image::Rgb([10, 20, 30]))
+        .write_to(&mut bytes, image::ImageFormat::Jpeg)
+        .unwrap();
+    bytes.into_inner()
+}
+
+#[tokio::test]
+async fn splash_art_and_ability_icons_are_fetched_once_when_asked_for() {
+    let server = Server::start(|r| match r.path.as_str() {
+        "/cdn/img/champion/splash/Kaisa_0.jpg" => (200, jpeg()),
+        "/cdn/16.24.1/img/spell/KaisaQ.png" => (200, png()),
+        _ => (404, vec![]),
+    })
+    .await;
+    let cache = peel_core::ddragon::Cache {
+        patch: "16.24.1".into(),
+        dir: temp_dir("dd-splash"),
+    };
+    for (kind, name) in [("splash", "Kaisa"), ("ability", "KaisaQ")] {
+        let path = picture(&server.url, &cache, kind, name).await.unwrap();
+        assert_eq!(&std::fs::read(&path).unwrap()[8..12], b"WEBP");
+    }
+    let before = server.seen().len();
+    assert!(picture(&server.url, &cache, "splash", "Kaisa")
+        .await
+        .is_some());
+    assert_eq!(server.seen().len(), before, "kept on disk");
+    assert!(picture(&server.url, &cache, "splash", "Nobody")
+        .await
+        .is_none());
+    for (kind, name) in [("splash", "../x"), ("champion", "Kaisa"), ("other", "a")] {
+        assert!(
+            picture(&server.url, &cache, kind, name).await.is_none(),
+            "{kind}/{name}"
+        );
+    }
 }

@@ -61,6 +61,10 @@ pub enum Query {
     },
     /// Champion-wide items.
     Items { champion: String, position: String },
+    /// The order the basic abilities are maxed in.
+    Skills { champion: String, position: String },
+    /// Whether a champion deals physical or magic damage.
+    Damage { champion: String },
     /// A player's ranked champions this season. `riot_id` is `name#tag`.
     Pool { riot_id: String, region: String },
 }
@@ -70,6 +74,10 @@ pub enum Data {
     Rows(Vec<Row>),
     Pages(Vec<BuildPage>),
     Items(ItemBuild),
+    /// "Q", "W" and "E", first maxed first.
+    Skills(Vec<String>),
+    /// "AD", "AP" or "BOTH".
+    Damage(String),
     /// Why there is nothing.
     Missing(String),
 }
@@ -122,6 +130,22 @@ impl Facts {
     pub fn items(&self, query: &Query) -> Option<&ItemBuild> {
         match self.data.get(query) {
             Some(Data::Items(build)) => Some(build),
+            _ => None,
+        }
+    }
+
+    pub fn skills(&self, query: &Query) -> Option<&[String]> {
+        match self.data.get(query) {
+            Some(Data::Skills(order)) => Some(order),
+            _ => None,
+        }
+    }
+
+    pub fn damage(&self, champion: &str) -> Option<&str> {
+        match self.data.get(&Query::Damage {
+            champion: champion.to_owned(),
+        }) {
+            Some(Data::Damage(kind)) => Some(kind),
             _ => None,
         }
     }

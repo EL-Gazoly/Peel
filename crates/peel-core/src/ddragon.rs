@@ -23,7 +23,6 @@ pub struct Cache {
 impl Cache {
     /// The cached picture, if there is one. Names are letters and digits only.
     pub fn image(&self, kind: &str, name: &str) -> Option<PathBuf> {
-        let plain = |s: &str| !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric());
         if !plain(kind) || !plain(name) {
             return None;
         }
@@ -49,6 +48,46 @@ impl Cache {
         )
         .map_err(|e| e.to_string())
     }
+}
+
+/// Letters, digits and underscores: nothing that could leave the folder.
+pub fn plain(name: &str) -> bool {
+    !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+
+/// A picture not downloaded with the patch, fetched the first time it is shown:
+/// a champion's splash art ("splash", Data Dragon's id) or an ability's icon
+/// ("ability", the file's name). Anything already cached is served as it is.
+pub async fn picture(base: &str, cache: &Cache, kind: &str, name: &str) -> Option<PathBuf> {
+    if let Some(path) = cache.image(kind, name) {
+        return Some(path);
+    }
+    if !plain(name) {
+        return None;
+    }
+    let (url, size) = match kind {
+        // As large as Data Dragon has it: it fills the window.
+        "splash" => (format!("{base}/cdn/img/champion/splash/{name}_0.jpg"), 1215),
+        "ability" => (
+            format!("{base}/cdn/{}/img/spell/{name}.png", cache.patch),
+            64,
+        ),
+        _ => return None,
+    };
+    let http = crate::https_client(Duration::from_secs(15));
+    let bytes = get(&http, url).await.ok()??;
+    let path = cache
+        .dir
+        .join("img")
+        .join(kind)
+        .join(format!("{name}.webp"));
+    // Converting a large picture is work for a thread of its own.
+    let small = tokio::task::spawn_blocking(move || webp_of(&bytes, size))
+        .await
+        .ok()?
+        .ok()?;
+    write_atomic(&path, &small).ok()?;
+    Some(path)
 }
 
 /// One champion's ability texts, fetched the first time they are needed.
@@ -218,13 +257,12 @@ fn pictures(base: &str, patch: &str, files: &[serde_json::Value]) -> Vec<Picture
     all
 }
 
-/// Resized to the size shown (never enlarged), WebP at quality 85.
+/// Resized to the width shown (never enlarged), WebP at quality 85.
 fn webp_of(png: &[u8], size: u32) -> Result<Vec<u8>, String> {
-    let image = image::load_from_memory_with_format(png, image::ImageFormat::Png)
-        .map_err(|e| e.to_string())?;
+    let image = image::load_from_memory(png).map_err(|e| e.to_string())?;
     let size = size.min(image.width()).max(1);
     let small = image
-        .resize(size, size, image::imageops::FilterType::Lanczos3)
+        .resize(size, u32::MAX, image::imageops::FilterType::Lanczos3)
         .to_rgba8();
     let (w, h) = small.dimensions();
     Ok(webp::Encoder::from_rgba(&small, w, h).encode(85.0).to_vec())

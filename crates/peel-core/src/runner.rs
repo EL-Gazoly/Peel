@@ -143,6 +143,7 @@ enum Done {
     Applied(u32, Result<(), ApplyError>),
     LiveData(u64, Query, Data),
     Abilities(u64, u32, Vec<Ability>),
+    DraftAbilities(u64, u32, Vec<Ability>),
     Plan(u64, Result<Vec<String>, String>),
     LookupData(u64, Query, Data),
     Explanation(u64, Result<Vec<String>, String>),
@@ -634,6 +635,17 @@ impl Runner {
                         let _ = done.send(Done::Runes(version, answer));
                     });
                 }
+                Effect::Abilities { champion, key } => {
+                    let (round, url) = (self.round, self.config.ddragon_url.clone());
+                    let Some(cache) = self.assets.clone() else {
+                        continue;
+                    };
+                    tokio::spawn(async move {
+                        let json = ddragon::champion_json(&url, &cache, &key).await;
+                        let found = json.map_or_else(Vec::new, |j| abilities::parse(&j));
+                        let _ = done.send(Done::DraftAbilities(round, champion, found));
+                    });
+                }
                 Effect::Apply {
                     champion,
                     page,
@@ -687,6 +699,11 @@ impl Runner {
             Done::Abilities(round, champion, found) => {
                 if let (true, Some(session)) = (round == self.match_round, &mut self.session) {
                     session.on_abilities(champion, found);
+                }
+            }
+            Done::DraftAbilities(round, champion, found) => {
+                if let (true, Some(engine)) = (round == self.round, &mut self.engine) {
+                    engine.on_abilities(champion, found);
                 }
             }
             Done::Plan(version, answer) => {
@@ -772,18 +789,20 @@ impl Runner {
         self.session = Some(Session::new(
             self.settings.live,
             catalog.clone(),
-            book,
+            book.clone(),
             traits.clone(),
             self.key.is_some(),
         ));
         self.assets = Some(cache);
-        self.engine = Some(Engine::new(
+        let mut engine = Engine::new(
             self.settings.clone(),
             catalog,
             traits,
             self.key.is_some(),
             self.region.clone().unwrap_or_else(|| "EUW".into()),
-        ));
+        );
+        engine.set_items(book);
+        self.engine = Some(engine);
     }
 
     fn obey(&mut self, command: Command) {

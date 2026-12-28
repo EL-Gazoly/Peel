@@ -6,8 +6,9 @@ use peel_core::{
     ai::{PickAdvice, RuneAdvice},
     draft::Draft,
     engine::{Effect, Engine},
+    live::{abilities, items::ItemBook},
     settings::Settings,
-    stats::{Data, Query},
+    stats::{Data, ItemBuild, Query},
     traits::Traits,
 };
 
@@ -405,4 +406,148 @@ fn a_hidden_support_name_falls_back_to_the_saved_one_and_says_so() {
         at(1),
     );
     assert!(e.view().support.note.unwrap().contains("hidden"));
+}
+
+// Champion select as the approved look shows it.
+
+/// Numbers for the new panels as well, the way OP.GG would give them.
+fn serve_all(engine: &mut Engine, effects: Vec<Effect>) {
+    for effect in effects {
+        let more = match effect {
+            Effect::Fetch(query) => {
+                let data = match &query {
+                    Query::Items { .. } => Data::Items(ItemBuild {
+                        starter: vec![1055],
+                        core: vec![6672, 3031],
+                        boots: vec![3006],
+                        fourth: vec![],
+                        fifth: vec![],
+                        sixth: vec![],
+                        games: 900,
+                    }),
+                    Query::Skills { .. } => Data::Skills(vec!["Q".into(), "W".into(), "E".into()]),
+                    Query::Damage { champion } => {
+                        Data::Damage(if champion == "Leona" { "AP" } else { "AD" }.into())
+                    }
+                    Query::Matchups { .. } => Data::Rows(vec![row("Draven", 5000, 49.0)]),
+                    Query::Build { .. } => Data::Pages(vec![build(8008, [4, 21], 40_000)]),
+                    _ => Data::Missing("not found".into()),
+                };
+                engine.on_data(query, data, false, at(0))
+            }
+            Effect::Abilities { champion, key } => {
+                let spell = |letter: char| {
+                    format!(
+                        r#"{{"name":"{key} {letter}","description":"Stuns an enemy.","image":{{"full":"{key}{letter}.png"}}}}"#
+                    )
+                };
+                let spells = ['Q', 'W', 'E', 'R'].map(spell).join(",");
+                let json = format!(r#"{{"data":{{"{key}":{{"spells":[{spells}]}}}}}}"#);
+                engine.on_abilities(champion, abilities::parse(&json));
+                Vec::new()
+            }
+            _ => Vec::new(),
+        };
+        serve_all(engine, more);
+    }
+}
+
+fn shown() -> Engine {
+    let mut e = engine(false, false);
+    let items = include_str!("fixtures/item.json");
+    e.set_items(Arc::new(ItemBook::parse(items).unwrap()));
+    let effects = e.on_draft(Some(draft(JINX, 0, &[DRAVEN, LEONA])), at(0));
+    serve_all(&mut e, effects);
+    e
+}
+
+#[test]
+fn both_teams_are_listed_with_who_is_you_and_who_is_in_your_lane() {
+    let v = shown().view();
+    let team = v.team;
+    assert_eq!(team.mine.len(), 2);
+    assert!(team.mine[0].you && team.mine[0].role == "Bot");
+    let support = &team.mine[1];
+    assert!(support.support && support.champion.is_none() && support.role == "Support");
+    assert_eq!(team.theirs.len(), 2);
+    assert!(team.theirs.iter().all(|s| s.lane && s.role.is_empty()));
+}
+
+#[test]
+fn a_card_says_how_it_does_against_their_adc() {
+    let best = shown().view().pick.best.unwrap();
+    assert_eq!(best.against.as_deref(), Some("Draven"));
+    assert!((best.win_rate.unwrap() - 49.0).abs() < 0.1);
+}
+
+#[test]
+fn the_verdict_and_lane_plan_come_from_the_rules_and_wait_for_their_lane() {
+    let mut e = engine(false, false);
+    drive(&mut e, &draft(JINX, 0, &[]), at(0));
+    let v = e.view();
+    assert!(v.verdict.is_none() && v.plan.is_empty());
+
+    let v = shown().view();
+    assert!(!v.verdict.unwrap().title.is_empty());
+    let titles: Vec<&str> = v.plan.iter().map(|l| l.title.as_str()).collect();
+    assert_eq!(titles[..3], ["Early", "Trading", "The wave"]);
+    assert!(
+        !titles.contains(&"Their jungler"),
+        "nobody is known to jungle"
+    );
+}
+
+#[test]
+fn the_build_order_has_prices_and_the_order_to_max_skills() {
+    let build = shown().view().build.unwrap();
+    assert_eq!(build.champion.id, JINX);
+    assert_eq!(build.starter[0].id, 1055);
+    let order: Vec<u32> = build.order.iter().map(|i| i.id).collect();
+    assert_eq!(order, [6672, 3006, 3031]);
+    assert!(build.order.iter().all(|i| i.cost > 0));
+    let keys: Vec<&str> = build.max_order.iter().map(|s| s.key.as_str()).collect();
+    assert_eq!(keys, ["Q", "W", "E"]);
+    assert_eq!(build.max_order[0].image, "ability/JinxQ");
+    assert!(!build.upgrade);
+}
+
+#[test]
+fn their_lane_abilities_and_damage_are_counted_from_data() {
+    let v = shown().view();
+    assert!(!v.watch_out.is_empty());
+    assert!(v.watch_out[0].image.starts_with("ability/"));
+    let split = v.damage.unwrap();
+    assert_eq!((split.physical, split.magic, split.mixed), (1, 1, 0));
+}
+
+#[test]
+fn every_rune_of_both_trees_is_given_so_the_page_can_be_shown_whole() {
+    let runes = shown().view().runes.unwrap();
+    assert_eq!(runes.primary_rows.len(), 4, "keystones first");
+    assert_eq!(runes.secondary_rows.len(), 3, "no keystones");
+    let ids: Vec<u32> = runes.primary_rows.iter().flatten().map(|r| r.id).collect();
+    assert!(runes.primary.iter().all(|r| ids.contains(&r.id)));
+}
+
+#[test]
+fn the_new_panels_do_not_hold_up_claude() {
+    let mut e = engine(true, false);
+    let effects = e.on_draft(Some(draft(JINX, LULU, &[DRAVEN, LEONA])), at(0));
+    // Everything but skills, items and damage answers.
+    let asked = serve(
+        &mut e,
+        effects
+            .into_iter()
+            .filter(|f| {
+                !matches!(
+                    f,
+                    Effect::Fetch(
+                        Query::Skills { .. } | Query::Items { .. } | Query::Damage { .. }
+                    )
+                )
+            })
+            .collect(),
+        at(0),
+    );
+    assert!(pick_version(&asked).is_some());
 }

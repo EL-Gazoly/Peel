@@ -159,6 +159,17 @@ fn tool_call(query: &Query) -> Option<(&'static str, Value)> {
                        "data.fifth_items[].{ids[],play,win}",
                        "data.sixth_items[].{ids[],play,win}"]}),
         ),
+        Query::Skills { champion, position } => (
+            "lol_get_champion_analysis",
+            json!({"game_mode": "ranked", "champion": champion_key(champion), "position": position,
+                   "desired_output_fields": ["data.skill_masteries.{ids[],play,win}"]}),
+        ),
+        // The type is the champion's own, so any position answers.
+        Query::Damage { champion } => (
+            "lol_get_champion_analysis",
+            json!({"game_mode": "ranked", "champion": champion_key(champion), "position": "mid",
+                   "desired_output_fields": ["data.damage_type"]}),
+        ),
         Query::Pool { riot_id, region } => {
             let (name, tag) = riot_id.rsplit_once('#')?;
             (
@@ -254,6 +265,21 @@ fn interpret(query: &Query, text: &str) -> Option<Data> {
             "champion_name",
         )?),
         Query::Items { .. } => Data::Items(items(data)?),
+        Query::Skills { .. } => {
+            let order: Vec<String> = data["skill_masteries"]["ids"]
+                .as_array()?
+                .iter()
+                .filter_map(|k| k.as_str().filter(|k| ["Q", "W", "E"].contains(k)))
+                .map(str::to_owned)
+                .collect();
+            (!order.is_empty()).then_some(Data::Skills(order))?
+        }
+        Query::Damage { .. } => {
+            let kind = data["damage_type"].as_str()?;
+            ["AD", "AP", "BOTH"]
+                .contains(&kind)
+                .then(|| Data::Damage(kind.to_owned()))?
+        }
         Query::Build { .. } => Data::Pages(vec![page(&data["runes"], &data["summoner_spells"])?]),
         Query::MatchupBuild { .. } => {
             // Runes and spells are listed separately; pair them so that every one of each appears.

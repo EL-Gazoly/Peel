@@ -18,6 +18,76 @@ pub struct Card {
     pub reasons: Vec<String>,
     pub thin: bool,
     pub games: u32,
+    /// Percent of games won against `against`, when there are enough of them.
+    pub win_rate: Option<f32>,
+    pub against: Option<String>,
+}
+
+/// One place in a team, top to bottom as the client lists them.
+#[derive(Debug, Clone, Serialize)]
+pub struct Seat {
+    pub champion: Option<Champ>,
+    /// "Top", "Jungle", "Mid", "Bot" or "Support"; empty where the client does not say.
+    pub role: String,
+    pub you: bool,
+    /// The player's support.
+    pub support: bool,
+    /// One of the two enemies judged to be in the bot lane.
+    pub lane: bool,
+}
+
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct TeamView {
+    pub mine: Vec<Seat>,
+    pub theirs: Vec<Seat>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Verdict {
+    pub title: String,
+    pub why: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct PlanLine {
+    pub title: String,
+    pub text: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Item {
+    pub id: u32,
+    pub name: String,
+    pub image: String,
+    pub cost: u32,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Skill {
+    pub key: String,
+    pub name: String,
+    /// Empty until the icon's file is known.
+    pub image: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct BuildView {
+    pub champion: Champ,
+    pub starter: Vec<Item>,
+    pub order: Vec<Item>,
+    /// Games behind the core items.
+    pub games: u32,
+    pub max_order: Vec<Skill>,
+    /// The order is of upgrades, not of abilities (Aphelios).
+    pub upgrade: bool,
+}
+
+/// What kind of damage the enemies shown deal.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+pub struct DamageSplit {
+    pub physical: u32,
+    pub magic: u32,
+    pub mixed: u32,
 }
 
 #[derive(Debug, Clone, Default, Serialize)]
@@ -72,6 +142,9 @@ pub struct RunesView {
     pub shards: Vec<Icon>,
     /// D then F.
     pub spells: Vec<Icon>,
+    /// Every rune of the two trees, for showing the page whole. Keystones first.
+    pub primary_rows: Vec<Vec<Icon>>,
+    pub secondary_rows: Vec<Vec<Icon>>,
     pub source: String,
     pub reason: Option<String>,
     pub games: u32,
@@ -92,6 +165,12 @@ pub struct View {
     pub support: SupportView,
     pub lane: LaneView,
     pub runes: Option<RunesView>,
+    pub team: TeamView,
+    pub verdict: Option<Verdict>,
+    pub plan: Vec<PlanLine>,
+    pub watch_out: Vec<crate::live::WatchView>,
+    pub build: Option<BuildView>,
+    pub damage: Option<DamageSplit>,
     /// Help during the game; `None` while every live switch is off.
     pub live: Option<crate::live::LiveView>,
     /// Games behind the main suggestion.

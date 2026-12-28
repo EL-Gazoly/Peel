@@ -1,21 +1,33 @@
 //! The champion select state machine. It does no I/O: it takes what arrives and
 //! says what to do next.
 
-use std::{collections::HashSet, sync::Arc, time::Duration};
+use std::{
+    collections::{HashMap, HashSet},
+    sync::Arc,
+    time::Duration,
+};
 
 use crate::{
     ai::{PickAdvice, PickRequest, RuneAdvice, RuneRequest},
     catalog::{Catalog, Champion},
     draft::{Draft, Player},
     lane::{self, Correction, Lane},
+    live::{
+        abilities::{self, Ability},
+        items::ItemBook,
+        order, plan, WatchView,
+    },
     picks::{self, Ranked},
     role::ADC,
     runes::{self, RunePage, SHARDS},
     settings::Settings,
-    stats::{BuildPage, Data, Facts, Query},
+    stats::{self, BuildPage, Data, Facts, Query},
     support,
     traits::{Style, Traits},
-    view::{Card, Champ, Icon, LaneView, PickView, RunesView, SupportView, View},
+    view::{
+        BuildView, Card, Champ, DamageSplit, Icon, Item, LaneView, PickView, PlanLine, RunesView,
+        Seat, Skill, SupportView, TeamView, Verdict, View,
+    },
 };
 
 /// After the last lock, Claude has this long before the data page is final.
@@ -23,6 +35,8 @@ const RUNE_DEADLINE: Duration = Duration::from_secs(8);
 /// Support champions looked up in detail.
 const POOL_LOOKUPS: usize = 10;
 const SUMMONERS_RIFT: u32 = 11;
+/// Items shown in the build order.
+const SHOWN_ITEMS: usize = 5;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Effect {
@@ -39,6 +53,11 @@ pub enum Effect {
         champion: u32,
         page: RunePage,
         spells: [u32; 2],
+    },
+    /// Ability texts and icons; `key` is Data Dragon's own id.
+    Abilities {
+        champion: u32,
+        key: String,
     },
 }
 
@@ -114,6 +133,9 @@ pub struct Engine {
     partner: Option<String>,
     facts: Facts,
     requested: HashSet<Query>,
+    items: Arc<ItemBook>,
+    abilities: HashMap<u32, Vec<Ability>>,
+    asked_abilities: HashSet<u32>,
     stale: bool,
     draft: Option<Draft>,
     phase: String,
@@ -146,6 +168,9 @@ impl Engine {
             partner: None,
             facts: Facts::default(),
             requested: HashSet::new(),
+            items: Arc::default(),
+            abilities: HashMap::new(),
+            asked_abilities: HashSet::new(),
             stale: false,
             draft: None,
             phase: String::new(),
@@ -157,6 +182,18 @@ impl Engine {
             ai_error: None,
             asked_pick: 0,
             asked_runes: 0,
+        }
+    }
+
+    /// Item names and prices, for the build order.
+    pub fn set_items(&mut self, items: Arc<ItemBook>) {
+        self.items = items;
+    }
+
+    pub fn on_abilities(&mut self, champion: u32, found: Vec<Ability>) {
+        // An empty answer is a failed fetch, or a champion select that is over.
+        if self.asked_abilities.contains(&champion) {
+            self.abilities.insert(champion, found);
         }
     }
 
@@ -293,6 +330,8 @@ impl Engine {
         // Game data leaves memory after the game; the disk cache has it next time.
         self.facts = Facts::default();
         self.requested.clear();
+        self.abilities.clear();
+        self.asked_abilities.clear();
         self.stale = false;
     }
 
@@ -452,7 +491,63 @@ impl Engine {
                 });
             }
         }
+        if let Some(name) = self.focus().and_then(|id| self.name(id)) {
+            wanted.push(Query::Items {
+                champion: name.clone(),
+                position: ADC.stats_position.into(),
+            });
+            wanted.push(Query::Skills {
+                champion: name,
+                position: ADC.stats_position.into(),
+            });
+        }
+        for champion in self.enemies().into_iter().filter_map(|id| self.name(id)) {
+            wanted.push(Query::Damage { champion });
+        }
         wanted
+    }
+
+    /// The champion the screen is about: the player's, or else the best suggestion.
+    fn focus(&self) -> Option<u32> {
+        self.my_player()
+            .and_then(|p| p.champion_id)
+            .or_else(|| self.pick_view().best.map(|c| c.champion.id))
+    }
+
+    fn enemies(&self) -> Vec<u32> {
+        self.draft
+            .iter()
+            .flat_map(|d| &d.theirs)
+            .filter_map(|p| p.champion_id)
+            .collect()
+    }
+
+    fn enemy_jungler(&self) -> Option<u32> {
+        self.draft
+            .as_ref()?
+            .theirs
+            .iter()
+            .find(|p| p.position.as_deref() == Some("jungle"))?
+            .champion_id
+    }
+
+    /// The bot lane's abilities to read, and the icons of the champion shown.
+    fn wanted_abilities(&mut self) -> Vec<Effect> {
+        let lane = self.lane();
+        let ids: Vec<u32> = [lane.support, lane.adc, self.enemy_jungler(), self.focus()]
+            .into_iter()
+            .flatten()
+            .collect();
+        let mut effects = Vec::new();
+        for id in ids {
+            let Some(key) = self.champion(id).map(|c| c.key.clone()) else {
+                continue;
+            };
+            if self.asked_abilities.insert(id) {
+                effects.push(Effect::Abilities { champion: id, key });
+            }
+        }
+        effects
     }
 
     fn advance(&mut self, now: Duration) -> Vec<Effect> {
@@ -465,7 +560,14 @@ impl Engine {
                 effects.push(Effect::Fetch(query));
             }
         }
-        let waiting_for_numbers = self.requested.iter().any(|q| !self.facts.has(q));
+        effects.extend(self.wanted_abilities());
+        // What only the screen shows does not hold up a question.
+        let waiting_for_numbers = self.requested.iter().any(|q| {
+            !matches!(
+                q,
+                Query::Items { .. } | Query::Skills { .. } | Query::Damage { .. }
+            ) && !self.facts.has(q)
+        });
         effects.extend(self.ask_pick(waiting_for_numbers));
         effects.extend(self.advance_runes(now, waiting_for_numbers));
         effects
@@ -835,6 +937,11 @@ impl Engine {
         view.pick = self.pick_view();
         view.support = self.support_view();
         view.runes = self.runes_view();
+        view.team = self.team_view();
+        (view.verdict, view.plan) = self.plan_view();
+        view.watch_out = self.watch_view();
+        view.build = self.build_view();
+        view.damage = self.damage_split();
         view.games = view.pick.best.as_ref().map_or(0, |c| c.games);
         view.low_data = view
             .pick
@@ -888,29 +995,242 @@ impl Engine {
         Some(note.to_owned())
     }
 
+    fn card(&self, id: u32, group: &str, reasons: Vec<String>, thin: bool, games: u32) -> Card {
+        let lane = self.lane();
+        let support = group.is_empty()
+            && self
+                .champion(id)
+                .and_then(|c| self.traits.get(&c.name))
+                .is_some_and(|t| t.support && !t.adc);
+        let (position, opponent) = if support {
+            (ADC.partner_stats_position, lane.support)
+        } else {
+            (ADC.stats_position, lane.adc)
+        };
+        let against = opponent.and_then(|o| self.name(o));
+        let win_rate = against
+            .as_deref()
+            .and_then(|o| self.win_rate(id, position, o));
+        Card {
+            champion: self.champ(id),
+            group: group.into(),
+            reasons,
+            thin,
+            games,
+            against: win_rate.and(against),
+            win_rate,
+        }
+    }
+
+    fn win_rate(&self, champion: u32, position: &str, opponent: &str) -> Option<f32> {
+        let rows = self.facts.matchups(&self.name(champion)?, position)?;
+        let row = stats::find(rows, opponent)?;
+        (row.games >= stats::ENOUGH_GAMES).then(|| row.win_rate())
+    }
+
+    fn team_view(&self) -> TeamView {
+        let Some(draft) = &self.draft else {
+            return TeamView::default();
+        };
+        let lane = self.lane();
+        let seat = |p: &Player, mine: bool| {
+            let id = p.champion_id.or(p.hover);
+            Seat {
+                champion: id.map(|id| self.champ(id)),
+                role: match p.position.as_deref() {
+                    Some("top") => "Top",
+                    Some("jungle") => "Jungle",
+                    Some("middle") => "Mid",
+                    Some("bottom") => "Bot",
+                    Some("utility") => "Support",
+                    _ => "",
+                }
+                .into(),
+                you: mine && p.cell_id == draft.my_cell,
+                support: mine && p.position.as_deref() == Some(ADC.partner_position),
+                lane: !mine && id.is_some() && (id == lane.adc || id == lane.support),
+            }
+        };
+        TeamView {
+            mine: draft.mine.iter().map(|p| seat(p, true)).collect(),
+            theirs: draft.theirs.iter().map(|p| seat(p, false)).collect(),
+        }
+    }
+
+    /// The fixed rules' view of this lane; nothing until an enemy in it shows.
+    fn plan_view(&self) -> (Option<Verdict>, Vec<PlanLine>) {
+        let lane = self.lane();
+        let Some(me) = self.focus().filter(|_| lane.adc.or(lane.support).is_some()) else {
+            return (None, Vec::new());
+        };
+        let name = |id: Option<u32>| id.and_then(|id| self.name(id));
+        let (Some(adc), support) = (
+            self.name(me),
+            name(
+                self.partner_player()
+                    .and_then(|p| p.champion_id.or(p.hover)),
+            ),
+        ) else {
+            return (None, Vec::new());
+        };
+        let (enemy_adc, enemy_support) = (name(lane.adc), name(lane.support));
+        let jungler = name(self.enemy_jungler());
+        let matchup = plan::Lane {
+            adc: &adc,
+            support: support.as_deref(),
+            enemy_adc: enemy_adc.as_deref(),
+            enemy_support: enemy_support.as_deref(),
+            enemy_jungler: jungler.as_deref(),
+            win_rate: enemy_adc
+                .as_deref()
+                .and_then(|o| self.win_rate(me, ADC.stats_position, o)),
+        };
+        let (title, why) = plan::verdict(&matchup, &self.traits);
+        let titles = [
+            "Early",
+            "Trading",
+            "The wave",
+            "Power spikes",
+            "Their jungler",
+        ];
+        // The last line is about a jungler; with none named it says nothing.
+        let shown = if jungler.is_some() { 5 } else { 4 };
+        let lines = titles
+            .iter()
+            .zip(plan::lines(&matchup, &self.traits))
+            .take(shown)
+            .map(|(title, text)| PlanLine {
+                title: (*title).into(),
+                text,
+            })
+            .collect();
+        (
+            Some(Verdict {
+                title: title.into(),
+                why,
+            }),
+            lines,
+        )
+    }
+
+    fn watch_view(&self) -> Vec<WatchView> {
+        let lane = self.lane();
+        let enemies: Vec<(u32, String, &[Ability])> =
+            [lane.support, lane.adc, self.enemy_jungler()]
+                .into_iter()
+                .flatten()
+                .filter_map(|id| Some((id, self.name(id)?, self.abilities.get(&id)?.as_slice())))
+                .collect();
+        let named: Vec<(&str, &[Ability])> = enemies
+            .iter()
+            .map(|(_, name, found)| (name.as_str(), *found))
+            .collect();
+        abilities::watch_out(&named)
+            .into_iter()
+            .filter_map(|w| {
+                let (id, ..) = enemies.iter().find(|e| e.1 == w.champion)?;
+                Some(WatchView {
+                    champion: self.champ(*id),
+                    key: w.key,
+                    ability: w.ability,
+                    text: w.text,
+                    image: w.image,
+                })
+            })
+            .collect()
+    }
+
+    fn build_view(&self) -> Option<BuildView> {
+        let id = self.focus()?;
+        let champion = self.champion(id)?;
+        let query = |name: &str| (name.to_owned(), ADC.stats_position.to_owned());
+        let (name, position) = query(&champion.name);
+        let items = self.facts.items(&Query::Items {
+            champion: name.clone(),
+            position: position.clone(),
+        });
+        let item = |id: u32| {
+            let known = self.items.get(id)?;
+            Some(Item {
+                id,
+                name: known.name.clone(),
+                image: format!("item/{id}"),
+                cost: known.total,
+            })
+        };
+        let (starter, order, games): (Vec<Item>, Vec<Item>, u32) =
+            items.map_or_else(Default::default, |data| {
+                let starter = data.starter.iter().filter_map(|&id| item(id)).collect();
+                let order = order::usual(&self.items, data, &[])
+                    .iter()
+                    .take(SHOWN_ITEMS)
+                    .filter_map(|s| item(s.id))
+                    .collect();
+                (starter, order, data.games)
+            });
+        // Aphelios levels stats, not abilities, so no ability icon stands for them.
+        let upgrade = champion.key == "Aphelios";
+        let spells = self.abilities.get(&id).filter(|_| !upgrade);
+        let max_order: Vec<Skill> = self
+            .facts
+            .skills(&Query::Skills {
+                champion: name,
+                position,
+            })
+            .unwrap_or_default()
+            .iter()
+            .map(|key| {
+                let spell = spells
+                    .into_iter()
+                    .flatten()
+                    .find(|a| key.starts_with(a.key));
+                Skill {
+                    key: key.clone(),
+                    name: spell.map_or_else(String::new, |a| a.name.clone()),
+                    image: spell.map_or_else(String::new, |a| a.image.clone()),
+                }
+            })
+            .collect();
+        (!order.is_empty() || !max_order.is_empty()).then(|| BuildView {
+            champion: self.champ(id),
+            starter,
+            order,
+            games,
+            max_order,
+            upgrade,
+        })
+    }
+
+    /// Only when every enemy shown has an answer, so that the count is whole.
+    fn damage_split(&self) -> Option<DamageSplit> {
+        let enemies = self.enemies();
+        let mut split = DamageSplit::default();
+        for &id in &enemies {
+            match self.facts.damage(&self.name(id)?)? {
+                "AD" => split.physical += 1,
+                "AP" => split.magic += 1,
+                _ => split.mixed += 1,
+            }
+        }
+        (!enemies.is_empty()).then_some(split)
+    }
+
     fn pick_view(&self) -> PickView {
         let ranked = self.ranked();
-        let card = |r: &Ranked| Card {
-            champion: self.champ(r.champion),
-            group: ["main", "secondary", "third"][r.group.min(2)].into(),
-            reasons: r.reasons.clone(),
-            thin: r.thin,
-            games: r.games,
+        let card = |r: &Ranked| {
+            self.card(
+                r.champion,
+                ["main", "secondary", "third"][r.group.min(2)],
+                r.reasons.clone(),
+                r.thin,
+                r.games,
+            )
         };
         if let Some(p) = self.my_player().filter(|p| p.locked) {
             let id = p.champion_id.unwrap_or_default();
             let found = ranked.iter().find(|r| r.champion == id);
             return PickView {
-                best: Some(found.map_or_else(
-                    || Card {
-                        champion: self.champ(id),
-                        group: String::new(),
-                        reasons: Vec::new(),
-                        thin: false,
-                        games: 0,
-                    },
-                    card,
-                )),
+                best: Some(found.map_or_else(|| self.card(id, "", Vec::new(), false, 0), card)),
                 source: "locked".into(),
                 ..PickView::default()
             };
@@ -960,13 +1280,7 @@ impl Engine {
             suggestions: advice
                 .suggestions
                 .iter()
-                .map(|s| Card {
-                    champion: self.champ(s.champion),
-                    group: String::new(),
-                    reasons: s.reasons.clone(),
-                    thin: s.thin,
-                    games: s.games,
-                })
+                .map(|s| self.card(s.champion, "", s.reasons.clone(), s.thin, s.games))
                 .collect(),
             message: advice.message,
             note,
@@ -1000,6 +1314,30 @@ impl Engine {
             changed: false,
         };
         let applied = matches!(self.runes.outcome, Some(Ok(())));
+        let rows = |tree_id: u32, skip: usize, picked: &[u32], marked: &[u32]| -> Vec<Vec<Icon>> {
+            tree(tree_id)
+                .into_iter()
+                .flat_map(|t| t.slots.iter().skip(skip))
+                .map(|slot| {
+                    slot.runes
+                        .iter()
+                        .map(|r| rune(r.id, picked.contains(&r.id) && marked.contains(&r.id)))
+                        .collect()
+                })
+                .collect()
+        };
+        let changed_primary: Vec<u32> = ["keystone", "primary1", "primary2", "primary3"]
+            .iter()
+            .zip(page.primary)
+            .filter(|(slot, _)| is_changed(slot))
+            .map(|(_, id)| id)
+            .collect();
+        let changed_secondary: Vec<u32> = page
+            .secondary
+            .iter()
+            .copied()
+            .filter(|id| is_changed("secondary") && !data.page.secondary.contains(id))
+            .collect();
         Some(RunesView {
             champion: self.champ(champion),
             primary_tree: tree_icon(page.primary_tree),
@@ -1045,6 +1383,8 @@ impl Engine {
                     changed: is_changed("spells") && !data.spells.contains(&id),
                 })
                 .collect(),
+            primary_rows: rows(page.primary_tree, 0, &page.primary, &changed_primary),
+            secondary_rows: rows(page.secondary_tree, 1, &page.secondary, &changed_secondary),
             source: if from_ai { "ai" } else { "data" }.into(),
             reason: self.rune.answer.as_ref().map(|a| a.reason.clone()),
             games: data.games,

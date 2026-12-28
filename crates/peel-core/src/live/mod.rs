@@ -88,6 +88,7 @@ pub struct WatchView {
     pub key: char,
     pub ability: String,
     pub text: String,
+    pub image: String,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -107,6 +108,8 @@ pub struct StripView {
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct LiveView {
     pub patch: String,
+    /// The player's own champion.
+    pub champion: Option<Champ>,
     pub message: Option<String>,
     /// Known from champion select; the game has not reported yet.
     pub loading: bool,
@@ -610,6 +613,7 @@ impl Session {
                     key: w.key,
                     ability: w.ability,
                     text: w.text,
+                    image: w.image,
                 }
             })
             .collect()
@@ -649,6 +653,7 @@ impl Session {
             return Some(view);
         };
         view.loading = self.game.is_none();
+        view.champion = Some(self.champ(Some(matchup.me), "")).filter(|c| c.id != 0);
         if self.switches.items {
             view.items = self.items_view();
             let failed = self
