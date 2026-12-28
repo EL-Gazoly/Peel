@@ -10,6 +10,7 @@ pub mod lockfile;
 pub mod opgg;
 pub mod picks;
 pub mod role;
+pub mod runner;
 pub mod runes;
 pub mod settings;
 pub mod stats;
