@@ -12,7 +12,7 @@ use serde_json::{json, Map, Value};
 
 use crate::{
     runes::RunePage,
-    stats::{BuildPage, Data, Query, Row},
+    stats::{BuildPage, Data, ItemBuild, Query, Row},
 };
 
 pub const URL: &str = "https://mcp-api.op.gg/mcp";
@@ -148,6 +148,17 @@ fn tool_call(query: &Query) -> Option<(&'static str, Value)> {
                        "data.runes.{primary_page_id,primary_rune_ids[],secondary_page_id,secondary_rune_ids[],stat_mod_ids[],play,win}",
                        "data.summoner_spells.{ids[],play,win}"]}),
         ),
+        Query::Items { champion, position } => (
+            "lol_get_champion_analysis",
+            json!({"game_mode": "ranked", "champion": champion_key(champion), "position": position,
+                   "desired_output_fields": [
+                       "data.starter_items.{ids[],play,win}",
+                       "data.boots.{ids[],play,win}",
+                       "data.core_items.{ids[],play,win}",
+                       "data.fourth_items[].{ids[],play,win}",
+                       "data.fifth_items[].{ids[],play,win}",
+                       "data.sixth_items[].{ids[],play,win}"]}),
+        ),
         Query::Pool { riot_id, region } => {
             let (name, tag) = riot_id.rsplit_once('#')?;
             (
@@ -183,6 +194,37 @@ fn rows(list: &Value, name: &str) -> Option<Vec<Row>> {
     )
 }
 
+fn ids(v: &Value) -> Vec<u32> {
+    v["ids"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(number)
+        .collect()
+}
+
+/// The first item of each listed choice.
+fn choices(v: &Value) -> Vec<u32> {
+    v.as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|c| ids(c).first().copied())
+        .collect()
+}
+
+fn items(data: &Value) -> Option<ItemBuild> {
+    let core = ids(&data["core_items"]);
+    (!core.is_empty()).then(|| ItemBuild {
+        starter: ids(&data["starter_items"]),
+        boots: ids(&data["boots"]),
+        fourth: choices(&data["fourth_items"]),
+        fifth: choices(&data["fifth_items"]),
+        sixth: choices(&data["sixth_items"]),
+        games: number(&data["core_items"]["play"]).unwrap_or(0),
+        core,
+    })
+}
+
 fn page(runes: &Value, spells: &Value) -> Option<BuildPage> {
     Some(BuildPage {
         page: RunePage {
@@ -211,6 +253,7 @@ fn interpret(query: &Query, text: &str) -> Option<Data> {
             &data["summoner"]["most_champions"]["champion_stats"],
             "champion_name",
         )?),
+        Query::Items { .. } => Data::Items(items(data)?),
         Query::Build { .. } => Data::Pages(vec![page(&data["runes"], &data["summoner_spells"])?]),
         Query::MatchupBuild { .. } => {
             // Runes and spells are listed separately; pair them so that every one of each appears.

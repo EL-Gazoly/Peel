@@ -24,6 +24,20 @@ impl Row {
     }
 }
 
+/// The most played items. The later slots list alternatives, most played first.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct ItemBuild {
+    pub starter: Vec<u32>,
+    /// Bought in this order.
+    pub core: Vec<u32>,
+    pub boots: Vec<u32>,
+    pub fourth: Vec<u32>,
+    pub fifth: Vec<u32>,
+    pub sixth: Vec<u32>,
+    /// Games behind the core.
+    pub games: u32,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Query {
     /// Same-lane opponents of `champion`. The named opponent only picks the guide page.
@@ -45,6 +59,8 @@ pub enum Query {
         opponent: String,
         position: String,
     },
+    /// Champion-wide items.
+    Items { champion: String, position: String },
     /// A player's ranked champions this season. `riot_id` is `name#tag`.
     Pool { riot_id: String, region: String },
 }
@@ -53,6 +69,7 @@ pub enum Query {
 pub enum Data {
     Rows(Vec<Row>),
     Pages(Vec<BuildPage>),
+    Items(ItemBuild),
     /// Why there is nothing.
     Missing(String),
 }

@@ -179,3 +179,24 @@ async fn the_cache_saves_calls_and_covers_an_outage() {
         Data::Missing(_)
     ));
 }
+
+#[tokio::test]
+async fn item_builds_keep_each_slot_and_its_other_choices() {
+    // A real reply for Jinx, cut down.
+    let text = "class LolGetChampionAnalysis: data\nclass Data: core_items,boots,starter_items,fifth_items,fourth_items,sixth_items\nclass CoreItems: ids,play,win\n\nLolGetChampionAnalysis(Data(CoreItems([2523,3085,3031],563,298),CoreItems([3006],97643,49903),CoreItems([1086,2003,2003],1805,896),[CoreItems([3085],13650,7217),CoreItems([2523],12916,6624)],[CoreItems([3036],40898,25281),CoreItems([3033],11757,6765)],[CoreItems([3026],3419,2164)]))";
+    let server = Server::start(move |_| (200, reply(text))).await;
+    let query = Query::Items {
+        champion: "Jinx".into(),
+        position: "adc".into(),
+    };
+    let Data::Items(build) = Opgg::new(&server.url, None).fetch(&query).await.data else {
+        panic!()
+    };
+    assert_eq!(build.starter, [1086, 2003, 2003]);
+    assert_eq!(build.core, [2523, 3085, 3031]);
+    assert_eq!(build.boots, [3006]);
+    assert_eq!(build.fourth, [3036, 3033]);
+    assert_eq!(build.fifth, [3085, 2523]);
+    assert_eq!(build.sixth, [3026]);
+    assert_eq!(build.games, 563);
+}
