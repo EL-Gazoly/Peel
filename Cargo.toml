@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/peel-core"]
+members = ["crates/peel-core", "app/src-tauri"]
 
 [profile.release]
 strip = true

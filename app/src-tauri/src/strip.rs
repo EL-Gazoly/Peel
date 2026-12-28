@@ -1,0 +1,99 @@
+//! The click-through strip drawn over the game.
+
+use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+
+const LABEL: &str = "strip";
+
+pub const WIDTH: f64 = 520.0;
+pub const HEIGHT: f64 = 80.0;
+
+/// Top-left corner, in logical pixels: centred, with the bottom edge just above
+/// League's ability bar.
+pub fn position(screen_width: f64, screen_height: f64) -> (f64, f64) {
+    let x = (screen_width - WIDTH) / 2.0;
+    let y = screen_height * 0.78 - HEIGHT;
+    (x.max(0.0), y.max(0.0))
+}
+
+pub fn open_strip(app: &AppHandle) -> tauri::Result<()> {
+    if app.get_webview_window(LABEL).is_some() {
+        return Ok(());
+    }
+    let mut builder =
+        WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("index.html#strip".into()))
+            .title("Peel strip")
+            .inner_size(WIDTH, HEIGHT)
+            .decorations(false)
+            .transparent(true)
+            .shadow(false)
+            .resizable(false)
+            .always_on_top(true)
+            .visible_on_all_workspaces(true)
+            .skip_taskbar(true)
+            .focusable(false)
+            .focused(false);
+    // Stage 3 adds the choice of screen; for now the primary one.
+    if let Some(monitor) = app.primary_monitor()? {
+        let scale = monitor.scale_factor();
+        let size = monitor.size().to_logical::<f64>(scale);
+        let origin = monitor.position().to_logical::<f64>(scale);
+        let (x, y) = position(size.width, size.height);
+        builder = builder.position(origin.x + x, origin.y + y);
+    }
+    let window = builder.build()?;
+    // A strip that takes clicks is worse than no strip, so give up if this fails.
+    if let Err(e) = window.set_ignore_cursor_events(true) {
+        window.destroy()?;
+        return Err(e);
+    }
+    float_over_full_screen(&window)
+}
+
+pub fn close_strip(app: &AppHandle) -> tauri::Result<()> {
+    match app.get_webview_window(LABEL) {
+        Some(window) => window.destroy(),
+        None => Ok(()),
+    }
+}
+
+/// macOS keeps ordinary top-most windows out of full-screen spaces.
+#[cfg(target_os = "macos")]
+fn float_over_full_screen(window: &WebviewWindow) -> tauri::Result<()> {
+    use objc2_app_kit::{NSScreenSaverWindowLevel, NSWindow, NSWindowCollectionBehavior};
+
+    let target = window.clone();
+    window.run_on_main_thread(move || {
+        if let Ok(ns_window) = target.ns_window() {
+            // SAFETY: Tauri hands out its live NSWindow, used here on the main thread.
+            let ns_window = unsafe { &*ns_window.cast::<NSWindow>() };
+            ns_window.setCollectionBehavior(
+                NSWindowCollectionBehavior::CanJoinAllSpaces
+                    | NSWindowCollectionBehavior::FullScreenAuxiliary
+                    | NSWindowCollectionBehavior::Stationary,
+            );
+            ns_window.setLevel(NSScreenSaverWindowLevel);
+        }
+    })
+}
+
+#[cfg(not(target_os = "macos"))]
+fn float_over_full_screen(_window: &WebviewWindow) -> tauri::Result<()> {
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn centred_and_above_the_ability_bar() {
+        let (x, y) = position(2560.0, 1440.0);
+        assert_eq!(x, (2560.0 - WIDTH) / 2.0);
+        assert!((y + HEIGHT - 1440.0 * 0.78).abs() < 1.0);
+    }
+
+    #[test]
+    fn stays_on_a_tiny_screen() {
+        assert_eq!(position(300.0, 80.0), (0.0, 0.0));
+    }
+}

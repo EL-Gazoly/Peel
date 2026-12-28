@@ -1,0 +1,6 @@
+{
+  "identifier": "default",
+  "description": "Both windows only call Peel's own commands.",
+  "windows": ["main", "strip"],
+  "permissions": ["core:default"]
+}

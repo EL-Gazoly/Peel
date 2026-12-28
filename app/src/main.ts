@@ -1,0 +1,6 @@
+import { mount } from "svelte";
+import App from "./App.svelte";
+import Strip from "./Strip.svelte";
+
+// Both windows load this page; the strip one is opened with `#strip`.
+mount(location.hash === "#strip" ? Strip : App, { target: document.body });
