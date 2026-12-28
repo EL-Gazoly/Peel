@@ -7,6 +7,7 @@ use crate::{
     draft::Draft,
     lane::Lane,
     picks::{thousands, unavailable},
+    role::ADC,
     stats::{find, Facts, Row, ENOUGH_GAMES},
     traits::{Style, Trait, Traits},
 };
@@ -52,7 +53,7 @@ pub fn suggest(cx: &Context) -> Advice {
         .draft
         .mine
         .iter()
-        .any(|p| p.position.as_deref() == Some("utility") && p.locked);
+        .any(|p| p.position.as_deref() == Some(ADC.partner_position) && p.locked);
     if locked {
         return none("Your support has locked in.");
     }
@@ -114,7 +115,7 @@ fn judge(cx: &Context, me: &Champion, record: Option<&Row>) -> Suggestion {
     if let Some(enemy) = cx.lane.support.and_then(|id| cx.catalog.champion(id)) {
         let row = cx
             .facts
-            .matchups(&me.name, "support")
+            .matchups(&me.name, ADC.partner_stats_position)
             .and_then(|rows| find(rows, &enemy.name))
             .filter(|r| r.games >= ENOUGH_GAMES);
         match row {
@@ -146,7 +147,7 @@ fn judge(cx: &Context, me: &Champion, record: Option<&Row>) -> Suggestion {
         .iter()
         .filter_map(|&id| cx.catalog.champion(id))
         .filter_map(|adc| {
-            let row = find(cx.facts.synergies(&me.name, "adc")?, &adc.name)?;
+            let row = find(cx.facts.synergies(&me.name, ADC.stats_position)?, &adc.name)?;
             (row.games >= ENOUGH_GAMES).then_some((adc, row.win_rate()))
         })
         .collect();

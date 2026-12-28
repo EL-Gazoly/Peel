@@ -76,6 +76,8 @@ pub struct PlanView {
     pub lines: Vec<String>,
     /// "rules" or "ai".
     pub source: String,
+    /// Games behind the matchup number; `None` if the plan uses none.
+    pub games: Option<u32>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -102,6 +104,7 @@ pub struct StripView {
 
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct LiveView {
+    pub patch: String,
     pub message: Option<String>,
     /// Known from champion select; the game has not reported yet.
     pub loading: bool,
@@ -377,12 +380,17 @@ impl Session {
         effects
     }
 
-    fn win_rate(&self, matchup: &Matchup) -> Option<f32> {
+    /// The matchup against their ADC, if it has enough games to be used.
+    fn lane_record(&self, matchup: &Matchup) -> Option<&stats::Row> {
         let rows = self
             .facts
             .matchups(self.name(Some(matchup.me))?, ADC.stats_position)?;
         let row = stats::find(rows, self.name(matchup.enemy_adc)?)?;
-        (row.games >= stats::ENOUGH_GAMES).then(|| row.win_rate())
+        (row.games >= stats::ENOUGH_GAMES).then_some(row)
+    }
+
+    fn win_rate(&self, matchup: &Matchup) -> Option<f32> {
+        self.lane_record(matchup).map(stats::Row::win_rate)
     }
 
     fn describe(&self, matchup: &Matchup) -> String {
@@ -556,8 +564,10 @@ impl Session {
     }
 
     fn plan_view(&self, matchup: &Matchup) -> Option<PlanView> {
+        let games = self.lane_record(matchup).map(|row| row.games);
         if let Some(lines) = &self.ai_plan.answer {
             return Some(PlanView {
+                games,
                 lines: lines.clone(),
                 source: "ai".into(),
             });
@@ -576,6 +586,7 @@ impl Session {
         Some(PlanView {
             lines,
             source: "rules".into(),
+            games,
         })
     }
 
@@ -607,7 +618,10 @@ impl Session {
         if !self.switches.any() {
             return None;
         }
-        let mut view = LiveView::default();
+        let mut view = LiveView {
+            patch: self.catalog.patch.clone(),
+            ..LiveView::default()
+        };
         if let Some(why) = self.quiet() {
             view.message = Some(why.into());
             return Some(view);

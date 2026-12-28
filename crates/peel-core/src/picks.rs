@@ -8,6 +8,7 @@ use crate::{
     catalog::{Catalog, Champion},
     draft::Draft,
     lane::Lane,
+    role::ADC,
     settings::Groups,
     stats::{find, Facts, Row, ENOUGH_GAMES},
     traits::{Style, Trait, Traits},
@@ -153,7 +154,7 @@ fn numbers(cx: &Context, me: &Champion, r: &mut Ranked) {
     if let Some(enemy) = cx.lane.adc.and_then(|id| cx.catalog.champion(id)) {
         let row = cx
             .facts
-            .matchups(&me.name, "adc")
+            .matchups(&me.name, ADC.stats_position)
             .and_then(|rows| find(rows, &enemy.name))
             .filter(|row| row.games >= ENOUGH_GAMES);
         match row {
@@ -178,12 +179,12 @@ fn numbers(cx: &Context, me: &Champion, r: &mut Ranked) {
         .draft
         .mine
         .iter()
-        .find(|p| p.position.as_deref() == Some("utility"))
+        .find(|p| p.position.as_deref() == Some(ADC.partner_position))
         .and_then(|p| cx.catalog.champion(p.champion_id?));
     if let Some(support) = partner {
         let row = cx
             .facts
-            .synergies(&me.name, "support")
+            .synergies(&me.name, ADC.partner_stats_position)
             .and_then(|rows| find(rows, &support.name))
             .filter(|row| row.games >= ENOUGH_GAMES);
         if let Some(row) = row {

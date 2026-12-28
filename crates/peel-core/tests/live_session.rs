@@ -97,7 +97,10 @@ fn loading_shows_the_plan_and_what_to_watch_for_from_the_draft() {
     serve(&mut session);
     let view = session.view().unwrap();
     assert!(view.loading);
-    assert!(view.plan.unwrap().lines[0].contains("Play safe"));
+    let plan = view.plan.unwrap();
+    assert!(plan.lines[0].contains("Play safe"));
+    // Freshness: the patch, and the games behind the matchup number.
+    assert_eq!((view.patch.as_str(), plan.games), ("16.24.1", Some(5000)));
     assert!(view.watch_out.iter().any(|w| w.champion.name == "Lux"));
     assert!(view.items.unwrap().next.unwrap().contains("Doran's Blade"));
     assert!(view.alerts.is_empty() && view.strip.lines.is_empty());

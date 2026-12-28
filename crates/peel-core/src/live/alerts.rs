@@ -12,6 +12,7 @@ use crate::{
         items::ItemBook,
         order::Next,
     },
+    role::ADC,
     settings::Switches,
     traits::Traits,
 };
@@ -323,7 +324,7 @@ impl Watcher {
         }
         if let (Some(why), false) = (want, blocks) {
             let enemies_down = game.enemies().any(|p| {
-                p.position.as_deref() != Some("utility")
+                p.position.as_deref() != Some(ADC.partner_position)
                     && is_bot_lane(p)
                     && p.dead
                     && f64::from(p.respawn) >= recall_time + 5.0
@@ -375,7 +376,9 @@ impl Watcher {
 
 fn is_bot_lane(p: &Player) -> bool {
     // Practice games leave positions empty.
-    matches!(p.position.as_deref(), Some("bottom" | "utility"))
+    p.position
+        .as_deref()
+        .is_some_and(|at| at == ADC.position || at == ADC.partner_position)
 }
 
 fn jungle(game: &Game) -> Option<String> {

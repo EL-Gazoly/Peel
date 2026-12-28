@@ -23,6 +23,7 @@ use crate::{
     live::{self, abilities, abilities::Ability, feed, Session},
     lockfile::parse_lockfile,
     opgg::Opgg,
+    role::ADC,
     settings::Settings,
     stats::{Data, Query},
     traits::Traits,
@@ -247,7 +248,7 @@ impl Runner {
         let partner = match draft.as_ref().and_then(|d| {
             d.mine
                 .iter()
-                .find(|p| p.position.as_deref() == Some("utility"))?
+                .find(|p| p.position.as_deref() == Some(ADC.partner_position))?
                 .puuid
                 .clone()
         }) {

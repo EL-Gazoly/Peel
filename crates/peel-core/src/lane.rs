@@ -1,6 +1,6 @@
 //! Which enemies are in the bot lane. The client usually does not say.
 
-use crate::{catalog::Catalog, draft::Player, traits::Traits};
+use crate::{catalog::Catalog, draft::Player, role::ADC, traits::Traits};
 
 /// The player's own correction of the guess.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -52,12 +52,12 @@ pub fn guess(theirs: &[Player], catalog: &Catalog, traits: &Traits, fix: &Correc
     };
     let mut lane = Lane::default();
     let fixed_support = present(fix.support);
-    lane.adc = present(fix.adc).or_else(|| labelled("bottom"));
+    lane.adc = present(fix.adc).or_else(|| labelled(ADC.position));
     if lane.adc.is_none() {
         lane.adc = best(true, fixed_support);
         lane.guessed |= lane.adc.is_some();
     }
-    lane.support = fixed_support.or_else(|| labelled("utility"));
+    lane.support = fixed_support.or_else(|| labelled(ADC.partner_position));
     if lane.support.is_none() {
         lane.support = best(false, lane.adc);
         lane.guessed |= lane.support.is_some();
