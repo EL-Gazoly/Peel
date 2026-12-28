@@ -118,6 +118,8 @@ struct Runes {
     frozen: bool,
     /// An apply was sent for this champion; never send a second one unasked.
     sent: bool,
+    /// What that apply carried, so that "applied" is only said of the page shown.
+    sent_page: Option<(RunePage, [u32; 2])>,
     outcome: Option<Result<(), String>>,
 }
 
@@ -202,11 +204,26 @@ impl Engine {
     }
 
     pub fn set_settings(&mut self, settings: Settings, has_ai: bool, now: Duration) -> Vec<Effect> {
+        // Claude is asked again only if the save changes the question, or if the
+        // last one failed (a wrong key, say): every request is paid for.
+        let old = &self.settings;
+        let new_question = has_ai != self.has_ai
+            || self.ai_error.is_some()
+            || settings.ai_model != old.ai_model
+            || settings.role != old.role
+            || settings.groups() != old.groups()
+            || settings.support_riot_id != old.support_riot_id
+            || settings.support_pool != old.support_pool;
         self.settings = settings;
         self.has_ai = has_ai;
-        self.pick.drop_answer();
-        self.rune.drop_answer();
-        self.ai_error = None;
+        if new_question {
+            self.pick.drop_answer();
+            // A final rune page stays: it may already be in League.
+            if !self.runes.frozen {
+                self.rune.drop_answer();
+            }
+            self.ai_error = None;
+        }
         self.forget_failed_lookups();
         self.advance(now)
     }
@@ -711,6 +728,7 @@ impl Engine {
         let champion = self.runes.champion?;
         let (page, spells, _) = self.shown_page()?;
         self.runes.sent = true;
+        self.runes.sent_page = Some((page, spells));
         self.runes.outcome = None;
         Some(Effect::Apply {
             champion,
@@ -922,8 +940,7 @@ impl Engine {
                 .push(format!("{why}. Showing the data answer."));
         }
         if self.stale {
-            view.notices
-                .push("OP.GG could not be reached: some numbers are from an earlier visit.".into());
+            view.notices.push(crate::STALE.into());
         }
         if self
             .requested
@@ -1313,7 +1330,8 @@ impl Engine {
             image: format!("rune/{id}"),
             changed: false,
         };
-        let applied = matches!(self.runes.outcome, Some(Ok(())));
+        let applied = matches!(self.runes.outcome, Some(Ok(())))
+            && self.runes.sent_page == Some((page, spells));
         let rows = |tree_id: u32, skip: usize, picked: &[u32], marked: &[u32]| -> Vec<Vec<Icon>> {
             tree(tree_id)
                 .into_iter()

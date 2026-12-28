@@ -551,3 +551,68 @@ fn the_new_panels_do_not_hold_up_claude() {
     );
     assert!(pick_version(&asked).is_some());
 }
+
+#[test]
+fn saving_a_setting_that_changes_no_question_keeps_claudes_answers() {
+    let mut e = engine(true, false);
+    let version = pick_version(&drive(&mut e, &draft(0, 0, &[DRAVEN]), at(0))).unwrap();
+    e.on_pick_advice(
+        version,
+        Ok(PickAdvice {
+            champion: "Jinx".into(),
+            reason: "Scales.".into(),
+        }),
+    );
+    let mut settings = e.settings().clone();
+    settings.auto_apply = true;
+    settings.text_scale = 125;
+    let effects = e.set_settings(settings.clone(), true, at(1));
+    assert!(
+        pick_version(&serve(&mut e, effects, at(1))).is_none(),
+        "no second paid request"
+    );
+    assert_eq!(e.view().pick.source, "ai");
+    // A change of groups is a new question.
+    settings.set_groups([vec![JINX], vec![CAITLYN], vec![EZREAL]]);
+    let effects = e.set_settings(settings, true, at(2));
+    assert!(pick_version(&serve(&mut e, effects, at(2))).is_some());
+}
+
+#[test]
+fn claudes_rune_page_stays_after_a_save_once_it_is_final() {
+    let mut e = engine(true, true);
+    let version = rune_version(&drive(&mut e, &final_draft(JINX), at(0))).unwrap();
+    let advice = RuneAdvice {
+        page: common::page(8021),
+        spells: [4, 7],
+        reason: "r".into(),
+    };
+    e.on_rune_advice(version, Ok(advice), at(2));
+    e.on_applied(JINX, Ok(()));
+    let mut settings = e.settings().clone();
+    settings.set_groups([vec![JINX], vec![], vec![]]);
+    let effects = e.set_settings(settings, true, at(3));
+    assert!(applies(&serve(&mut e, effects, at(3))).is_empty());
+    let runes = e.view().runes.unwrap();
+    assert_eq!((runes.source.as_str(), runes.applied), ("ai", true));
+}
+
+#[test]
+fn applied_is_only_said_of_the_page_on_screen() {
+    let mut e = engine(true, false);
+    let version = rune_version(&drive(&mut e, &final_draft(JINX), at(0))).unwrap();
+    assert_eq!(applies(&e.apply_now()).len(), 1, "before Claude answers");
+    e.on_applied(JINX, Ok(()));
+    assert!(e.view().runes.unwrap().applied);
+    let advice = RuneAdvice {
+        page: common::page(8021),
+        spells: [4, 7],
+        reason: "r".into(),
+    };
+    e.on_rune_advice(version, Ok(advice), at(2));
+    let runes = e.view().runes.unwrap();
+    assert_eq!((runes.source.as_str(), runes.applied), ("ai", false));
+    e.apply_now();
+    e.on_applied(JINX, Ok(()));
+    assert!(e.view().runes.unwrap().applied);
+}
