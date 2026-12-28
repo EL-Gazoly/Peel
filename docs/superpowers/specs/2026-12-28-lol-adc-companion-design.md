@@ -137,6 +137,29 @@ Intended later:
 - Top and mid: the same balance, plus a tank if the team lacks frontline.
 - Support: the ADC plan reversed. The player picks from support groups and gets suggestions for their ADC.
 
+## Dark mode and contrast
+
+- The app is dark mode, and comfortable to look at for hours.
+- Define all colours in one token file. A test computes the WCAG contrast ratio for every text, icon and control
+  pair used, in all states, and fails below the minimum.
+- Minimums: normal text 7:1 where it is read at a glance (strip, picks, runes, items), 4.5:1 elsewhere;
+  large text, icons, borders of controls and focus marks 3:1.
+- No pure black or pure white: dark grey backgrounds, off-white text, body text no higher than about 15:1.
+- Colour is never the only signal; pair it with an icon or word.
+- The strip has a solid enough background that its ratios hold over any game scene.
+
+## Game assets: download once, cache
+
+- Champion, item, rune and spell names, images and descriptions come from Riot Data Dragon. None are committed
+  to the repo or bundled in the installer.
+- On first run, download them, convert images to WebP and cache on disk. Check the latest version at startup;
+  download again only when the patch changes, then delete the old cache.
+- Ability details for a champion are fetched when first needed and cached.
+- If offline or a download fails, keep using the previous cache. Never leave a half-written cache in use.
+- Load only the images on screen into memory.
+- Measured on patch 16.24.1: champion, Summoner's Rift item, rune and spell icons are about 8.5 MB as PNG and
+  1.7 MB as WebP (quality 85).
+
 ## Data and services
 
 - Champion select: League client's local interface (not officially supported by Riot for outside apps).
