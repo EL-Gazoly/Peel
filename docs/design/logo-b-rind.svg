@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!-- Rind: one peeled strip that spells P and curls round the core it protects. -->
+  <rect width="1024" height="1024" rx="224" fill="#121820"/>
+  <path d="M320 852V420c0-134 96-236 224-236s224 96 224 222-90 222-224 222c-42 0-70-6-98-20"
+        fill="none" stroke="#c8a050" stroke-width="112" stroke-linecap="round"/>
+  <circle cx="544" cy="408" r="68" fill="#5fd0c4"/>
+</svg>

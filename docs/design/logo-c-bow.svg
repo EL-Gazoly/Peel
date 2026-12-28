@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!-- Bow: a prow that parts what comes, with the carry sheltered behind it. -->
+  <rect width="1024" height="1024" rx="224" fill="#121820"/>
+  <path d="M196 588L512 236l316 352" fill="none" stroke="#c8a050" stroke-width="128" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="512" cy="712" r="120" fill="#5fd0c4"/>
+</svg>

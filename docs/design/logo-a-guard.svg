@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!-- Guard: the support's arc stands between the carry and what comes at them. -->
+  <rect width="1024" height="1024" rx="224" fill="#121820"/>
+  <path d="M492 172a340 340 0 1 1 0 680" fill="none" stroke="#c8a050" stroke-width="112" stroke-linecap="round"/>
+  <path d="M388 372l140 140-140 140-140-140z" fill="#5fd0c4"/>
+</svg>
