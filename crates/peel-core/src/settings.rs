@@ -21,11 +21,18 @@ pub struct Switches {
     pub recall: bool,
     pub timers: bool,
     pub jungle: bool,
+    /// Note the game for the review afterwards. Nothing is shown during the game.
+    pub review: bool,
 }
 
 impl Switches {
     /// Whether anything needs the game to be read at all.
     pub fn any(&self) -> bool {
+        self.review || self.advises()
+    }
+
+    /// Whether anything is shown during a game.
+    pub fn advises(&self) -> bool {
         self.items
             || self.plan
             || self.watch_out
@@ -59,6 +66,10 @@ pub struct Settings {
     pub live: Switches,
     /// Where the player dragged the strip, in logical pixels.
     pub strip_at: Option<(f64, f64)>,
+    /// Wait in the background from login and show at champion select.
+    pub open_with_league: bool,
+    /// Group moves the player said no to, as (up, down).
+    pub declined: Vec<(u32, u32)>,
 }
 
 impl Default for Settings {
@@ -78,6 +89,8 @@ impl Default for Settings {
             overwrite_page: None,
             live: Switches::default(),
             strip_at: None,
+            open_with_league: true,
+            declined: Vec::new(),
         }
     }
 }

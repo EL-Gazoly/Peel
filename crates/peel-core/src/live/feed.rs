@@ -62,6 +62,8 @@ pub struct Event {
     pub killer: String,
     /// "Fire", "Elder" and so on, for dragons.
     pub dragon: String,
+    /// "Win" or "Lose", on the event that ends the game.
+    pub result: String,
 }
 
 impl Game {
@@ -187,6 +189,7 @@ pub fn parse(json: &str) -> Option<Game> {
                 time: e["EventTime"].as_f64().unwrap_or(0.0),
                 killer: text(&e["KillerName"]),
                 dragon: text(&e["DragonType"]),
+                result: text(&e["Result"]),
             })
             .collect(),
     })

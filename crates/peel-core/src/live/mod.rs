@@ -39,6 +39,8 @@ const START: f64 = 90.0;
 /// The longest next-item line the narrowest strip shows in its larger type.
 const NEXT_LINE: usize = 40;
 const STRIP_ALERTS: usize = 2;
+/// Items the review looks at.
+const FOLLOWED: usize = 4;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Effect {
@@ -334,7 +336,7 @@ impl Session {
         };
         let mut effects = Vec::new();
         // Recall advice also needs to know what the player is saving for.
-        let items = (self.switches.items || self.switches.recall)
+        let items = (self.switches.items || self.switches.recall || self.switches.review)
             .then(|| self.items_query(&matchup))
             .flatten();
         let lane = self
@@ -613,9 +615,25 @@ impl Session {
             .collect()
     }
 
-    /// `None` when every live switch is off.
+    /// The game as last seen, if it is one the review covers.
+    pub fn reviewable(&self) -> Option<&Game> {
+        (self.switches.review && self.quiet().is_none())
+            .then_some(self.game.as_ref())
+            .flatten()
+    }
+
+    /// How many of the first four items on the list were bought, for the review.
+    pub fn items_followed(&self) -> Option<(u32, u32)> {
+        self.reviewable()?;
+        let steps = self.build()?.steps;
+        let first = steps.iter().take(FOLLOWED);
+        let listed = first.clone().count() as u32;
+        (listed > 0).then(|| (first.filter(|s| s.owned).count() as u32, listed))
+    }
+
+    /// `None` when nothing is to be shown during the game.
     pub fn view(&self) -> Option<LiveView> {
-        if !self.switches.any() {
+        if !self.switches.advises() {
             return None;
         }
         let mut view = LiveView {

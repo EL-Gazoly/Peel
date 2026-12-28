@@ -22,6 +22,7 @@ const ALL: Switches = Switches {
     recall: true,
     timers: true,
     jungle: true,
+    review: false,
 };
 
 fn book() -> ItemBook {

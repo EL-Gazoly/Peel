@@ -24,6 +24,7 @@ const ALL: Switches = Switches {
     recall: true,
     timers: true,
     jungle: true,
+    review: false,
 };
 
 fn session(switches: Switches, has_ai: bool) -> Session {
@@ -215,4 +216,22 @@ fn recall_advice_knows_the_next_item_with_the_item_list_off() {
         "{:?}",
         view.alerts
     );
+}
+
+#[test]
+fn the_review_switch_reads_the_game_but_shows_no_advice() {
+    let switches = Switches {
+        review: true,
+        ..Switches::default()
+    };
+    assert!(switches.any() && !switches.advises());
+    let mut s = session(switches, true);
+    s.on_feed(Some(parsed(&game(1500.0))));
+    let effects = serve(&mut s);
+    assert!(effects.is_empty(), "no Claude request: {effects:?}");
+    assert!(s.view().is_none());
+    assert_eq!(s.items_followed(), Some((0, 4)));
+    let mut off = session(Switches::default(), false);
+    off.on_feed(Some(parsed(&game(1500.0))));
+    assert_eq!(off.items_followed(), None);
 }

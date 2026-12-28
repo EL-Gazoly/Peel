@@ -760,7 +760,7 @@ impl Engine {
     }
 }
 
-fn matchups_query(champion: &str, position: &str) -> Query {
+pub(crate) fn matchups_query(champion: &str, position: &str) -> Query {
     // The opponent only picks which guide page comes back; the list of all
     // opponents is the same, so one fixed name keeps the cache small.
     let opponent = match (position, champion) {

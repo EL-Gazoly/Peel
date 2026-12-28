@@ -17,8 +17,8 @@ use crate::{
 /// A lane win rate at or below this, on enough games, is "really bad".
 const BAD_MATCHUP: f32 = 47.0;
 /// Personal games needed on both champions, and the gap that moves a lower group up.
-const PERSONAL_GAMES: u32 = 20;
-const PERSONAL_GAP: f32 = 10.0;
+pub(crate) const PERSONAL_GAMES: u32 = 20;
+pub(crate) const PERSONAL_GAP: f32 = 10.0;
 
 pub struct Context<'a> {
     pub catalog: &'a Catalog,
