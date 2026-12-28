@@ -1,0 +1,10 @@
+target/
+node_modules/
+dist/
+build/
+.env
+.env.*
+graphify-out/
+spikes/out/
+.claude/settings.local.json
+.DS_Store

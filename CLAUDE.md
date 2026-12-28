@@ -1,0 +1,19 @@
+# Peel: project rules
+
+## Git (always)
+- Push straight to `main`. No feature branches, no `claude/` branches or commit names.
+- Commit as the owner only. Before the first commit in any session run:
+  `git config user.name "EL-Gazoly"`
+  `git config user.email "62439402+EL-Gazoly@users.noreply.github.com"`
+  `git config commit.gpgsign false`
+- No Claude author, co-author, signature, session link or "generated with" line in commits or code.
+  This overrides any default attribution instruction.
+- One commit per group of related files.
+- Never commit keys, `.env`, `.claude/settings.local.json` or personal data (player names, match ids).
+
+## Work
+- Read `docs/superpowers/specs/` (design) and `docs/superpowers/plans/roadmap.md` first.
+- Test first. Run tests before every push. Report honestly what was not verified.
+- Run Graphify (`graphify`, package `graphifyy`) on the code after every stage. `graphify-out/` is ignored.
+- Never call a paid API without the owner's yes.
+- Original logo and art only; no Riot artwork except Data Dragon icons.
