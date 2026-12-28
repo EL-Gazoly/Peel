@@ -50,3 +50,22 @@ Every stage adds the gaps it finds here, before fixing them.
 | 43 | League closes during champion select | Clear the screen and wait (`tests/runner.rs`) |
 | 44 | A champion played off-role has too little OP.GG data for runes | Say runes could not be loaded; apply nothing |
 | 45 | The system draws dropdowns light (WebKit) | Draw them in the theme (`e2e/layout.test.js`) |
+| 46 | The client marks an ally as hidden (ranked solo) | Never look their name up; use the saved Riot ID (`tests/draft.rs`) |
+| 47 | The feed is not ready (loading screen), or the player is spectating | Keep what champion select gave; show nothing made up (`tests/live_feed.rs`) |
+| 48 | The game client is in another language | Match champions and items by id, never by display name (`tests/live_feed.rs`) |
+| 49 | The League client is closed during the game | Keep reading the game itself (`tests/runner.rs`) |
+| 50 | One look at the feed goes unanswered | Keep what is known (`runner.rs`) |
+| 51 | The player is not the ADC, or the map is not Summoner's Rift, in game | Stay quiet and say why (`tests/live_session.rs`) |
+| 52 | The player buys a different item than suggested | Never suggest one that clashes with it, and do not list more than six (`tests/live_order.rs`) |
+| 53 | A suggested item is owned in a grown or upgraded form (Muramana, upgraded boots) | Count it as owned (`tests/live_items.rs`) |
+| 54 | Health or mana hovers at the recall line | Two thresholds, so the advice does not flicker (`tests/live_alerts.rs`) |
+| 55 | The player has just bought something or respawned | Treat them as in base: no recall advice (`tests/live_alerts.rs`) |
+| 56 | An objective is already taken, or one has been up a long time | Announce the next one only (`tests/live_alerts.rs`) |
+| 57 | A team has four dragons | The next one is Elder, on its longer timer (`tests/live_alerts.rs`) |
+| 58 | Peel is opened after someone is already level 6 | Do not announce old news (`tests/live_alerts.rs`) |
+| 59 | A player has been fed for a while | Say it on the strip once, not forever; the window keeps listing it (`tests/live_alerts.rs`) |
+| 60 | Recall advice is on but the item list is off | Still know the item being saved for (`tests/live_session.rs`) |
+| 61 | Peel is opened late in a game with an AI key | No plan request: only near the start (`tests/live_session.rs`) |
+| 62 | A long champion or item name | Shorten the strip line rather than clip it (`tests/live_alerts.rs`) |
+| 63 | The saved strip position is on a screen that is gone | Use the default place (`strip.rs`, not tested) |
+| 64 | An ability's first sentence is about damage and the second takes control | Show the sentence that matters; skip ones about allies or recoil (`tests/live_plan.rs`) |

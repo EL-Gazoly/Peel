@@ -80,6 +80,36 @@ Also still worth running: check 3 above (response times).
 ### 9. Windows
 Repeat 6 and 7 on Windows. If League is not in `C:\Riot Games`, set `PEEL_LOCKFILE`.
 
+## Stage 3: live help
+Read `riot-policy.md` first: turning live help on risks your account. None of this has seen a real game.
+Everything is off until you turn it on in **Settings → Live help**. A Practice Tool game covers most of it.
+
+### 10. Strip
+- [ ] **Test strip** shows over full-screen League (check 4 above), and clicks go to the game.
+- [ ] It is about 88 points tall (on the Linux test display it came out taller).
+- [ ] **Move strip**, drag it, **Lock strip**: it stays there next game.
+- [ ] With the strip switch on, it opens by itself in a game, is invisible while there is nothing to say, and closes after.
+
+### 11. In a game (free without a key)
+- [ ] With every switch off, the window says live help is off.
+- [ ] Loading screen: game plan and watch-out card already there.
+- [ ] The next item and its price match the shop; a bought item is ticked off; a different item of your own is respected.
+- [ ] Recall advice never appears while dead or in the fountain, and is not nagging.
+- [ ] **Timers.** The spawn times are from memory, not from Riot: check dragon 5:00 (then +5:00), grubs 8:00,
+      herald 15:00, baron 20:00 (then +6:00), elder +6:00. Tell a session which are wrong (`live/alerts.rs`).
+- [ ] Grubs: after killing them, check the timer stops mentioning them (the event name `HordeKill` is not in
+      Riot's published sample).
+- [ ] Fed players and item changes (anti-heal, Guardian Angel, Maw) look sensible.
+- [ ] Close the League client during a game (if you use that option): Peel keeps going.
+- [ ] Memory and CPU with live help on (check 5 above).
+
+### 12. Claude game plan (spends money, only if you want it)
+With a key saved and the game plan switch on, one request is made at the start of each game.
+- [ ] The plan is replaced by "Claude's plan" within a few seconds and reads sensibly.
+
+### Spoken alerts
+Not built. They are only needed if check 10 fails in both full screen and Borderless. Tell a session if so.
+
 ## Installers
 GitHub → Actions → latest `build` run → Artifacts (`peel-macOS`, `peel-Windows`). They are not signed:
 on a Mac, open it with right-click → Open (or System Settings → Privacy & Security → Open Anyway);

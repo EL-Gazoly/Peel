@@ -67,3 +67,22 @@
 - Preview scenes draw letter placeholders (no Riot images are committed). Check layouts with real icons too,
   e.g. by serving the local Data Dragon cache for `/img/`.
 
+
+## Stage 3: live game (2026-12-28)
+
+**Done**
+- `peel-core/src/live/`: feed, items, item order, watch-out abilities, game plan, alerts, and a `Session`
+  state machine like the champion select engine. Eight switches, all off by default.
+- App: strip that opens and closes with the game and can be dragged; game screen; live settings with the risk
+  warning and Riot's notice.
+- Riot policy read and recorded: `riot-policy.md`. Plan: `plans/2026-12-28-peel-stage-3-live.md`.
+  Results: `stage-3.md`.
+
+**Not verified:** `owner-checks.md`, checks 10 to 12. No real game.
+
+**For the next stage**
+- Post-game review can read `live::Session`; it is cleared at game end, so take what is needed before that.
+- Data Dragon champion ability files are cached under `assets/<patch>/champion/`.
+- Linux app builds need `libwebkit2gtk-4.1-dev` and friends (installed by hand in each container).
+- Styling is still the stage 2 look (the owner will pick a new one); live components are in
+  `app/src/lib/live/` with little CSS of their own.
