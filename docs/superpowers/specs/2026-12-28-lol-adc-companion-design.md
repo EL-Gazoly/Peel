@@ -168,6 +168,23 @@ Intended later:
   the grid, shared edges aligned, no overlap, no clipped text, scrolling only below the minimum size.
 - Also inspect screenshots by eye before calling a screen done.
 
+## Type scale
+
+Only these sizes, defined as tokens. Line heights sit on the 4-point step. Sizes in points.
+
+| Token | Size / line | Weight | Use |
+|---|---|---|---|
+| display | 32 / 40 | 700 | The pick |
+| title | 24 / 32 | 600 | Screen titles, next item on the strip |
+| heading | 20 / 28 | 600 | Panel headings |
+| body-large | 16 / 24 | 500 | Strip lines, runes, items |
+| body | 14 / 20 | 400 | Explanations |
+| caption | 12 / 16 | 500 | Labels and freshness only; never on the strip |
+
+- Nothing below 12. Numbers use tabular figures so timers and gold do not jump.
+- A text-size setting and screen density scale the whole set together, keeping the grid.
+- The alignment tests fail on any size outside this scale.
+
 ## Logical gaps
 
 Expected behaviour is in `logic-gaps.md`. Each row needs a test. Every stage looks for more: run the flows
