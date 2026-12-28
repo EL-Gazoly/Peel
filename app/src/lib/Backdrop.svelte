@@ -16,9 +16,13 @@
 {/if}
 
 <style>
+  /* Scrolls with the page: a layer fixed to the window costs about 30 MB in WebKit. */
   .backdrop {
-    position: fixed;
-    inset: 0;
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: min(100%, 100vh);
     z-index: -1;
     pointer-events: none;
   }
