@@ -69,3 +69,18 @@ Every stage adds the gaps it finds here, before fixing them.
 | 62 | A long champion or item name | Shorten the strip line rather than clip it (`tests/live_alerts.rs`) |
 | 63 | The saved strip position is on a screen that is gone | Use the default place (`strip.rs`, not tested) |
 | 64 | An ability's first sentence is about damage and the second takes control | Show the sentence that matters; skip ones about allies or recoil (`tests/live_plan.rs`) |
+| 65 | The game runs other rules on the same map (Swiftplay) | Show no objective timers (`tests/live_alerts.rs`) |
+| 66 | The window is closed with "open with League" on | Stay, without a window, and show again at champion select; off: quit (`tests/presence.rs`) |
+| 67 | Peel is started while it is already waiting in the background | Bring the window forward, not a second Peel (single-instance plugin, not tested) |
+| 68 | The same game is seen twice (reconnect, restart) | Keep one review (`tests/review.rs`) |
+| 69 | A remake or a game under five minutes | No review (`tests/review.rs`) |
+| 70 | The end of the game is never seen | Review it with "Result not seen" (`tests/review.rs`) |
+| 71 | Peel is opened after champion select | The review says nothing about the pick or runes (`tests/review.rs`) |
+| 72 | A review in a game Peel does not help with | None (`tests/live_session.rs`) |
+| 73 | Only the review is switched on | Show nothing during the game, open no strip, ask Claude nothing (`tests/live_session.rs`) |
+| 74 | The player says no to a group move | Do not offer that pair again (`tests/helper.rs`) |
+| 75 | The answer to an earlier lookup arrives late | Drop it (`tests/lookup.rs`) |
+| 76 | A lookup against a support, or with too few games | Say there is no number; label the advice as reasoning (`tests/lookup.rs`) |
+| 77 | Champion select starts while the lookup box is open | Go to champion select (`App.svelte`, not tested) |
+| 78 | The saved reviews file is damaged | Keep it as `reviews.json.broken`, start afresh and say so (`tests/review.rs`) |
+| 79 | Linux draws a fixed-size window at least 200 high | Give the strip both size limits so it is 88 high (`strip.rs`, measured) |

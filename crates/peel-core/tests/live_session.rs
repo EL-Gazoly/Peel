@@ -235,3 +235,17 @@ fn the_review_switch_reads_the_game_but_shows_no_advice() {
     off.on_feed(Some(parsed(&game(1500.0))));
     assert_eq!(off.items_followed(), None);
 }
+
+#[test]
+fn no_review_of_a_game_peel_does_not_help_with() {
+    let switches = Switches {
+        review: true,
+        ..Switches::default()
+    };
+    let mut s = session(switches, false);
+    let mut g = game(1500.0);
+    g["gameData"]["mapNumber"] = json!(12);
+    s.on_feed(Some(parsed(&g)));
+    serve(&mut s);
+    assert!(s.reviewable().is_none() && s.items_followed().is_none());
+}
