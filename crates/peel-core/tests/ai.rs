@@ -133,3 +133,19 @@ async fn a_slow_answer_times_out() {
     let error = advisor.pick(&pick_request()).await.unwrap_err();
     assert!(error.contains("too long"), "{error}");
 }
+
+#[tokio::test]
+async fn a_game_plan_comes_back_as_a_few_lines() {
+    let lines: Vec<String> = (1..9).map(|i| format!("Line {i}")).collect();
+    let server = answering(
+        200,
+        message("end_turn", &json!({"lines": lines}).to_string()),
+    )
+    .await;
+    let plan = advisor(&server, "claude-sonnet-5-6")
+        .plan("Jinx and Thresh against Caitlyn and Lux")
+        .await
+        .unwrap();
+    assert_eq!(plan.len(), 5);
+    assert_eq!(plan[0], "Line 1");
+}

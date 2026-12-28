@@ -44,6 +44,8 @@ pub struct RuneAdvice {
     pub reason: String,
 }
 
+const PLAN_LINES: usize = 5;
+
 const SYSTEM: &str = "You advise a League of Legends ADC player during champion select. \
 Use the numbers given; they are newer than what you remember. Where numbers are missing, reason from \
 what the champions do (range, poke, all-in, crowd control, escapes, power spikes) and say how the lane \
@@ -80,6 +82,24 @@ impl Advisor {
             "reason": {"type": "string"},
         }));
         self.ask(&request.context, schema).await
+    }
+
+    /// A short plan for the game about to start.
+    pub async fn plan(&self, context: &str) -> Result<Vec<String>, String> {
+        #[derive(Deserialize)]
+        struct Answer {
+            lines: Vec<String>,
+        }
+        let schema = object(json!({
+            "lines": {"type": "array", "items": {"type": "string"}},
+        }));
+        let mut answer: Answer = self.ask(context, schema).await?;
+        answer.lines.retain(|l| !l.trim().is_empty());
+        answer.lines.truncate(PLAN_LINES);
+        if answer.lines.is_empty() {
+            return Err("Claude sent no plan".into());
+        }
+        Ok(answer.lines)
     }
 
     pub async fn runes(&self, request: &RuneRequest) -> Result<RuneAdvice, String> {
