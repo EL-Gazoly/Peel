@@ -117,6 +117,16 @@ test("champion select uses one, two, then three columns with shared edges", asyn
   assert.equal(three.support.x + three.support.w, three.lane.x + three.lane.w, "shared right");
 });
 
+test("the four bot lane pictures and names line up", async () => {
+  for (const width of WIDTHS.slice(2)) {
+    const { boxes, lines } = await measure("?scene=select", width, 900);
+    const pictures = boxes.filter((b) => b.name.startsWith("span") && b.w === 48 && b.y < 200);
+    assert.equal(pictures.length, 4);
+    assert.equal(new Set(pictures.map((p) => p.y)).size, 1, "pictures");
+    assert.deepEqual([...new Set(lines.filter((l) => l.name.startsWith("li") && l.w === 96).map((l) => l.h))].length, 1, "labels wrap unevenly");
+  }
+});
+
 test("strip", async () => {
   const page = await measure("#strip", 520, 88);
   checkCommon(page);

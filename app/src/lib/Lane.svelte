@@ -11,7 +11,7 @@
     ["Your ADC", view.pick.best?.champion ?? null],
     view.lane.my_support
       ? ["Your support", view.lane.my_support]
-      : ["Suggested support", view.support.suggestions[0]?.champion ?? null],
+      : ["Suggestion", view.support.suggestions[0]?.champion ?? null],
   ]);
   const theirs = $derived<[string, Champ | null][]>([
     ["Their ADC", view.lane.enemy_adc],
