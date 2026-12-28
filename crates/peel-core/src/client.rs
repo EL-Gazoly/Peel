@@ -4,6 +4,7 @@ use reqwest::Method;
 use serde::Serialize;
 use serde_json::{json, Value};
 
+use crate::mode::Mode;
 use crate::{
     draft::{parse_session, Draft},
     lcu::{loopback_client, LcuError},
@@ -109,17 +110,23 @@ impl League {
         }
     }
 
-    /// The client's phase and the map of the lobby or game.
-    pub async fn game(&self) -> Result<(String, Option<u32>), LcuError> {
+    /// The client's phase and the kind of game of the lobby or game.
+    pub async fn game(&self) -> Result<(String, Mode), LcuError> {
         let Some(session) = self.get("/lol-gameflow/v1/session").await? else {
-            return Ok(("None".into(), None));
+            return Ok(("None".into(), Mode::default()));
         };
         Ok((
             session["phase"].as_str().unwrap_or("None").to_owned(),
-            session["map"]["id"]
-                .as_u64()
-                .and_then(|id| u32::try_from(id).ok())
-                .filter(|&id| id > 0),
+            Mode::of(
+                session["map"]["id"]
+                    .as_u64()
+                    .and_then(|id| u32::try_from(id).ok())
+                    .filter(|&id| id > 0),
+                session["gameData"]["queue"]["gameMode"]
+                    .as_str()
+                    .or(session["map"]["gameMode"].as_str())
+                    .unwrap_or_default(),
+            ),
         ))
     }
 

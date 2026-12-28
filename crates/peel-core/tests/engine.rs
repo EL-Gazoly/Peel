@@ -7,6 +7,7 @@ use peel_core::{
     draft::Draft,
     engine::{Effect, Engine},
     live::{abilities, items::ItemBook},
+    mode::Mode,
     settings::Settings,
     stats::{Data, ItemBuild, Query},
     traits::Traits,
@@ -124,7 +125,7 @@ fn another_role_or_mode_stays_quiet_and_says_why() {
     assert!(v.status == "quiet" && v.message.unwrap().contains("jungle"));
 
     let mut e = engine(true, true);
-    e.set_game("ChampSelect", Some(12), at(0));
+    e.set_game("ChampSelect", Mode::Other, at(0));
     assert!(drive(&mut e, &draft(0, 0, &[]), at(0)).is_empty());
     assert!(e.view().message.unwrap().contains("Summoner's Rift"));
 }
@@ -132,7 +133,7 @@ fn another_role_or_mode_stays_quiet_and_says_why() {
 #[test]
 fn a_game_already_running_is_reported_without_a_champion_select() {
     let mut e = engine(false, false);
-    e.set_game("InProgress", Some(11), at(0));
+    e.set_game("InProgress", Mode::Rift, at(0));
     assert_eq!(e.view().status, "in_game");
 }
 

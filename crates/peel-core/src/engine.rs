@@ -17,6 +17,7 @@ use crate::{
         items::ItemBook,
         order, plan, WatchView,
     },
+    mode::{Mode, ARAM_POSITION},
     picks::{self, Ranked},
     role::ADC,
     runes::{self, RunePage, SHARDS},
@@ -34,7 +35,11 @@ use crate::{
 const RUNE_DEADLINE: Duration = Duration::from_secs(8);
 /// Support champions looked up in detail.
 const POOL_LOOKUPS: usize = 10;
-const SUMMONERS_RIFT: u32 = 11;
+/// On the Howling Abyss champions are swapped from the bench: wait this long
+/// before writing runes, so that a swap is not followed by two writes.
+const SETTLE: Duration = Duration::from_secs(3);
+/// Never offered in Mayhem.
+const EXHAUST: u32 = 3;
 /// Items shown in the build order.
 const SHOWN_ITEMS: usize = 6;
 
@@ -145,7 +150,7 @@ pub struct Engine {
     stale: bool,
     draft: Option<Draft>,
     phase: String,
-    map: Option<u32>,
+    mode: Mode,
     fix: Correction,
     pick: Asked<PickAdvice>,
     rune: Asked<RuneAdvice>,
@@ -184,7 +189,7 @@ impl Engine {
             stale: false,
             draft: None,
             phase: String::new(),
-            map: None,
+            mode: Mode::Rift,
             fix: Correction::default(),
             pick: Asked::default(),
             rune: Asked::default(),
@@ -258,10 +263,10 @@ impl Engine {
         self.advance(now)
     }
 
-    /// The client's game phase ("ChampSelect", "InProgress", ...) and map.
-    pub fn set_game(&mut self, phase: &str, map: Option<u32>, now: Duration) -> Vec<Effect> {
+    /// The client's game phase ("ChampSelect", "InProgress", ...) and kind of game.
+    pub fn set_game(&mut self, phase: &str, mode: Mode, now: Duration) -> Vec<Effect> {
         self.phase = phase.to_owned();
-        self.map = map;
+        self.mode = mode;
         self.advance(now)
     }
 
@@ -371,7 +376,7 @@ impl Engine {
     fn item_stats(&self, champion: u32) -> Option<&ItemBuild> {
         self.facts.items(&Query::Items {
             champion: self.name(champion)?,
-            position: ADC.stats_position.into(),
+            position: self.position().into(),
         })
     }
 
@@ -495,8 +500,11 @@ Items you may use: {}.
 
     /// Why nothing is suggested, if the game is not one Peel helps with.
     fn quiet(&self) -> Option<String> {
-        if self.map.is_some_and(|m| m != SUMMONERS_RIFT) {
-            return Some("Peel only helps on Summoner's Rift.".into());
+        if self.mode == Mode::Other {
+            return Some("Peel only helps on Summoner's Rift and the Howling Abyss.".into());
+        }
+        if self.mode.abyss() {
+            return None;
         }
         let position = self.my_player()?.position.clone()?;
         (position != ADC.position).then(|| {
@@ -530,10 +538,26 @@ Items you may use: {}.
         self.champion(id).map(|c| c.name.clone())
     }
 
+    /// Which statistics this game's champion is looked up in.
+    fn position(&self) -> &'static str {
+        if self.mode.abyss() {
+            ARAM_POSITION
+        } else {
+            ADC.stats_position
+        }
+    }
+
+    fn my_champion(&self) -> Option<u32> {
+        self.my_player()?.champion_id
+    }
+
     fn lane(&self) -> Lane {
-        self.draft.as_ref().map_or_else(Lane::default, |d| {
-            lane::guess(&d.theirs, &self.catalog, &self.traits, &self.fix)
-        })
+        self.draft
+            .as_ref()
+            .filter(|_| !self.mode.abyss())
+            .map_or_else(Lane::default, |d| {
+                lane::guess(&d.theirs, &self.catalog, &self.traits, &self.fix)
+            })
     }
 
     fn support_id(&self) -> Option<String> {
@@ -583,6 +607,9 @@ Items you may use: {}.
 
     /// Everything the current draft needs that has not been asked for yet.
     fn wanted(&self) -> Vec<Query> {
+        if self.mode.abyss() {
+            return self.wanted_abyss();
+        }
         let mut wanted = Vec::new();
         for id in [self.me.clone(), self.support_id()].into_iter().flatten() {
             wanted.push(Query::Pool {
@@ -659,11 +686,42 @@ Items you may use: {}.
         wanted
     }
 
+    fn wanted_abyss(&self) -> Vec<Query> {
+        let mine = self.my_champion();
+        let bench = self.draft.iter().flat_map(|d| &d.bench).copied();
+        let mut wanted: Vec<Query> = mine
+            .into_iter()
+            .chain(bench)
+            .filter_map(|id| self.name(id))
+            .map(|champion| Query::AramRecord { champion })
+            .collect();
+        let Some(id) = mine else {
+            return wanted;
+        };
+        if let Some(champion) = self.name(id) {
+            let position = ARAM_POSITION.to_owned();
+            wanted.push(Query::Build {
+                champion: champion.clone(),
+                position: position.clone(),
+            });
+            wanted.push(Query::Items {
+                champion: champion.clone(),
+                position: position.clone(),
+            });
+            wanted.push(Query::Skills { champion, position });
+        }
+        if self.mode == Mode::Mayhem {
+            wanted.push(Query::Augments { champion_id: id });
+        }
+        wanted
+    }
+
     /// The champion the screen is about: the player's, or else the best suggestion.
     fn focus(&self) -> Option<u32> {
-        self.my_player()
-            .and_then(|p| p.champion_id)
-            .or_else(|| self.pick_view().best.map(|c| c.champion.id))
+        self.my_champion().or_else(|| {
+            let suggested = || self.pick_view().best.map(|c| c.champion.id);
+            (!self.mode.abyss()).then(suggested).flatten()
+        })
     }
 
     fn enemies(&self) -> Vec<u32> {
@@ -713,6 +771,13 @@ Items you may use: {}.
             }
         }
         effects.extend(self.wanted_abilities());
+        // No paid questions on the Howling Abyss, and Mayhem has no rune page.
+        if self.mode.abyss() {
+            if self.mode == Mode::Aram {
+                effects.extend(self.advance_runes(now, false));
+            }
+            return effects;
+        }
         // What only the screen shows does not hold up a question.
         let waiting_for_numbers = self.requested.iter().any(|q| {
             !matches!(
@@ -790,12 +855,16 @@ Items you may use: {}.
     }
 
     fn advance_runes(&mut self, now: Duration, waiting_for_numbers: bool) -> Vec<Effect> {
+        let abyss = self.mode.abyss();
+        let has_ai = self.has_ai && !abyss;
         let Some((champion, locked)) = self
             .my_player()
             .and_then(|p| Some((p.champion_id?, p.locked)))
         else {
             return Vec::new();
         };
+        // Nobody locks in on the Howling Abyss.
+        let locked = locked || abyss;
         if self.runes.champion != Some(champion) {
             // A new champion, by pick or trade: start again.
             self.runes = Runes {
@@ -808,7 +877,8 @@ Items you may use: {}.
         let Some(draft) = self.draft.as_ref() else {
             return Vec::new();
         };
-        let everyone_in = draft.phase == "FINALIZATION"
+        let everyone_in = abyss
+            || draft.phase == "FINALIZATION"
             || (draft.mine.iter().all(|p| p.locked)
                 && draft.theirs.len() == draft.mine.len()
                 && draft.theirs.iter().all(|p| p.champion_id.is_some()));
@@ -824,7 +894,7 @@ Items you may use: {}.
 
         let mut effects = Vec::new();
         let pages = self.allowed_pages();
-        if self.has_ai && locked && !self.runes.frozen {
+        if has_ai && locked && !self.runes.frozen {
             let lane = self.lane();
             self.rune.turn_to(Subject {
                 champions: vec![champion],
@@ -852,7 +922,13 @@ Items you may use: {}.
         if let Some(since) = self.runes.last_lock {
             let answered = self.rune.answer.is_some()
                 || (self.asked_runes == self.rune.version && !self.rune.waiting);
-            if !self.has_ai || answered || now.saturating_sub(since) >= RUNE_DEADLINE {
+            let waited = now.saturating_sub(since);
+            let settled = if abyss {
+                waited >= SETTLE
+            } else {
+                !has_ai || answered || waited >= RUNE_DEADLINE
+            };
+            if settled {
                 self.runes.frozen = true;
             }
         }
@@ -883,7 +959,7 @@ Items you may use: {}.
             .facts
             .pages(&Query::Build {
                 champion: name.clone(),
-                position: ADC.stats_position.into(),
+                position: self.position().into(),
             })
             .unwrap_or_default()
             .to_vec();
@@ -1039,6 +1115,26 @@ Items you may use: {}.
     }
 }
 
+/// Whether to take something off the bench; nothing without both numbers.
+fn bench_verdict(pick: &PickView) -> Option<Verdict> {
+    let (mine, top) = (pick.best.as_ref()?, pick.others.first()?);
+    let (have, offered) = (mine.win_rate?, top.win_rate?);
+    // The source rounds to whole percents.
+    Some(if offered >= have + 0.5 {
+        Verdict {
+            title: format!("Swap for {}", top.champion.name),
+            why: Some(format!(
+                "It wins {offered:.0}% of ARAM games, yours {have:.0}%."
+            )),
+        }
+    } else {
+        Verdict {
+            title: format!("Keep {}", mine.champion.name),
+            why: Some("Nothing on the bench wins more often.".into()),
+        }
+    })
+}
+
 pub(crate) fn matchups_query(champion: &str, position: &str) -> Query {
     // The opponent only picks which guide page comes back; the list of all
     // opponents is the same, so one fixed name keeps the cache small.
@@ -1091,8 +1187,11 @@ impl Engine {
             return view;
         }
         view.status = "select".into();
+        view.mode = self.mode.name().into();
         view.art = self.skin_art();
-        if !self.has_ai {
+        if self.mode.abyss() {
+            // Claude is not asked here, so a missing key is nothing to report.
+        } else if !self.has_ai {
             view.notices
                 .push("No Anthropic key: advice comes from data and rules only.".into());
         } else if let Some(why) = &self.ai_error {
@@ -1115,11 +1214,25 @@ impl Engine {
                 .push("Runes could not be loaded from OP.GG.".into());
         }
         view.lane = self.lane_view();
-        view.pick = self.pick_view();
-        view.support = self.support_view();
+        if self.mode.abyss() {
+            view.pick = self.abyss_pick();
+            view.verdict = bench_verdict(&view.pick);
+        } else {
+            view.pick = self.pick_view();
+            view.support = self.support_view();
+        }
+        if self.mode == Mode::Mayhem {
+            view.spells = self.mayhem_spells();
+            view.augments = self
+                .facts
+                .augments(self.my_champion().unwrap_or_default())
+                .to_vec();
+        }
         view.runes = self.runes_view();
         view.team = self.team_view();
-        (view.verdict, view.plan) = self.plan_view();
+        if !self.mode.abyss() {
+            (view.verdict, view.plan) = self.plan_view();
+        }
         view.watch_out = self.watch_view();
         view.build = self.build_view();
         view.damage = self.damage_split();
@@ -1330,7 +1443,7 @@ impl Engine {
     fn build_view(&self) -> Option<BuildView> {
         let id = self.focus()?;
         let champion = self.champion(id)?;
-        let query = |name: &str| (name.to_owned(), ADC.stats_position.to_owned());
+        let query = |name: &str| (name.to_owned(), self.position().to_owned());
         let (name, position) = query(&champion.name);
         let items = self.facts.items(&Query::Items {
             champion: name.clone(),
@@ -1349,6 +1462,8 @@ impl Engine {
         let threats = match chosen {
             // Claude has seen the enemy team already.
             Some(_) => order::Threats::default(),
+            // The counter items are an ADC's.
+            None if self.mode.abyss() => order::Threats::default(),
             None => self.draft_threats(),
         };
         let steps = items.map_or_else(Vec::new, |data| {
@@ -1465,6 +1580,69 @@ impl Engine {
             message,
             thinking: self.pick.waiting,
         }
+    }
+
+    /// The player's champion, and what the bench offers, best first.
+    fn abyss_pick(&self) -> PickView {
+        let card = |id: u32| {
+            let record = self.name(id).and_then(|n| {
+                let row = self.facts.aram_record(&n)?;
+                Some((row.win_rate(), row.games))
+            });
+            let games = record.map_or(0, |r| r.1);
+            Card {
+                champion: self.champ(id),
+                group: String::new(),
+                reasons: record
+                    .map(|r| format!("{:.0}% of ARAM games won", r.0))
+                    .into_iter()
+                    .collect(),
+                thin: games < stats::ENOUGH_GAMES,
+                games,
+                win_rate: record.map(|r| r.0),
+                against: None,
+            }
+        };
+        let mut others: Vec<Card> = self
+            .draft
+            .iter()
+            .flat_map(|d| &d.bench)
+            .map(|&id| card(id))
+            .collect();
+        others.sort_by(|a, b| {
+            let rate = |c: &Card| c.win_rate.unwrap_or(0.0);
+            rate(b).total_cmp(&rate(a))
+        });
+        let best = self.my_champion().map(card);
+        PickView {
+            message: best
+                .is_none()
+                .then(|| "Peel shows your champion once you have one.".to_owned()),
+            best,
+            others,
+            source: ARAM_POSITION.into(),
+            thinking: false,
+        }
+    }
+
+    /// The statistics' two spells, for Mayhem, which has no rune page to show them on.
+    fn mayhem_spells(&self) -> Vec<Icon> {
+        let Some((page, _)) = self.my_champion().and_then(|c| self.base_page(c)) else {
+            return Vec::new();
+        };
+        runes::order_spells(page.spells, self.settings.flash_on_f)
+            .into_iter()
+            .filter(|&id| id != EXHAUST)
+            .map(|id| Icon {
+                id,
+                name: self
+                    .catalog
+                    .spell(id)
+                    .map_or_else(|| format!("Spell {id}"), |s| s.name.clone()),
+                image: format!("spell/{id}"),
+                changed: false,
+            })
+            .collect()
     }
 
     fn support_view(&self) -> SupportView {

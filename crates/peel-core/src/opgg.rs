@@ -11,11 +11,29 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 
 use crate::{
+    mode::ARAM_POSITION,
     runes::RunePage,
-    stats::{BuildPage, Data, ItemBuild, Query, Row},
+    stats::{Augment, BuildPage, Data, ItemBuild, Query, Row},
 };
 
 pub const URL: &str = "https://mcp-api.op.gg/mcp";
+
+/// Augments shown for a champion.
+const SHOWN_AUGMENTS: usize = 6;
+
+/// ARAM has no lanes, but the tool wants a position: any one gives the same answer.
+fn champion_analysis(champion: &str, position: &str, fields: &[&str]) -> (&'static str, Value) {
+    let (mode, position) = if position == ARAM_POSITION {
+        ("aram", "mid")
+    } else {
+        ("ranked", position)
+    };
+    (
+        "lol_get_champion_analysis",
+        json!({"game_mode": mode, "champion": champion_key(champion), "position": position,
+               "desired_output_fields": fields}),
+    )
+}
 
 /// "Kai'Sa" -> "KAISA", "Nunu & Willump" -> "NUNU_WILLUMP".
 pub fn champion_key(name: &str) -> String {
@@ -141,34 +159,52 @@ fn tool_call(query: &Query) -> Option<(&'static str, Value)> {
                    "synergy_position": partner,
                    "desired_output_fields": ["data.synergies[].{synergy_champion_name,play,win}"]}),
         ),
-        Query::Build { champion, position } => (
-            "lol_get_champion_analysis",
-            json!({"game_mode": "ranked", "champion": champion_key(champion), "position": position,
-                   "desired_output_fields": [
-                       "data.runes.{primary_page_id,primary_rune_ids[],secondary_page_id,secondary_rune_ids[],stat_mod_ids[],play,win}",
-                       "data.summoner_spells.{ids[],play,win}"]}),
+        Query::Build { champion, position } => champion_analysis(
+            champion,
+            position,
+            &[
+                "data.runes.{primary_page_id,primary_rune_ids[],secondary_page_id,secondary_rune_ids[],stat_mod_ids[],play,win}",
+                "data.summoner_spells.{ids[],play,win}",
+            ],
         ),
-        Query::Items { champion, position } => (
-            "lol_get_champion_analysis",
-            json!({"game_mode": "ranked", "champion": champion_key(champion), "position": position,
-                   "desired_output_fields": [
-                       "data.starter_items.{ids[],play,win}",
-                       "data.boots.{ids[],play,win}",
-                       "data.core_items.{ids[],play,win}",
-                       "data.fourth_items[].{ids[],play,win}",
-                       "data.fifth_items[].{ids[],play,win}",
-                       "data.sixth_items[].{ids[],play,win}"]}),
+        // ARAM core sets are played too rarely to trust, so single items are asked for.
+        Query::Items { champion, position } if position == ARAM_POSITION => champion_analysis(
+            champion,
+            position,
+            &[
+                "data.starter_items.{ids[],play,win}",
+                "data.boots.{ids[],play,win}",
+                "data.last_items[].{ids[],play,win}",
+            ],
         ),
-        Query::Skills { champion, position } => (
-            "lol_get_champion_analysis",
-            json!({"game_mode": "ranked", "champion": champion_key(champion), "position": position,
-                   "desired_output_fields": ["data.skill_masteries.{ids[],play,win}"]}),
+        Query::Items { champion, position } => champion_analysis(
+            champion,
+            position,
+            &[
+                "data.starter_items.{ids[],play,win}",
+                "data.boots.{ids[],play,win}",
+                "data.core_items.{ids[],play,win}",
+                "data.fourth_items[].{ids[],play,win}",
+                "data.fifth_items[].{ids[],play,win}",
+                "data.sixth_items[].{ids[],play,win}",
+            ],
+        ),
+        Query::Skills { champion, position } => champion_analysis(
+            champion,
+            position,
+            &["data.skill_masteries.{ids[],play,win}"],
         ),
         // The type is the champion's own, so any position answers.
-        Query::Damage { champion } => (
-            "lol_get_champion_analysis",
-            json!({"game_mode": "ranked", "champion": champion_key(champion), "position": "mid",
-                   "desired_output_fields": ["data.damage_type"]}),
+        Query::Damage { champion } => champion_analysis(champion, "mid", &["data.damage_type"]),
+        Query::AramRecord { champion } => champion_analysis(
+            champion,
+            ARAM_POSITION,
+            &["data.summary.average_stats.{play,win_rate}"],
+        ),
+        Query::Augments { champion_id } => (
+            "lol_list_aram_augments",
+            json!({"champion_id": champion_id, "lang": "en_US",
+                   "desired_output_fields": ["data.augments[].{name,desc,popular}"]}),
         ),
         Query::Pool { riot_id, region } => {
             let (name, tag) = riot_id.rsplit_once('#')?;
@@ -236,6 +272,54 @@ fn items(data: &Value) -> Option<ItemBuild> {
     })
 }
 
+/// ARAM's answer: each item on its own, most built first.
+fn single_items(data: &Value) -> Option<ItemBuild> {
+    let core: Vec<u32> = choices(&data["last_items"]).into_iter().take(5).collect();
+    (!core.is_empty()).then(|| ItemBuild {
+        starter: ids(&data["starter_items"]),
+        boots: ids(&data["boots"]),
+        games: number(&data["last_items"][0]["play"]).unwrap_or(0),
+        core,
+        ..ItemBuild::default()
+    })
+}
+
+/// Game markup to plain words. A text with a number missing is dropped.
+fn plain(markup: &str) -> String {
+    let mut text = String::new();
+    let mut tag = false;
+    for c in markup.replace("<br>", " ").chars() {
+        match c {
+            '<' => tag = true,
+            '>' => tag = false,
+            _ if !tag => text.push(c),
+            _ => {}
+        }
+    }
+    if text.contains('?') {
+        return String::new();
+    }
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+fn augments(data: &Value) -> Option<Vec<Augment>> {
+    let mut list: Vec<(f64, Augment)> = data["augments"]
+        .as_array()?
+        .iter()
+        .filter_map(|a| {
+            Some((
+                a["popular"].as_f64().unwrap_or(0.0),
+                Augment {
+                    name: a["name"].as_str()?.to_owned(),
+                    text: plain(a["desc"].as_str().unwrap_or_default()),
+                },
+            ))
+        })
+        .collect();
+    list.sort_by(|a, b| b.0.total_cmp(&a.0));
+    Some(list.into_iter().take(SHOWN_AUGMENTS).map(|a| a.1).collect())
+}
+
 fn page(runes: &Value, spells: &Value) -> Option<BuildPage> {
     Some(BuildPage {
         page: RunePage {
@@ -264,7 +348,21 @@ fn interpret(query: &Query, text: &str) -> Option<Data> {
             &data["summoner"]["most_champions"]["champion_stats"],
             "champion_name",
         )?),
+        Query::Items { position, .. } if position == ARAM_POSITION => {
+            Data::Items(single_items(data)?)
+        }
         Query::Items { .. } => Data::Items(items(data)?),
+        Query::Augments { .. } => Data::Augments(augments(data)?),
+        Query::AramRecord { champion } => {
+            let stats = &data["summary"]["average_stats"];
+            let games = number(&stats["play"]).filter(|&n| n > 0)?;
+            let wins = (f64::from(games) * stats["win_rate"].as_f64()?).round() as u32;
+            Data::Rows(vec![Row {
+                champion: champion.clone(),
+                games,
+                wins,
+            }])
+        }
         Query::Skills { .. } => {
             let order: Vec<String> = data["skill_masteries"]["ids"]
                 .as_array()?

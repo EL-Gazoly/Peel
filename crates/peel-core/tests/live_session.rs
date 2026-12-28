@@ -9,6 +9,7 @@ use live::{game, give, parsed, score, ME, THEIR_ADC};
 use peel_core::{
     lane::Correction,
     live::{abilities::parse, items::ItemBook, Effect, Session},
+    mode::Mode,
     settings::Switches,
     stats::{Data, ItemBuild, Query},
     traits::Traits,
@@ -82,7 +83,7 @@ fn with_every_switch_off_nothing_is_looked_up_or_shown() {
     session.on_draft(
         &draft(JINX, THRESH, &[CAITLYN, LUX]),
         &Correction::default(),
-        Some(11),
+        Mode::Rift,
     );
     session.on_feed(Some(parsed(&game(300.0))));
     assert!(session.advance().is_empty());
@@ -95,7 +96,7 @@ fn loading_shows_the_plan_and_what_to_watch_for_from_the_draft() {
     session.on_draft(
         &draft(JINX, THRESH, &[CAITLYN, LUX]),
         &Correction::default(),
-        Some(11),
+        Mode::Rift,
     );
     serve(&mut session);
     let view = session.view().unwrap();
@@ -151,7 +152,7 @@ fn claude_is_asked_for_one_plan_when_the_game_starts() {
     early.on_draft(
         &draft(JINX, THRESH, &[CAITLYN, LUX]),
         &Correction::default(),
-        Some(11),
+        Mode::Rift,
     );
     assert!(
         serve(&mut early).is_empty(),
@@ -263,9 +264,9 @@ fn a_champion_select_peel_stays_quiet_in_leaves_nothing_for_the_loading_screen()
     let mut jungle = draft(JINX, THRESH, &[CAITLYN, LUX]);
     jungle.mine[0].position = Some("jungle".into());
     let aram = draft(JINX, THRESH, &[CAITLYN, LUX]);
-    for (draft, map) in [(jungle, Some(11)), (aram, Some(12))] {
+    for (draft, mode) in [(jungle, Mode::Rift), (aram, Mode::Other)] {
         let mut s = session(ALL, false);
-        s.on_draft(&draft, &Correction::default(), map);
+        s.on_draft(&draft, &Correction::default(), mode);
         assert!(s.advance().is_empty());
         assert!(s.view().unwrap().plan.is_none());
     }

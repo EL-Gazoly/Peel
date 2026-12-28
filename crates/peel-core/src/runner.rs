@@ -25,6 +25,7 @@ use crate::{
     live::{self, abilities, abilities::Ability, feed, Session},
     lockfile::parse_lockfile,
     lookup::{self, Lookup, LookupView},
+    mode::Mode,
     opgg::Opgg,
     review::{Book, Followed, Review},
     role::ADC,
@@ -302,7 +303,7 @@ impl Runner {
             Some(league) => league.game().await.ok().map(|game| (league, game)),
             None => None,
         };
-        let Some((league, (phase, map))) = found else {
+        let Some((league, (phase, mode))) = found else {
             self.lose_client();
             // Some players close the client during a game.
             if self.read_game().await {
@@ -356,7 +357,7 @@ impl Runner {
         }
         self.drafting = draft.is_some();
         if let (Some(session), Some(draft)) = (&mut self.session, &draft) {
-            session.on_draft(draft, &self.fix, map);
+            session.on_draft(draft, &self.fix, mode);
             let effects = session.advance();
             self.perform_live(effects);
         }
@@ -364,12 +365,15 @@ impl Runner {
         let drafting = self.drafting;
         self.ask_for_pool();
         if let Some(engine) = &mut self.engine {
-            let mut effects = engine.set_game(&phase, map, now);
+            let mut effects = engine.set_game(&phase, mode, now);
             effects.extend(engine.set_players(self.me.clone(), partner, self.region.clone(), now));
             effects.extend(engine.on_draft(draft, now));
             self.perform(effects);
         }
-        self.note_suggestion();
+        // The review and the group helper are about ADC games only.
+        if !mode.abyss() {
+            self.note_suggestion();
+        }
         match phase.as_str() {
             "ChampSelect" => {}
             "GameStart" | "InProgress" | "Reconnect" => {
@@ -596,7 +600,7 @@ impl Runner {
         }
         let now = self.now();
         if let Some(engine) = &mut self.engine {
-            engine.set_game("None", None, now);
+            engine.set_game("None", Mode::default(), now);
             engine.on_draft(None, now);
         }
     }

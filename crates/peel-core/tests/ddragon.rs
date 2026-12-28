@@ -33,7 +33,7 @@ async fn fake(version: Arc<AtomicUsize>, broken: &'static str) -> Server {
         } else if r.path.ends_with("summoner.json") {
             include_bytes!("fixtures/summoner.json").to_vec()
         } else if r.path.ends_with("item.json") {
-            br#"{"data":{"1001":{"maps":{"11":true},"image":{"full":"1001.png"}},"2000":{"maps":{"11":false},"image":{"full":"2000.png"}}}}"#.to_vec()
+            br#"{"data":{"1001":{"maps":{"11":true},"image":{"full":"1001.png"}},"3000":{"maps":{"11":false,"12":true},"image":{"full":"3000.png"}},"2000":{"maps":{"11":false},"image":{"full":"2000.png"}}}}"#.to_vec()
         } else if r.path.contains("Newcomer") {
             return (404, vec![]);
         } else {
@@ -58,6 +58,7 @@ async fn first_run_downloads_webp_and_the_same_patch_downloads_nothing() {
         ("rune", "8000"),
         ("shard", "5008"),
         ("item", "1001"),
+        ("item", "3000"),
     ] {
         assert!(cache.image(kind, name).is_some(), "{kind}/{name}");
     }
@@ -186,4 +187,15 @@ async fn a_chroma_shows_the_art_of_the_skin_it_colours() {
     assert!(picture(&server.url, &cache, "splash", "Kaisa_45")
         .await
         .is_some());
+}
+
+#[tokio::test]
+async fn a_cache_from_before_the_abyss_items_is_fetched_again() {
+    let server = fake(Arc::new(AtomicUsize::new(24)), "").await;
+    let dir = temp_dir("dd-old");
+    let cache = sync(&server.url, &dir).await.unwrap();
+    std::fs::remove_file(cache.dir.join("abyss")).unwrap();
+    std::fs::remove_file(cache.image("item", "3000").unwrap()).unwrap();
+    let cache = sync(&server.url, &dir).await.unwrap();
+    assert!(cache.image("item", "3000").is_some());
 }

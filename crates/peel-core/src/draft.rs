@@ -26,6 +26,8 @@ pub struct Draft {
     pub phase: String,
     /// The number of the player's skin; 0 is the default.
     pub skin: u32,
+    /// ARAM: the champions the team can swap for.
+    pub bench: Vec<u32>,
 }
 
 #[derive(Deserialize)]
@@ -42,6 +44,15 @@ struct Session {
     actions: Vec<Vec<Action>>,
     #[serde(default)]
     timer: Timer,
+    #[serde(default)]
+    bench_champions: Vec<Benched>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Benched {
+    #[serde(default)]
+    champion_id: i64,
 }
 
 #[derive(Deserialize, Default)]
@@ -150,6 +161,11 @@ pub fn parse_session(json: &str) -> Result<Draft, serde_json::Error> {
         .map_or(0, |m| m.selected_skin_id.rem_euclid(1000) as u32);
     Ok(Draft {
         skin,
+        bench: s
+            .bench_champions
+            .iter()
+            .filter_map(|b| champion(b.champion_id))
+            .collect(),
         my_cell: s.local_player_cell_id,
         mine: s
             .my_team

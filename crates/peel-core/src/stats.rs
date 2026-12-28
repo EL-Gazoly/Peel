@@ -24,6 +24,14 @@ impl Row {
     }
 }
 
+/// No win rates: Riot forbids showing them for augments.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Augment {
+    pub name: String,
+    /// Empty where the source leaves a number out.
+    pub text: String,
+}
+
 /// The most played items. The later slots list alternatives, most played first.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct ItemBuild {
@@ -65,6 +73,10 @@ pub enum Query {
     Skills { champion: String, position: String },
     /// Whether a champion deals physical or magic damage.
     Damage { champion: String },
+    /// How often a champion wins ARAM games.
+    AramRecord { champion: String },
+    /// ARAM: Mayhem augments often taken on a champion.
+    Augments { champion_id: u32 },
     /// A player's ranked champions this season. `riot_id` is `name#tag`.
     Pool { riot_id: String, region: String },
 }
@@ -78,6 +90,8 @@ pub enum Data {
     Skills(Vec<String>),
     /// "AD", "AP" or "BOTH".
     Damage(String),
+    /// Most often taken first.
+    Augments(Vec<Augment>),
     /// Why there is nothing.
     Missing(String),
 }
@@ -147,6 +161,18 @@ impl Facts {
         }) {
             Some(Data::Damage(kind)) => Some(kind),
             _ => None,
+        }
+    }
+
+    pub fn aram_record(&self, champion: &str) -> Option<&Row> {
+        self.rows(|q| matches!(q, Query::AramRecord { champion: c } if c == champion))?
+            .first()
+    }
+
+    pub fn augments(&self, champion_id: u32) -> &[Augment] {
+        match self.data.get(&Query::Augments { champion_id }) {
+            Some(Data::Augments(list)) => list,
+            _ => &[],
         }
     }
 

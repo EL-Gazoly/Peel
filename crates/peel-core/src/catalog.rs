@@ -111,7 +111,11 @@ impl Catalog {
         let mut spells: Vec<Spell> = spells
             .data
             .into_values()
-            .filter(|s| s.modes.iter().any(|m| m == "CLASSIC"))
+            .filter(|s| {
+                s.modes
+                    .iter()
+                    .any(|m| ["CLASSIC", "ARAM", "KIWI"].contains(&m.as_str()))
+            })
             .filter_map(|s| {
                 Some(Spell {
                     id: s.key.parse().ok()?,

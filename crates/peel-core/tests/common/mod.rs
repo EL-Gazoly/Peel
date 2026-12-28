@@ -49,6 +49,7 @@ pub fn player(cell: i64, champion: u32, position: &str, locked: bool) -> Player 
 pub fn draft(me: u32, support: u32, theirs: &[u32]) -> Draft {
     Draft {
         skin: 0,
+        bench: vec![],
         my_cell: 0,
         mine: vec![
             player(0, me, "bottom", false),

@@ -19,6 +19,7 @@ use crate::{
     catalog::Catalog,
     draft::{Draft, Player},
     lane::{self, Correction},
+    mode::{Mode, ARAM_POSITION},
     role::ADC,
     settings::Switches,
     stats::{self, Data, Facts, Query},
@@ -31,7 +32,6 @@ use feed::Game;
 use items::ItemBook;
 use order::{Build, Threats};
 
-const SUMMONERS_RIFT: u32 = 11;
 /// Claude is only asked for a plan this early: later it is not worth a request.
 const PLAN_UNTIL: f64 = 300.0;
 /// By about now the bot quest is done for someone in lane, and boots that are nowhere
@@ -121,6 +121,10 @@ pub struct LiveView {
     pub items: Option<ItemsView>,
     pub plan: Option<PlanView>,
     pub watch_out: Vec<WatchView>,
+    /// ARAM or Mayhem: the items are not adjusted to the enemy.
+    pub abyss: bool,
+    /// Mayhem only.
+    pub augments: Vec<crate::stats::Augment>,
     pub players: Vec<PlayerView>,
     pub alerts: Vec<Alert>,
     pub strip: StripView,
@@ -165,6 +169,8 @@ pub struct Session {
     alerts: Vec<Alert>,
     /// Claude's item order from champion select, and whose it is.
     chosen: Option<(u32, Vec<(u32, String)>)>,
+    /// The kind of game champion select was for.
+    drafted_mode: Mode,
     /// The player has been seen with boots in this game.
     seen_boots: bool,
 }
@@ -196,6 +202,7 @@ impl Session {
             alerts: Vec::new(),
             seen_boots: false,
             chosen: None,
+            drafted_mode: Mode::Rift,
         }
     }
 
@@ -210,6 +217,7 @@ impl Session {
     pub fn clear(&mut self) {
         self.fix = Correction::default();
         self.drafted = None;
+        self.drafted_mode = Mode::Rift;
         self.game = None;
         self.facts = Facts::default();
         self.requested.clear();
@@ -228,17 +236,26 @@ impl Session {
 
     /// Remembers champion select, for the loading screen. Nothing is kept of a
     /// game Peel stays quiet in.
-    pub fn on_draft(&mut self, draft: &Draft, fix: &Correction, map: Option<u32>) {
+    pub fn on_draft(&mut self, draft: &Draft, fix: &Correction, mode: Mode) {
         self.fix = *fix;
+        self.drafted_mode = mode;
         let mine = draft.mine.iter().find(|p| p.cell_id == draft.my_cell);
-        let helped = map.is_none_or(|m| m == SUMMONERS_RIFT)
-            && mine
-                .and_then(|p| p.position.as_deref())
-                .is_none_or(|p| p == ADC.position);
+        let helped = mode != Mode::Other
+            && (mode.abyss()
+                || mine
+                    .and_then(|p| p.position.as_deref())
+                    .is_none_or(|p| p == ADC.position));
         let Some(me) = mine.and_then(|p| p.champion_id).filter(|_| helped) else {
             self.drafted = None;
             return;
         };
+        if mode.abyss() {
+            self.drafted = Some(Matchup {
+                me,
+                ..Matchup::default()
+            });
+            return;
+        }
         let lane = lane::guess(&draft.theirs, &self.catalog, &self.traits, fix);
         let at = |players: &[Player], position: &str| {
             players
@@ -300,11 +317,36 @@ impl Session {
         }
     }
 
+    fn mode(&self) -> Mode {
+        self.game
+            .as_ref()
+            .map_or(self.drafted_mode, |g| Mode::of(Some(g.map), &g.mode))
+    }
+
+    /// The player's switches, less the help that only means something with lanes.
+    fn switches(&self) -> Switches {
+        if !self.mode().abyss() {
+            return self.switches;
+        }
+        Switches {
+            plan: false,
+            recall: false,
+            timers: false,
+            jungle: false,
+            review: false,
+            ..self.switches
+        }
+    }
+
     /// Why this game gets no advice.
     fn quiet(&self) -> Option<&'static str> {
         let game = self.game.as_ref()?;
-        if game.map != SUMMONERS_RIFT {
-            return Some("Peel only helps on Summoner's Rift.");
+        match self.mode() {
+            Mode::Other => {
+                return Some("Peel only helps on Summoner's Rift and the Howling Abyss.")
+            }
+            Mode::Aram | Mode::Mayhem => return None,
+            Mode::Rift => {}
         }
         game.mine()
             .position
@@ -318,6 +360,12 @@ impl Session {
             return self.drafted;
         };
         let id = |key: &str| self.catalog.by_key(key).map(|c| c.id);
+        if self.mode().abyss() {
+            return Some(Matchup {
+                me: id(&game.mine().key)?,
+                ..Matchup::default()
+            });
+        }
         let theirs: Vec<Player> = game
             .enemies()
             .enumerate()
@@ -351,9 +399,14 @@ impl Session {
     }
 
     fn items_query(&self, matchup: &Matchup) -> Option<Query> {
+        let position = if self.mode().abyss() {
+            ARAM_POSITION
+        } else {
+            ADC.stats_position
+        };
         Some(Query::Items {
             champion: self.name(Some(matchup.me))?.to_owned(),
-            position: ADC.stats_position.into(),
+            position: position.into(),
         })
     }
 
@@ -372,7 +425,8 @@ impl Session {
     }
 
     pub fn advance(&mut self) -> Vec<Effect> {
-        if !self.switches.any() || self.quiet().is_some() {
+        let switches = self.switches();
+        if !switches.any() || self.quiet().is_some() {
             return Vec::new();
         }
         let Some(matchup) = self.matchup() else {
@@ -380,28 +434,24 @@ impl Session {
         };
         let mut effects = Vec::new();
         // Recall advice also needs to know what the player is saving for.
-        let items = (self.switches.items || self.switches.recall || self.switches.review)
+        let items = (switches.items || switches.recall || switches.review)
             .then(|| self.items_query(&matchup))
             .flatten();
-        let lane = self
-            .switches
+        let lane = switches
             .plan
             .then(|| self.matchups_query(&matchup))
             .flatten();
-        for query in [items, lane.clone()].into_iter().flatten() {
+        let augments =
+            (self.mode() == Mode::Mayhem && switches.advises()).then_some(Query::Augments {
+                champion_id: matchup.me,
+            });
+        for query in [items, lane.clone(), augments].into_iter().flatten() {
             if self.requested.insert(query.clone()) {
                 effects.push(Effect::Fetch(query));
             }
         }
-        if self.switches.watch_out {
-            for id in [
-                matchup.enemy_support,
-                matchup.enemy_adc,
-                matchup.enemy_jungler,
-            ]
-            .into_iter()
-            .flatten()
-            {
+        if switches.watch_out {
+            for id in self.watched(&matchup) {
                 let Some(champion) = self.catalog.champion(id) else {
                     continue;
                 };
@@ -460,8 +510,30 @@ impl Session {
         )
     }
 
+    /// Whose abilities to warn of: the lane and its jungler, or with one lane, everyone.
+    fn watched(&self, matchup: &Matchup) -> Vec<u32> {
+        match &self.game {
+            Some(game) if self.mode().abyss() => game
+                .enemies()
+                .filter_map(|p| Some(self.catalog.by_key(&p.key)?.id))
+                .collect(),
+            _ => [
+                matchup.enemy_support,
+                matchup.enemy_adc,
+                matchup.enemy_jungler,
+            ]
+            .into_iter()
+            .flatten()
+            .collect(),
+        }
+    }
+
     /// Enemies that call for a different item.
     fn threats(&self, game: &Game, chosen: bool) -> Threats {
+        // The counter items are an ADC's; on the Howling Abyss anyone may be playing.
+        if self.mode().abyss() {
+            return Threats::default();
+        }
         let fed = self.watcher.fed(game, &self.book, &self.traits);
         // Claude's order already answers the draft; only the game changes it then.
         let mut threats = if chosen {
@@ -527,6 +599,8 @@ impl Session {
         let boots_unseen = self
             .game
             .as_ref()
+            // The quest slot is Summoner's Rift's.
+            .filter(|_| !self.mode().abyss())
             .is_some_and(|g| !self.wears_boots(g) && (self.seen_boots || g.time >= QUEST_DONE));
         Some(order::plan(
             &self.book,
@@ -545,18 +619,15 @@ impl Session {
             self.alerts.clear();
             return;
         }
-        let next = (self.switches.items || self.switches.recall)
+        let switches = self.switches();
+        let next = (switches.items || switches.recall)
             .then(|| self.build())
             .flatten()
             .and_then(|b| b.next);
         if let Some(game) = &self.game {
-            self.alerts = self.watcher.alerts(
-                game,
-                &self.switches,
-                next.as_ref(),
-                &self.book,
-                &self.traits,
-            );
+            self.alerts =
+                self.watcher
+                    .alerts(game, &switches, next.as_ref(), &self.book, &self.traits);
         }
     }
 
@@ -666,14 +737,11 @@ impl Session {
     }
 
     fn watch_view(&self, matchup: &Matchup) -> Vec<WatchView> {
-        let enemies: Vec<(&str, &[Ability])> = [
-            matchup.enemy_support,
-            matchup.enemy_adc,
-            matchup.enemy_jungler,
-        ]
-        .into_iter()
-        .filter_map(|id| Some((self.name(id)?, self.abilities.get(&id?)?.as_slice())))
-        .collect();
+        let enemies: Vec<(&str, &[Ability])> = self
+            .watched(matchup)
+            .into_iter()
+            .filter_map(|id| Some((self.name(Some(id))?, self.abilities.get(&id)?.as_slice())))
+            .collect();
         abilities::watch_out(&enemies)
             .into_iter()
             .map(|w| {
@@ -691,7 +759,7 @@ impl Session {
 
     /// The game as last seen, if it is one the review covers.
     pub fn reviewable(&self) -> Option<&Game> {
-        (self.switches.review && self.quiet().is_none())
+        (self.switches().review && self.quiet().is_none())
             .then_some(self.game.as_ref())
             .flatten()
     }
@@ -712,6 +780,7 @@ impl Session {
         if !self.switches.advises() {
             return None;
         }
+        let switches = self.switches();
         let mut view = LiveView {
             patch: self.catalog.patch.clone(),
             ..LiveView::default()
@@ -731,11 +800,12 @@ impl Session {
             return Some(view);
         };
         view.loading = self.game.is_none();
+        view.abyss = self.mode().abyss();
         if self.stale {
             view.notices.push(crate::STALE.into());
         }
         view.champion = Some(self.champ(Some(matchup.me), "")).filter(|c| c.id != 0);
-        if self.switches.items {
+        if switches.items {
             view.items = self.items_view();
             let failed = self
                 .items_query(&matchup)
@@ -745,7 +815,7 @@ impl Session {
                     .push("Items could not be loaded from OP.GG.".into());
             }
         }
-        if self.switches.plan {
+        if switches.plan {
             if let Some(why) = &self.ai_plan.failed {
                 view.notices.push(format!(
                     "Claude's game plan failed ({why}). These are the usual rules."
@@ -753,10 +823,10 @@ impl Session {
             }
             view.plan = self.plan_view(&matchup);
         }
-        if self.switches.watch_out {
+        if switches.watch_out {
             view.watch_out = self.watch_view(&matchup);
         }
-        if let (true, Some(game)) = (self.switches.fed, &self.game) {
+        if let (true, Some(game)) = (switches.fed, &self.game) {
             view.players = self
                 .watcher
                 .fed(game, &self.book, &self.traits)
@@ -775,8 +845,11 @@ impl Session {
                 })
                 .collect();
         }
+        if self.mode() == Mode::Mayhem {
+            view.augments = self.facts.augments(matchup.me).to_vec();
+        }
         view.alerts = self.alerts.clone();
-        if self.switches.strip && self.game.is_some() {
+        if switches.strip && self.game.is_some() {
             view.strip = StripView {
                 next: view
                     .items

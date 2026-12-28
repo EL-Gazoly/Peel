@@ -10,6 +10,7 @@ pub mod lcu;
 pub mod live;
 pub mod lockfile;
 pub mod lookup;
+pub mod mode;
 pub mod opgg;
 pub mod picks;
 pub mod presence;

@@ -4,6 +4,7 @@ mod server;
 
 use common::*;
 use peel_core::client::{ApplyError, League};
+use peel_core::mode::Mode;
 use serde_json::{json, Value};
 use server::Server;
 
@@ -59,7 +60,10 @@ fn call(method: &str, path: &str) -> (String, String) {
 async fn reads_the_game_the_player_and_partners() {
     let server = fake(&[], 2, false).await;
     let lol = league(&server);
-    assert_eq!(lol.game().await.unwrap(), ("ChampSelect".into(), Some(11)));
+    assert_eq!(
+        lol.game().await.unwrap(),
+        ("ChampSelect".into(), Mode::Rift)
+    );
     assert_eq!(lol.me().await.as_deref(), Some("Me#EUW"));
     assert_eq!(lol.region().await.as_deref(), Some("EUW"));
     assert_eq!(lol.riot_id("duo").await.as_deref(), Some("Duo#123"));

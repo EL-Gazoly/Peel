@@ -161,7 +161,7 @@ async fn update(base: &str, dir: &Path, existing: Option<&Cache>) -> Result<Cach
     if !patch.chars().all(|c| c.is_ascii_digit() || c == '.') || patch.starts_with('.') {
         return Err("unexpected version".into());
     }
-    if let Some(cache) = existing.filter(|c| c.patch == patch) {
+    if let Some(cache) = existing.filter(|c| c.patch == patch && c.dir.join(ABYSS).exists()) {
         return Ok(cache.clone());
     }
     let staging = dir.join(format!("{patch}.tmp"));
@@ -192,6 +192,9 @@ async fn get(http: &reqwest::Client, url: String) -> Result<Option<Vec<u8>>, Str
         status => Err(format!("{url} answered {status}")),
     }
 }
+
+/// Marks a cache that holds the Howling Abyss items; one without is fetched again.
+const ABYSS: &str = "abyss";
 
 /// An image to fetch: folder, name to save under, address and stored size.
 type Picture = (&'static str, String, String, u32);
@@ -226,7 +229,7 @@ async fn download(
     while let Some(job) = jobs.join_next().await {
         job.map_err(|e| e.to_string())??;
     }
-    Ok(())
+    write_atomic(&staging.join(ABYSS), b"").map_err(|e| e.to_string())
 }
 
 fn pictures(base: &str, patch: &str, files: &[serde_json::Value]) -> Vec<Picture> {
@@ -253,7 +256,10 @@ fn pictures(base: &str, patch: &str, files: &[serde_json::Value]) -> Vec<Picture
         }
     }
     for (id, item) in entries(items) {
-        if item["maps"]["11"].as_bool() == Some(true) {
+        if ["11", "12"]
+            .iter()
+            .any(|map| item["maps"][map].as_bool() == Some(true))
+        {
             if let Some(file) = text(&item["image"]["full"]) {
                 all.push(("item", id, format!("{cdn}/item/{file}"), 64));
             }

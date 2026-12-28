@@ -164,6 +164,12 @@ pub struct View {
     pub art: Option<String>,
     /// "waiting", "quiet", "in_game" or "select".
     pub status: String,
+    /// "rift", "aram" or "mayhem", in champion select.
+    pub mode: String,
+    /// Mayhem only, where there is no rune page to carry the spells.
+    pub spells: Vec<Icon>,
+    /// Mayhem only.
+    pub augments: Vec<crate::stats::Augment>,
     pub message: Option<String>,
     pub notices: Vec<String>,
     pub patch: String,
