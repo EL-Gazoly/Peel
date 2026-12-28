@@ -7,6 +7,8 @@ pub struct Game {
     /// Seconds on the game clock.
     pub time: f64,
     pub map: u32,
+    /// "CLASSIC", "PRACTICETOOL", "SWIFTPLAY" and so on.
+    pub mode: String,
     pub me: Me,
     pub players: Vec<Player>,
     pub events: Vec<Event>,
@@ -158,6 +160,7 @@ pub fn parse(json: &str) -> Option<Game> {
     Some(Game {
         time: v["gameData"]["gameTime"].as_f64()?,
         map: whole(&v["gameData"]["mapNumber"]),
+        mode: text(&v["gameData"]["gameMode"]),
         me: Me {
             index,
             gold: number(&active["currentGold"]),

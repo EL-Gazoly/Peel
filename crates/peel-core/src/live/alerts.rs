@@ -19,8 +19,9 @@ use crate::{
 /// The longest line the narrowest strip shows in full.
 pub const LINE: usize = 56;
 
-// Spawn times in seconds. From memory of the current season, not from Riot:
-// check them in a game (owner-checks.md).
+// Spawn times in seconds, for Summoner's Rift's normal rules. Checked on 2026-12-28
+// against third-party guides (results/stage-4.md), not against Riot: the League
+// wiki and Riot's own pages could not be opened.
 const DRAGON: f64 = 300.0;
 const DRAGON_RETURNS: f64 = 300.0;
 const ELDER_RETURNS: f64 = 360.0;
@@ -134,6 +135,10 @@ fn dragon(game: &Game) -> Objective {
 
 /// The soonest objective that has not been taken.
 fn next_objective(game: &Game) -> Option<Objective> {
+    // Other modes on the same map, Swiftplay for one, run on other times.
+    if !matches!(game.mode.as_str(), "" | "CLASSIC" | "PRACTICETOOL") {
+        return None;
+    }
     let last = |name: &str| {
         game.events
             .iter()

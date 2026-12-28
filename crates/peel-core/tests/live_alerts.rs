@@ -258,3 +258,15 @@ fn the_most_urgent_come_first_and_every_line_fits_the_strip() {
         .iter()
         .all(|a| a.text.chars().count() <= LINE));
 }
+
+#[test]
+fn no_timers_outside_the_normal_rules() {
+    let at = |mode: &str| {
+        let mut g = game(290.0);
+        g["gameData"]["gameMode"] = json!(mode);
+        of(&once(&g, None), "objective")
+    };
+    assert!(at("CLASSIC").is_some());
+    assert!(at("PRACTICETOOL").is_some());
+    assert!(at("SWIFTPLAY").is_none());
+}
