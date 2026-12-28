@@ -283,3 +283,32 @@ fn numbers_from_an_earlier_visit_are_labelled() {
     s.on_feed(Some(parsed(&game(10.0))));
     assert!(s.view().unwrap().notices.is_empty());
 }
+
+fn next_at(session: &mut Session, time: f64, items: &[u32]) -> String {
+    let mut state = game(time);
+    give(&mut state, ME, items);
+    session.on_feed(Some(parsed(&state)));
+    serve(session);
+    session.view().unwrap().items.unwrap().next.unwrap()
+}
+
+// The bot quest moves boots to a slot the game's feed leaves out.
+#[test]
+fn boots_that_leave_the_inventory_are_not_asked_for_again() {
+    let mut session = session(ALL, false);
+    assert!(next_at(&mut session, 600.0, &[6672]).contains("Berserker"));
+    assert!(next_at(&mut session, 700.0, &[6672, 1001]).contains("Berserker"));
+    // Gone: the quest is done.
+    assert!(next_at(&mut session, 720.0, &[6672]).contains("Runaan"));
+    let step = &session.view().unwrap().items.unwrap().steps[1];
+    assert!(step.owned && step.reason.as_deref().unwrap().contains("quest slot"));
+}
+
+#[test]
+fn late_in_the_game_unseen_boots_are_taken_to_be_in_the_quest_slot() {
+    let mut session = session(ALL, false);
+    assert!(next_at(&mut session, 960.0, &[6672]).contains("Runaan"));
+    // A new game starts from nothing.
+    session.clear();
+    assert!(next_at(&mut session, 600.0, &[6672]).contains("Berserker"));
+}

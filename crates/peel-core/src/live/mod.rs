@@ -34,6 +34,9 @@ use order::{Build, Threats};
 const SUMMONERS_RIFT: u32 = 11;
 /// Claude is only asked for a plan this early: later it is not worth a request.
 const PLAN_UNTIL: f64 = 300.0;
+/// By now the bot quest is done (16:05 at the latest, sooner with kills), and boots
+/// that are nowhere to be seen are in its slot.
+const QUEST_DONE: f64 = 840.0;
 /// The starting items are the next buy until here.
 const START: f64 = 90.0;
 /// The longest next-item line the narrowest strip shows in its larger type.
@@ -157,6 +160,8 @@ pub struct Session {
     stale: bool,
     watcher: Watcher,
     alerts: Vec<Alert>,
+    /// The player has been seen with boots in this game.
+    seen_boots: bool,
 }
 
 impl Session {
@@ -184,6 +189,7 @@ impl Session {
             stale: false,
             watcher: Watcher::default(),
             alerts: Vec::new(),
+            seen_boots: false,
         }
     }
 
@@ -210,6 +216,7 @@ impl Session {
         self.watcher = Watcher::default();
         self.alerts.clear();
         self.stale = false;
+        self.seen_boots = false;
     }
 
     /// Remembers champion select, for the loading screen. Nothing is kept of a
@@ -246,11 +253,17 @@ impl Session {
         let Some(game) = game else {
             return;
         };
+        self.seen_boots |= self.wears_boots(&game);
         if self.switches.any() {
             self.watcher.observe(&game, &self.book);
         }
         self.game = Some(game);
         self.refresh();
+    }
+
+    fn wears_boots(&self, game: &Game) -> bool {
+        let mut items = game.mine().items.iter();
+        items.any(|i| self.book.get(i.id).is_some_and(|i| i.has_tag("Boots")))
     }
 
     pub fn on_data(&mut self, query: Query, data: Data) {
@@ -480,7 +493,18 @@ impl Session {
             ),
             None => (&[][..], 0.0, Threats::default()),
         };
-        Some(order::plan(&self.book, data, owned, gold, &threats))
+        let boots_unseen = self
+            .game
+            .as_ref()
+            .is_some_and(|g| !self.wears_boots(g) && (self.seen_boots || g.time >= QUEST_DONE));
+        Some(order::plan(
+            &self.book,
+            data,
+            owned,
+            gold,
+            &threats,
+            boots_unseen,
+        ))
     }
 
     /// Alerts are worked out once per look at the game, as some are only news once.
@@ -646,7 +670,11 @@ impl Session {
         let steps = self.build()?.steps;
         let first = steps.iter().take(FOLLOWED);
         let listed = first.clone().count() as u32;
-        (listed > 0).then(|| (first.filter(|s| s.owned).count() as u32, listed))
+        // Boots that are only assumed do not count as followed.
+        let bought = |s: &&order::Step| {
+            s.owned && (self.seen_boots || !self.book.get(s.id).is_some_and(|i| i.has_tag("Boots")))
+        };
+        (listed > 0).then(|| (first.filter(bought).count() as u32, listed))
     }
 
     /// `None` when nothing is to be shown during the game.

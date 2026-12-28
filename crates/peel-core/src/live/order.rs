@@ -172,15 +172,25 @@ pub fn plan(
     owned: &[feed::Item],
     gold: f32,
     threats: &Threats,
+    // Boots are bought, but in the quest slot, which the feed leaves out.
+    boots_unseen: bool,
 ) -> Build {
+    let boots = |id: u32| book.get(id).is_some_and(|i| i.has_tag("Boots"));
+    // Boots count from any slot, should the feed ever report the quest one.
     let held: Vec<u32> = owned
         .iter()
-        .filter(|i| (i.slot as usize) < SLOTS)
+        .filter(|i| (i.slot as usize) < SLOTS || boots(i.id))
         .map(|i| i.id)
         .collect();
+    let carried = owned.iter().filter(|i| (i.slot as usize) < SLOTS).count();
     let mut steps = usual(book, data, &held);
     for step in &mut steps {
         step.owned = book.owns(step.id, &held);
+        if boots_unseen && boots(step.id) {
+            step.owned = true;
+            step.reason =
+                Some("Peel cannot see the quest slot, so it takes boots as bought.".into());
+        }
     }
     adjust(book, &mut steps, &held, threats);
     // Finished items bought outside the plan take up room in it.
@@ -196,7 +206,7 @@ pub fn plan(
         steps.pop();
     }
     let next = steps.iter().find(|s| !s.owned).and_then(|s| {
-        let room = held.len() < SLOTS || held.iter().any(|&h| book.builds_into(h, s.id));
+        let room = carried < SLOTS || held.iter().any(|&h| book.builds_into(h, s.id));
         let sell = if room {
             None
         } else {
