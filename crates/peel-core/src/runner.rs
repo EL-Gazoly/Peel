@@ -5,7 +5,7 @@ use std::{
     collections::HashMap,
     path::PathBuf,
     sync::Arc,
-    time::{Duration, Instant},
+    time::{Duration, Instant, SystemTime},
 };
 
 use tokio::{
@@ -15,17 +15,21 @@ use tokio::{
 
 use crate::{
     ai::{self, Advisor, PickAdvice, RuneAdvice},
+    catalog::Catalog,
     client::{ApplyError, League, PageInfo},
     ddragon::{self, Cache},
     engine::{Effect, Engine},
+    helper,
     lane::Correction,
     lcu,
     live::{self, abilities, abilities::Ability, feed, Session},
     lockfile::parse_lockfile,
+    lookup::{self, Lookup, LookupView},
     opgg::Opgg,
+    review::{Book, Followed, Review},
     role::ADC,
     settings::Settings,
-    stats::{Data, Query},
+    stats::{Data, Query, Row},
     traits::Traits,
     view::{Champ, View},
 };
@@ -60,6 +64,56 @@ pub enum Command {
     ApplyNow,
     ChoosePage(u64),
     SetLane(Correction),
+    /// The lookup box; `None` closes it.
+    Lookup(Option<lookup::Request>),
+    /// Ask Claude about the matchup looked up.
+    Explain,
+    /// The player's answer to the group helper.
+    Helper {
+        up: u32,
+        down: u32,
+        choice: helper::Choice,
+    },
+}
+
+/// Reviews sent to the screens.
+const SHOWN_REVIEWS: usize = 10;
+
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct HelperView {
+    pub patch: String,
+    /// The one that does better, and the group above that it could join.
+    pub up: Champ,
+    pub up_group: String,
+    pub up_rate: f32,
+    pub up_games: u32,
+    pub down: Champ,
+    pub down_group: String,
+    pub down_rate: f32,
+    pub down_games: u32,
+}
+
+/// The client is only set up again when its lockfile changes.
+#[derive(Default)]
+struct Connection {
+    lockfile: String,
+    league: Option<League>,
+    #[cfg(test)]
+    built: u32,
+}
+
+impl Connection {
+    fn open(&mut self, lockfile: &str) -> Option<League> {
+        if self.league.is_none() || self.lockfile != lockfile {
+            self.league = League::new(&parse_lockfile(lockfile)?).ok();
+            self.lockfile = lockfile.to_owned();
+            #[cfg(test)]
+            {
+                self.built += 1;
+            }
+        }
+        self.league.clone()
+    }
 }
 
 /// Everything the windows need. Never holds a key.
@@ -72,6 +126,10 @@ pub struct Snapshot {
     pub pages_needed: Vec<PageInfo>,
     pub has_key: bool,
     pub client_found: bool,
+    pub lookup: Option<LookupView>,
+    pub helper: Option<HelperView>,
+    /// Newest first.
+    pub reviews: Vec<Review>,
     /// Where the images are.
     #[serde(skip)]
     pub assets: Option<Cache>,
@@ -86,6 +144,9 @@ enum Done {
     LiveData(u64, Query, Data),
     Abilities(u64, u32, Vec<Ability>),
     Plan(u64, Result<Vec<String>, String>),
+    LookupData(u64, Query, Data),
+    Explanation(u64, Result<Vec<String>, String>),
+    Personal(Vec<Row>),
 }
 
 struct Runner {
@@ -114,6 +175,17 @@ struct Runner {
     /// Looks in a row that the feed did not answer, with the client closed.
     misses: u8,
     feed: reqwest::Client,
+    connection: Connection,
+    catalog: Option<Arc<Catalog>>,
+    lookup: Option<Lookup>,
+    book: Book,
+    /// What was suggested in this champion select, for the review.
+    drafted: bool,
+    suggested: Option<u32>,
+    applied: Option<u32>,
+    /// The player's own ranked champions, for the group helper.
+    pool: Vec<Row>,
+    pool_asked: bool,
     done: mpsc::UnboundedSender<Done>,
 }
 
@@ -125,6 +197,8 @@ pub async fn run(
 ) {
     let (done, mut finished) = mpsc::unbounded_channel();
     let (settings, notice) = Settings::load(&config.data_dir.join("settings.json"));
+    let (book, book_notice) = Book::load(&config.data_dir.join("reviews.json"));
+    let notice = notice.or(book_notice);
     let mut runner = Runner {
         stats: Opgg::new(&config.opgg_url, Some(config.data_dir.join("stats"))),
         config,
@@ -148,6 +222,15 @@ pub async fn run(
         in_game: false,
         misses: 0,
         feed: lcu::loopback_client().expect("the TLS backend is built in"),
+        connection: Connection::default(),
+        catalog: None,
+        lookup: None,
+        book,
+        drafted: false,
+        suggested: None,
+        applied: None,
+        pool: Vec::new(),
+        pool_asked: false,
         done,
     };
     runner.sync_assets(Duration::ZERO);
@@ -197,12 +280,12 @@ impl Runner {
         });
     }
 
-    fn connect(&self) -> Option<League> {
+    fn connect(&mut self) -> Option<League> {
         match &self.config.league {
             LeagueSource::Fixed { url, password } => Some(League::at(url, password)),
             LeagueSource::Lockfile(path) => {
                 let text = std::fs::read_to_string(path).ok()?;
-                League::new(&parse_lockfile(&text)?).ok()
+                self.connection.open(&text)
             }
         }
     }
@@ -277,19 +360,27 @@ impl Runner {
         }
         let now = self.now();
         let drafting = self.drafting;
+        self.ask_for_pool();
         if let Some(engine) = &mut self.engine {
             let mut effects = engine.set_game(&phase, map, now);
             effects.extend(engine.set_players(self.me.clone(), partner, self.region.clone(), now));
             effects.extend(engine.on_draft(draft, now));
             self.perform(effects);
         }
+        self.note_suggestion();
         match phase.as_str() {
             "ChampSelect" => {}
             "GameStart" | "InProgress" | "Reconnect" => {
                 self.in_game = true;
                 self.read_game().await;
             }
-            _ => self.end_match(),
+            _ => {
+                // The last moments of a game carry its result.
+                if self.in_game {
+                    self.read_game().await;
+                }
+                self.end_match();
+            }
         }
         if drafting {
             DRAFTING
@@ -320,11 +411,130 @@ impl Runner {
 
     /// Game over, lobby dodged, or a new champion select.
     fn end_match(&mut self) {
+        self.save_review();
+        if self.in_game {
+            // A game may have changed the player's record.
+            self.pool_asked = false;
+        }
+        self.drafted = false;
+        self.suggested = None;
+        self.applied = None;
         self.in_game = false;
         self.match_round += 1;
         self.fix = Correction::default();
         if let Some(session) = &mut self.session {
             session.clear();
+        }
+    }
+
+    fn save_review(&mut self) {
+        let (Some(session), Some(catalog)) = (&self.session, &self.catalog) else {
+            return;
+        };
+        let Some(game) = session.reviewable() else {
+            return;
+        };
+        let Some(champion) = catalog.by_key(&game.mine().key).map(|c| c.id) else {
+            return;
+        };
+        let followed = Followed {
+            pick: self.suggested.map(|id| id == champion),
+            runes: self.drafted.then_some(self.applied == Some(champion)),
+            items: session.items_followed(),
+        };
+        let now = SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs());
+        let Some(review) = Review::of(game, &self.settings.role, champion, followed, now) else {
+            return;
+        };
+        self.book.add(review);
+        if let Err(e) = self.book.save(&self.config.data_dir.join("reviews.json")) {
+            self.notice = Some(format!("The review could not be saved ({e})."));
+        }
+    }
+
+    /// Keeps the suggestion that stood before the player locked in.
+    fn note_suggestion(&mut self) {
+        let Some(engine) = self.engine.as_ref().filter(|_| self.drafting) else {
+            return;
+        };
+        self.drafted = true;
+        let pick = engine.view().pick;
+        if pick.source != "locked" {
+            self.suggested = pick.best.map(|c| c.champion.id);
+        }
+    }
+
+    /// The group helper needs the player's record outside champion select too.
+    fn ask_for_pool(&mut self) {
+        let Some(riot_id) = self.me.clone().filter(|_| self.engine.is_some()) else {
+            return;
+        };
+        if self.pool_asked {
+            return;
+        }
+        self.pool_asked = true;
+        let query = Query::Pool {
+            riot_id,
+            region: self.region.clone().unwrap_or_else(|| "EUW".into()),
+        };
+        let (stats, done) = (self.stats.clone(), self.done.clone());
+        tokio::spawn(async move {
+            if let Data::Rows(rows) = stats.fetch(&query).await.data {
+                let _ = done.send(Done::Personal(rows));
+            }
+        });
+    }
+
+    fn suggestion(&self) -> Option<helper::Suggestion> {
+        helper::suggest(
+            &self.settings.groups(),
+            self.catalog.as_ref()?,
+            &self.pool,
+            &self.settings.declined,
+        )
+    }
+
+    fn helper_view(&self) -> Option<HelperView> {
+        const GROUPS: [&str; 3] = ["main", "secondary", "third"];
+        let s = self.suggestion()?;
+        let champ = |id: u32| self.champions.iter().find(|c| c.id == id).cloned();
+        Some(HelperView {
+            patch: self.catalog.as_ref()?.patch.clone(),
+            up: champ(s.up)?,
+            up_group: GROUPS[s.up_group - 1].into(),
+            up_rate: s.up_rate,
+            up_games: s.up_games,
+            down: champ(s.down)?,
+            down_group: GROUPS[s.up_group].into(),
+            down_rate: s.down_rate,
+            down_games: s.down_games,
+        })
+    }
+
+    fn perform_lookup(&mut self, effects: Vec<lookup::Effect>) {
+        for effect in effects {
+            let done = self.done.clone();
+            match effect {
+                lookup::Effect::Fetch { version, query } => {
+                    let stats = self.stats.clone();
+                    tokio::spawn(async move {
+                        let fetched = stats.fetch(&query).await;
+                        let _ = done.send(Done::LookupData(version, query, fetched.data));
+                    });
+                }
+                lookup::Effect::Explain { version, context } => {
+                    let advisor = self.advisor();
+                    tokio::spawn(async move {
+                        let answer = match advisor {
+                            Some(a) => a.plan(&context).await,
+                            None => Err("Claude is not set up".into()),
+                        };
+                        let _ = done.send(Done::Explanation(version, answer));
+                    });
+                }
+            }
         }
     }
 
@@ -371,6 +581,7 @@ impl Runner {
     fn lose_client(&mut self) {
         self.league = None;
         self.me = None;
+        self.pool_asked = false;
         if self.drafting {
             self.drafting = false;
             self.end_round();
@@ -455,6 +666,17 @@ impl Runner {
     fn finish(&mut self, message: Done) {
         let now = self.now();
         match message {
+            Done::LookupData(version, query, data) => {
+                if let Some(lookup) = &mut self.lookup {
+                    lookup.on_data(version, query, data);
+                }
+            }
+            Done::Explanation(version, answer) => {
+                if let Some(lookup) = &mut self.lookup {
+                    lookup.on_explanation(version, answer);
+                }
+            }
+            Done::Personal(rows) => self.pool = rows,
             Done::LiveData(round, query, data) => {
                 if let (true, Some(session)) = (round == self.match_round, &mut self.session) {
                     session.on_data(query, data);
@@ -499,6 +721,7 @@ impl Runner {
             Done::Applied(champion, result) => {
                 let result = match result {
                     Ok(()) => {
+                        self.applied = Some(champion);
                         self.pages_needed.clear();
                         Ok(())
                     }
@@ -538,10 +761,18 @@ impl Runner {
             })
             .collect();
         let book = cache.items().unwrap_or_default();
+        let book = Arc::new(book);
+        self.lookup = Some(Lookup::new(
+            catalog.clone(),
+            book.clone(),
+            traits.clone(),
+            self.key.is_some(),
+        ));
+        self.catalog = Some(catalog.clone());
         self.session = Some(Session::new(
             self.settings.live,
             catalog.clone(),
-            Arc::new(book),
+            book,
             traits.clone(),
             self.key.is_some(),
         ));
@@ -564,6 +795,8 @@ impl Runner {
                 settings.overwrite_page = settings.overwrite_page.or(self.settings.overwrite_page);
                 // Nor this one: it is set by dragging the strip.
                 settings.strip_at = settings.strip_at.or(self.settings.strip_at);
+                // Nor this one: the group helper does.
+                settings.declined.clone_from(&self.settings.declined);
                 self.settings = *settings;
                 self.save();
                 self.tell_engine(now);
@@ -583,6 +816,32 @@ impl Runner {
                 self.save();
                 self.pages_needed.clear();
                 self.obey(Command::ApplyNow);
+            }
+            Command::Lookup(request) => {
+                if let Some(lookup) = &mut self.lookup {
+                    let effects = match request {
+                        Some(request) => lookup.start(request),
+                        None => {
+                            lookup.close();
+                            Vec::new()
+                        }
+                    };
+                    self.perform_lookup(effects);
+                }
+            }
+            Command::Explain => {
+                if let Some(lookup) = &mut self.lookup {
+                    let effects = lookup.explain();
+                    self.perform_lookup(effects);
+                }
+            }
+            Command::Helper { up, down, choice } => {
+                // Only what is on screen now can be answered.
+                if let Some(s) = self.suggestion().filter(|s| (s.up, s.down) == (up, down)) {
+                    helper::apply(&mut self.settings, &s, choice);
+                    self.save();
+                    self.tell_engine(now);
+                }
             }
             Command::SetLane(fix) => {
                 self.fix = fix;
@@ -604,6 +863,9 @@ impl Runner {
     }
 
     fn tell_engine(&mut self, now: Duration) {
+        if let Some(lookup) = &mut self.lookup {
+            lookup.set_ai(self.key.is_some());
+        }
         if let Some(session) = &mut self.session {
             session.set_switches(self.settings.live, self.key.is_some());
             let effects = session.advance();
@@ -639,7 +901,33 @@ impl Runner {
             pages_needed: self.pages_needed.clone(),
             has_key: self.key.is_some(),
             client_found: self.league.is_some(),
+            lookup: self.lookup.as_ref().and_then(Lookup::view),
+            helper: self.helper_view(),
+            reviews: self
+                .book
+                .reviews
+                .iter()
+                .take(SHOWN_REVIEWS)
+                .cloned()
+                .collect(),
             assets: self.assets.clone(),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_client_is_set_up_once_for_each_lockfile() {
+        let mut connection = Connection::default();
+        for _ in 0..3 {
+            assert!(connection.open("LeagueClient:1:5000:pw:https").is_some());
+        }
+        assert_eq!(connection.built, 1);
+        assert!(connection.open("LeagueClient:2:5001:other:https").is_some());
+        assert_eq!(connection.built, 2);
+        assert!(connection.open("not a lockfile").is_none());
     }
 }

@@ -23,36 +23,37 @@ fn text(t: &str) -> Vec<u8> {
 }
 
 async fn internet() -> Server {
-    Server::start(|r| {
-        let body: Value = serde_json::from_str(&r.body).unwrap_or_default();
-        if r.method == "POST" {
-            let analysis = "class A: data\nclass Data: summoner_spells,runes\nclass S: ids,play,win\nclass R: primary_page_id,primary_rune_ids,secondary_page_id,secondary_rune_ids,stat_mod_ids,play,win\n\nA(Data(S([4,21],10,5),R(8000,[8008,8009,9103,8017],8300,[8313,8321],[5005,5008,5011],100,50)))";
-            return match body["params"]["name"].as_str() {
-                Some("lol_get_champion_analysis") => (200, text(analysis)),
-                _ => (200, text("nothing")),
-            };
-        }
-        if r.path.contains("/data/en_US/champion/") {
-            let spells = json!({"data": {"X": {"spells": [
-                {"name": "Trap", "description": "Roots the first enemy."}]}}});
-            return (200, spells.to_string().into_bytes());
-        }
-        let file: &[u8] = if r.path == "/api/versions.json" {
-            br#"["16.24.1"]"#
-        } else if r.path.ends_with("champion.json") {
-            include_bytes!("fixtures/champion.json")
-        } else if r.path.ends_with("runesReforged.json") {
-            include_bytes!("fixtures/runes.json")
-        } else if r.path.ends_with("summoner.json") {
-            include_bytes!("fixtures/summoner.json")
-        } else if r.path.ends_with("item.json") {
-            br#"{"data":{}}"#
-        } else {
-            return (404, vec![]);
+    Server::start(reply).await
+}
+
+fn reply(r: &server::Request) -> (u16, Vec<u8>) {
+    let body: Value = serde_json::from_str(&r.body).unwrap_or_default();
+    if r.method == "POST" {
+        let analysis = "class A: data\nclass Data: summoner_spells,runes\nclass S: ids,play,win\nclass R: primary_page_id,primary_rune_ids,secondary_page_id,secondary_rune_ids,stat_mod_ids,play,win\n\nA(Data(S([4,21],10,5),R(8000,[8008,8009,9103,8017],8300,[8313,8321],[5005,5008,5011],100,50)))";
+        return match body["params"]["name"].as_str() {
+            Some("lol_get_champion_analysis") => (200, text(analysis)),
+            _ => (200, text("nothing")),
         };
-        (200, file.to_vec())
-    })
-    .await
+    }
+    if r.path.contains("/data/en_US/champion/") {
+        let spells = json!({"data": {"X": {"spells": [
+                {"name": "Trap", "description": "Roots the first enemy."}]}}});
+        return (200, spells.to_string().into_bytes());
+    }
+    let file: &[u8] = if r.path == "/api/versions.json" {
+        br#"["16.24.1"]"#
+    } else if r.path.ends_with("champion.json") {
+        include_bytes!("fixtures/champion.json")
+    } else if r.path.ends_with("runesReforged.json") {
+        include_bytes!("fixtures/runes.json")
+    } else if r.path.ends_with("summoner.json") {
+        include_bytes!("fixtures/summoner.json")
+    } else if r.path.ends_with("item.json") {
+        br#"{"data":{}}"#
+    } else {
+        return (404, vec![]);
+    };
+    (200, file.to_vec())
 }
 
 /// A champion select in its last seconds, with Jinx locked and no free rune page.
@@ -232,4 +233,119 @@ async fn a_game_is_read_only_when_a_live_switch_is_on() {
     assert_eq!(snapshot.view.status, "in_game");
     feed.stop();
     until(&mut out, "game over", |s| s.view.status == "waiting").await;
+}
+
+/// Signed in as a player who does much better on their second-group ADC.
+async fn league_signed_in() -> Server {
+    Server::start(|r| {
+        let body = match r.path.as_str() {
+            "/lol-gameflow/v1/session" => json!({"phase":"None","map":{"id":11}}),
+            "/lol-summoner/v1/current-summoner" => json!({"gameName":"Me","tagLine":"EUW"}),
+            "/riotclient/region-locale" => json!({"region":"EUW"}),
+            _ => return (404, b"{}".to_vec()),
+        };
+        (200, body.to_string().into_bytes())
+    })
+    .await
+}
+
+async fn stats_with_a_record() -> Server {
+    Server::start(|r| {
+        if r.method == "POST" && r.body.contains("lol_get_summoner_profile") {
+            let profile = "class A: data\nclass Data: summoner\nclass S: most_champions\nclass M: champion_stats\nclass C: champion_name,play,win\n\nA(Data(S(M([C(\"Jinx\",40,18),C(\"Kai'Sa\",40,24)]))))";
+            return (200, text(profile));
+        }
+        reply(r)
+    })
+    .await
+}
+
+#[tokio::test]
+async fn outside_a_game_it_looks_up_and_offers_a_group_move() {
+    let (internet, league) = (stats_with_a_record().await, league_signed_in().await);
+    let dir = temp_dir("runner-helper");
+    let mut settings = Settings::default();
+    settings.set_groups([vec![JINX], vec![KAISA], vec![]]);
+    settings.save(&dir.join("settings.json")).unwrap();
+    let (commands, inbox) = mpsc::channel(8);
+    let (publish, mut out) = watch::channel(Snapshot::default());
+    let feed = Server::start(|_| (404, vec![])).await;
+    tokio::spawn(run(
+        config(&dir, &internet, &league, &feed),
+        None,
+        inbox,
+        publish,
+    ));
+
+    until(&mut out, "a group move", |s| s.helper.is_some()).await;
+    let helper = out.borrow().helper.clone().unwrap();
+    assert_eq!((helper.up.id, helper.down.id), (KAISA, JINX));
+
+    let request = peel_core::lookup::Request {
+        champion: JINX,
+        enemy_adc: Some(CAITLYN),
+        enemy_support: None,
+    };
+    commands.send(Command::Lookup(Some(request))).await.unwrap();
+    until(&mut out, "a lookup", |s| {
+        s.lookup
+            .as_ref()
+            .is_some_and(|l| !l.loading && !l.runes.is_empty())
+    })
+    .await;
+    commands.send(Command::Lookup(None)).await.unwrap();
+    until(&mut out, "lookup closed", |s| s.lookup.is_none()).await;
+
+    commands
+        .send(Command::Helper {
+            up: KAISA,
+            down: JINX,
+            choice: peel_core::helper::Choice::Up,
+        })
+        .await
+        .unwrap();
+    until(&mut out, "moved", |s| {
+        s.settings.groups()[0].contains(&KAISA) && s.helper.is_none()
+    })
+    .await;
+    assert_eq!(
+        Settings::load(&dir.join("settings.json")).0.groups()[0],
+        vec![JINX, KAISA]
+    );
+}
+
+#[tokio::test]
+async fn a_finished_game_is_reviewed_and_saved() {
+    let (internet, league) = (internet().await, league_in_game().await);
+    let mut game = live::game(1500.0);
+    live::score(&mut game, live::ME, 4, 1, 6);
+    let body = game.to_string().into_bytes();
+    let feed = Server::start(move |_| (200, body.clone())).await;
+    let dir = temp_dir("runner-review");
+    let mut settings = Settings::default();
+    settings.live.review = true;
+    settings.save(&dir.join("settings.json")).unwrap();
+    let (_commands, inbox) = mpsc::channel(4);
+    let (publish, mut out) = watch::channel(Snapshot::default());
+    tokio::spawn(run(
+        config(&dir, &internet, &league, &feed),
+        None,
+        inbox,
+        publish,
+    ));
+
+    // The game has to be read before it ends.
+    until(&mut out, "in game", |s| {
+        s.view.status == "in_game" && !s.champions.is_empty()
+    })
+    .await;
+    tokio::time::sleep(Duration::from_millis(2500)).await;
+    assert!(out.borrow().view.live.is_none(), "nothing shown in game");
+    league.stop();
+    feed.stop();
+    until(&mut out, "the review", |s| !s.reviews.is_empty()).await;
+    let review = out.borrow().reviews[0].clone();
+    assert_eq!((review.champion.as_str(), review.kills), ("Jinx", 4));
+    let saved = peel_core::review::Book::load(&dir.join("reviews.json")).0;
+    assert_eq!(saved.reviews.len(), 1);
 }
