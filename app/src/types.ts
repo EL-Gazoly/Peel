@@ -30,9 +30,31 @@ export type View = {
   support: { suggestions: Card[]; message: string | null; note: string | null };
   lane: { my_support: Champ | null; enemy_adc: Champ | null; enemy_support: Champ | null; guessed: boolean; note: string | null; enemies: Champ[] };
   runes: Runes | null;
+  live: Live | null;
   games: number;
   low_data: boolean;
 };
+
+export type ItemIcon = { id: number; name: string; image: string };
+
+export type Live = {
+  message: string | null;
+  loading: boolean;
+  items: {
+    starter: ItemIcon[];
+    steps: { item: ItemIcon; owned: boolean; next: boolean; reason: string | null; alternative: string | null }[];
+    next: string | null;
+    games: number;
+  } | null;
+  plan: { lines: string[]; source: string } | null;
+  watch_out: { champion: Champ; key: string; ability: string; text: string }[];
+  players: { champion: Champ; enemy: boolean; score: string; note: string }[];
+  alerts: { kind: string; text: string }[];
+  strip: { next: string | null; lines: string[] };
+  notices: string[];
+};
+
+export type Switches = Record<"strip" | "items" | "plan" | "watch_out" | "fed" | "recall" | "timers" | "jungle", boolean>;
 
 export type Settings = {
   role: string;
@@ -47,6 +69,8 @@ export type Settings = {
   flash_on_f: boolean;
   ai_model: string;
   overwrite_page: number | null;
+  live: Switches;
+  strip_at: [number, number] | null;
 };
 
 export type Snapshot = {

@@ -2,6 +2,7 @@
   import { send } from "../bridge";
   import type { Settings, Snapshot } from "../types";
   import ChampionList from "./ChampionList.svelte";
+  import LiveSettings from "./LiveSettings.svelte";
 
   let { snapshot }: { snapshot: Snapshot } = $props();
   const settings = $derived(snapshot.settings);
@@ -71,6 +72,8 @@
     </div>
   </section>
 
+  <LiveSettings {settings} hasKey={snapshot.has_key} {save} {run} />
+
   <section class="panel stack" aria-label="Claude">
     <h2>Claude</h2>
     <p>{snapshot.has_key ? "A key is saved in your system keychain." : "No key saved. Advice comes from data and rules only."}</p>
@@ -99,10 +102,6 @@
       Game strip width: {Math.round(settings.strip_scale * 100)}%
       <input type="range" min="0.75" max="2" step="0.25" value={settings.strip_scale} onchange={(e) => save({ strip_scale: Number(e.currentTarget.value) })} />
     </label>
-    <div class="row">
-      <button onclick={() => run("show_strip")}>Show strip</button>
-      <button onclick={() => run("hide_strip")}>Hide strip</button>
-    </div>
     <label class="tight">
       Text size
       <select value={String(settings.text_scale)} onchange={(e) => save({ text_scale: Number(e.currentTarget.value) })}>
@@ -116,6 +115,12 @@
       Animations
     </label>
   </section>
+
+  <p class="caption">
+    Peel isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially
+    involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or
+    registered trademarks of Riot Games, Inc.
+  </p>
 </div>
 
 <style>

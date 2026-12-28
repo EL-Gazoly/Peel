@@ -5,4 +5,4 @@ import "./tokens.css";
 import "./app.css";
 
 // Both windows load this page; the strip one is opened with `#strip`.
-mount(location.hash === "#strip" ? Strip : App, { target: document.body });
+mount(location.hash.startsWith("#strip") ? Strip : App, { target: document.body });

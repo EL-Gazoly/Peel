@@ -8,7 +8,7 @@ import { preview } from "vite";
 
 // size/line weight, from the design's "Type scale".
 const SCALE = ["32/40 700", "24/32 600", "20/28 600", "16/24 500", "14/20 400", "12/16 500"];
-const SCENES = ["select", "problems", "settings", "first", "waiting", "quiet", "game"];
+const SCENES = ["select", "problems", "settings", "first", "waiting", "quiet", "game", "off"];
 // Narrowest the window allows, one, two and three columns.
 const WIDTHS = [400, 640, 960, 1440];
 
@@ -128,9 +128,30 @@ test("the four bot lane pictures and names line up", async () => {
 });
 
 test("strip", async () => {
-  const page = await measure("#strip", 520, 88);
-  checkCommon(page);
-  assert.equal(page.scrolls, false);
-  assert.equal(page.lines.length, 3);
-  for (const { type } of page.types) assert.equal(type, "16/24 500");
+  // The narrowest strip, with the longest lines.
+  for (const hash of ["#strip-test", "#strip-move"]) {
+    const page = await measure(hash, 520, 88);
+    checkCommon(page);
+    assert.equal(page.scrolls, false);
+    assert.equal(page.lines.length, 3);
+    assert.deepEqual(page.types.map((t) => t.type), ["24/32 600", "16/24 500", "16/24 500"]);
+  }
+});
+
+test("a strip with nothing to say draws nothing", async () => {
+  const page = await browser.newPage({ viewport: { width: 520, height: 88 } });
+  await page.goto(base + "?scene=game#strip");
+  await page.waitForTimeout(200);
+  assert.equal(await page.locator(".strip").count(), 0);
+  await page.close();
+});
+
+test("the game screen uses one, two, then three columns", async () => {
+  const columns = async (width) => {
+    const { sections } = await measure("?scene=game", width, 900);
+    return sections.slice(1).map((s) => s.x);
+  };
+  assert.equal(new Set(await columns(640)).size, 1);
+  assert.equal(new Set(await columns(960)).size, 2);
+  assert.equal(new Set(await columns(1440)).size, 3);
 });

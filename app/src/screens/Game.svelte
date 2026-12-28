@@ -1,0 +1,67 @@
+<script lang="ts">
+  import Items from "../lib/live/Items.svelte";
+  import Plan from "../lib/live/Plan.svelte";
+  import Players from "../lib/live/Players.svelte";
+  import WatchOut from "../lib/live/WatchOut.svelte";
+  import { appear } from "../motion";
+  import type { Snapshot } from "../types";
+
+  let { snapshot, openSettings }: { snapshot: Snapshot; openSettings: () => void } = $props();
+  const live = $derived(snapshot.view.live);
+</script>
+
+{#if !live}
+  <section class="panel stack narrow" {@attach appear}>
+    <h2>You are in a game</h2>
+    <p>Live help is off, so Peel is not reading the game.</p>
+    <p><button class="primary wide" onclick={openSettings}>Choose live help</button></p>
+  </section>
+{:else}
+  <div class="stack">
+    {#if live.message}<p class="panel">{live.message}</p>{/if}
+    {#if live.loading}<p class="caption">Loading screen: from champion select until the game reports.</p>{/if}
+    {#each live.notices as notice (notice)}<p class="warning">{notice}</p>{/each}
+    {#if live.alerts.length}
+      <section class="panel stack" aria-label="Now">
+        <h2>Now</h2>
+        <ul class="tight" role="status">
+          {#each live.alerts as alert (alert.kind)}<li class="alert" {@attach appear}>{alert.text}</li>{/each}
+        </ul>
+      </section>
+    {/if}
+    <div class="columns">
+      {#if live.items}<Items items={live.items} />{/if}
+      <div class="stack">
+        {#if live.watch_out.length}<WatchOut list={live.watch_out} />{/if}
+        {#if live.players.length}<Players players={live.players} />{/if}
+      </div>
+      {#if live.plan}<Plan plan={live.plan} />{/if}
+    </div>
+  </div>
+{/if}
+
+<style>
+  .narrow {
+    max-width: 640px;
+  }
+  .alert {
+    font: var(--type-body-large);
+  }
+  /* One column, then two or three; widths are whole grid steps. */
+  .columns {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-2);
+    align-items: start;
+  }
+  @container (min-width: 720px) {
+    .columns {
+      grid-template-columns: round(down, (100cqw - var(--space-2)) / 2, 8px) minmax(0, 1fr);
+    }
+  }
+  @container (min-width: 1104px) {
+    .columns {
+      grid-template-columns: repeat(2, round(down, (100cqw - 2 * var(--space-2)) / 3, 8px)) minmax(0, 1fr);
+    }
+  }
+</style>

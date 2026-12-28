@@ -2,6 +2,7 @@
   import { onMount } from "svelte";
   import { subscribe } from "./bridge";
   import { setMotion } from "./motion";
+  import Game from "./screens/Game.svelte";
   import Idle from "./screens/Idle.svelte";
   import Select from "./screens/Select.svelte";
   import Settings from "./screens/Settings.svelte";
@@ -31,6 +32,8 @@
       {/if}
       {#if inSettings}
         <Settings {snapshot} />
+      {:else if snapshot.view.status === "in_game"}
+        <Game {snapshot} openSettings={() => (inSettings = true)} />
       {:else if snapshot.view.status === "select"}
         <Select {snapshot} />
       {:else}

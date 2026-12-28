@@ -1,12 +1,37 @@
 <script lang="ts">
+  import { onMount } from "svelte";
+  import { subscribe } from "./bridge";
+  import { appear, setMotion } from "./motion";
+  import type { Snapshot } from "./types";
+
+  // "#strip" is the real one; "-test" and "-move" show sample lines for setting it up.
+  const mode = location.hash.replace("#strip", "");
+  const sample = {
+    next: "Next: Lord Dominik's Regards (900)",
+    lines: ["Dragon at 10:00: push your wave, then move", "Clicks and keys go to League, not to this box"],
+  };
+  let snapshot = $state<Snapshot | null>(null);
+  const strip = $derived.by(() => {
+    if (mode === "-test") return sample;
+    if (mode === "-move") return { ...sample, lines: ["Drag me into place", "Then press Lock strip in Peel"] };
+    return snapshot?.view.live?.strip ?? { next: null, lines: [] };
+  });
+
+  $effect(() => setMotion(snapshot?.settings.animations ?? true));
+  onMount(() => {
+    subscribe((next) => (snapshot = next));
+  });
 </script>
 
-<!-- Sample text only; live lines arrive in stage 3. -->
-<div class="strip">
-  <p>Peel strip test: you should see this over the game</p>
-  <p>Clicks and keys must go to League, not to this box</p>
-  <p>Sample: Dragon in 1:00, push the wave</p>
-</div>
+<!-- Nothing to say, nothing drawn: the window stays clear. -->
+{#if strip.next || strip.lines.length}
+  <div class="strip" data-tauri-drag-region={mode === "-move" ? "deep" : undefined}>
+    {#if strip.next}
+      {#key strip.next}<p class="next" {@attach appear}>{strip.next}</p>{/key}
+    {/if}
+    {#each strip.lines as line (line)}<p {@attach appear}>{line}</p>{/each}
+  </div>
+{/if}
 
 <style>
   :global(html),
@@ -37,5 +62,8 @@
     margin: 0;
     text-align: center;
     white-space: nowrap;
+  }
+  .next {
+    font: var(--type-title);
   }
 </style>

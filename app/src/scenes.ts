@@ -1,5 +1,5 @@
 // Fixed champion selects for tests and screenshots. Not real statistics.
-import type { Champ, Icon, Settings, Snapshot, View } from "./types";
+import type { Champ, Icon, Live, Settings, Snapshot, View } from "./types";
 
 const champ = (id: number, name: string, key = name): Champ => ({ id, name, image: `champion/${key}` });
 const jinx = champ(222, "Jinx");
@@ -29,6 +29,8 @@ const settings: Settings = {
   flash_on_f: true,
   ai_model: "claude-sonnet-5-6",
   overwrite_page: null,
+  live: { strip: false, items: false, plan: false, watch_out: false, fed: false, recall: false, timers: false, jungle: false },
+  strip_at: null,
 };
 
 const select: View = {
@@ -69,6 +71,7 @@ const select: View = {
   lane: { my_support: null, enemy_adc: caitlyn, enemy_support: lux, guessed: true,
     note: "Expect poke from range: take short trades when their spells are down and do not stand behind minions.",
     enemies: [caitlyn, lux] },
+  live: null,
   runes: {
     champion: kaisa,
     primary_tree: rune(8000, "Precision"),
@@ -92,6 +95,59 @@ const select: View = {
 const champions = [caitlyn, ezreal, jinx, kaisa, lulu, lux, missFortune, nautilus, thresh];
 
 const base: Snapshot = { view: select, settings, champions, pages_needed: [], has_key: true, client_found: true };
+
+const item = (id: number, name: string) => ({ id, name, image: `item/${id}` });
+const step = (id: number, name: string, extra: Partial<NonNullable<Live["items"]>["steps"][number]> = {}) => ({
+  item: item(id, name),
+  owned: false,
+  next: false,
+  reason: null,
+  alternative: null,
+  ...extra,
+});
+
+// Every panel at once, with the longest names, to check nothing is clipped.
+const live: Live = {
+  message: null,
+  loading: false,
+  items: {
+    starter: [item(1055, "Doran's Blade")],
+    steps: [
+      step(6672, "Kraken Slayer", { owned: true }),
+      step(3006, "Berserker's Greaves", { owned: true }),
+      step(3085, "Runaan's Hurricane", { next: true }),
+      step(3031, "Infinity Edge"),
+      step(3033, "Mortal Reminder", { reason: "Aatrox heals a lot: this cuts healing.", alternative: "Lord Dominik's Regards" }),
+      step(3026, "Guardian Angel", { reason: "Zed is fed and can reach you." }),
+    ],
+    next: "Next: Runaan's Hurricane (900)",
+    games: 12480,
+  },
+  plan: {
+    lines: [
+      "Play safe early (47% of games won against Caitlyn).",
+      "Trade just after their poke misses, and keep your health up.",
+      "Let the wave come to you and freeze it near your tower.",
+      "Level 2 and level 6 are the all-in moments.",
+      "Amumu ganks hard: ward before you push past the river.",
+    ],
+    source: "rules",
+  },
+  watch_out: [
+    { champion: lux, key: "Q", ability: "Light Binding", text: "Lux releases a sphere of light that binds and deals damage to up to two enemy units." },
+    { champion: caitlyn, key: "W", ability: "Yordle Snap Trap", text: "Caitlyn sets a trap that roots the first enemy champion to step on it." },
+  ],
+  players: [
+    { champion: missFortune, enemy: true, score: "7/1/3", note: "Do not trade with them alone." },
+    { champion: kaisa, enemy: false, score: "5/0/2", note: "You are ahead: press it, but do not die." },
+  ],
+  alerts: [
+    { kind: "objective", text: "Dragon at 15:00: push your wave, then move" },
+    { kind: "recall", text: "Recall when the wave allows: gold for Runaan's Hurricane" },
+  ],
+  strip: { next: null, lines: [] },
+  notices: [],
+};
 
 const idle = (status: View["status"], message: string): View => ({
   ...select,
@@ -131,7 +187,9 @@ export function scene(name: string | null): Snapshot {
     case "quiet":
       return { ...base, view: idle("quiet", "You are assigned jungle, and Peel only advises the ADC for now.") };
     case "game":
-      return { ...base, view: idle("in_game", "You are in a game. Live help arrives in a later version.") };
+      return { ...base, view: { ...idle("in_game", ""), message: null, live } };
+    case "off":
+      return { ...base, view: { ...idle("in_game", ""), message: null } };
     case "first":
       return {
         ...base,
