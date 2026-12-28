@@ -1,0 +1,194 @@
+mod common;
+#[path = "common/live.rs"]
+mod live;
+
+use std::sync::Arc;
+
+use common::*;
+use live::{game, give, parsed, score, ME, THEIR_ADC};
+use peel_core::{
+    lane::Correction,
+    live::{abilities::parse, items::ItemBook, Effect, Session},
+    settings::Switches,
+    stats::{Data, ItemBuild, Query},
+    traits::Traits,
+};
+use serde_json::json;
+
+const ALL: Switches = Switches {
+    strip: true,
+    items: true,
+    plan: true,
+    watch_out: true,
+    fed: true,
+    recall: true,
+    timers: true,
+    jungle: true,
+};
+
+fn session(switches: Switches, has_ai: bool) -> Session {
+    let book = ItemBook::parse(include_str!("fixtures/item.json")).unwrap();
+    Session::new(
+        switches,
+        Arc::new(catalog()),
+        Arc::new(book),
+        Traits::builtin(),
+        has_ai,
+    )
+}
+
+fn build() -> ItemBuild {
+    ItemBuild {
+        starter: vec![1055, 2003],
+        core: vec![6672, 3085, 3031],
+        boots: vec![3006],
+        fourth: vec![3036],
+        fifth: vec![3072],
+        sixth: vec![],
+        games: 500,
+    }
+}
+
+/// Answers the lookups the way the runner would, and returns the other effects.
+fn serve(session: &mut Session) -> Vec<Effect> {
+    let mut rest = Vec::new();
+    let mut waiting = session.advance();
+    while !waiting.is_empty() {
+        let effect = waiting.remove(0);
+        match effect {
+            Effect::Fetch(query) => {
+                let data = match query {
+                    Query::Items { .. } => Data::Items(build()),
+                    _ => Data::Rows(vec![row("Caitlyn", 5000, 47.0)]),
+                };
+                session.on_data(query, data);
+            }
+            Effect::Abilities { champion, .. } => {
+                let json = json!({"data": {"X": {"spells": [
+                    {"name": "Bind", "description": "Roots an enemy."}]}}});
+                session.on_abilities(champion, parse(&json.to_string()));
+            }
+            other => rest.push(other),
+        }
+        waiting.extend(session.advance());
+    }
+    rest
+}
+
+#[test]
+fn with_every_switch_off_nothing_is_looked_up_or_shown() {
+    let mut session = session(Switches::default(), true);
+    session.on_draft(
+        &draft(JINX, THRESH, &[CAITLYN, LUX]),
+        &Correction::default(),
+    );
+    session.on_feed(Some(parsed(&game(300.0))));
+    assert!(session.advance().is_empty());
+    assert!(session.view().is_none());
+}
+
+#[test]
+fn loading_shows_the_plan_and_what_to_watch_for_from_the_draft() {
+    let mut session = session(ALL, false);
+    session.on_draft(
+        &draft(JINX, THRESH, &[CAITLYN, LUX]),
+        &Correction::default(),
+    );
+    serve(&mut session);
+    let view = session.view().unwrap();
+    assert!(view.loading);
+    assert!(view.plan.unwrap().lines[0].contains("Play safe"));
+    assert!(view.watch_out.iter().any(|w| w.champion.name == "Lux"));
+    assert!(view.items.unwrap().next.unwrap().contains("Doran's Blade"));
+    assert!(view.alerts.is_empty() && view.strip.lines.is_empty());
+}
+
+#[test]
+fn a_restart_mid_game_is_rebuilt_from_the_feed() {
+    let mut session = session(ALL, false);
+    let mut g = game(900.0);
+    give(&mut g, ME, &[6672, 1001]);
+    session.on_feed(Some(parsed(&g)));
+    serve(&mut session);
+    let view = session.view().unwrap();
+    assert!(!view.loading);
+    let items = view.items.unwrap();
+    assert!(items.steps[0].owned);
+    assert!(items.next.unwrap().contains("Berserker's Greaves"));
+    assert!(view.strip.next.is_some());
+    assert!(view.strip.lines.len() <= 2);
+    assert!(view.watch_out.iter().any(|w| w.champion.name == "Caitlyn"));
+}
+
+#[test]
+fn each_switch_shows_only_its_own_part() {
+    let only_timers = Switches {
+        timers: true,
+        ..Switches::default()
+    };
+    let mut session = session(only_timers, true);
+    let mut g = game(260.0);
+    score(&mut g, THEIR_ADC, 5, 0, 0);
+    session.on_feed(Some(parsed(&g)));
+    let effects = session.advance();
+    assert!(effects.is_empty(), "{effects:?}");
+    let view = session.view().unwrap();
+    assert!(view.items.is_none() && view.plan.is_none());
+    assert!(view.watch_out.is_empty() && view.players.is_empty());
+    assert_eq!(view.alerts.len(), 1);
+    assert!(view.strip.lines.is_empty(), "the strip has its own switch");
+}
+
+#[test]
+fn claude_is_asked_for_one_plan_and_only_near_the_start() {
+    let mut early = session(ALL, true);
+    early.on_draft(
+        &draft(JINX, THRESH, &[CAITLYN, LUX]),
+        &Correction::default(),
+    );
+    let asked = serve(&mut early);
+    let Some(Effect::AskPlan { version, context }) = asked.first() else {
+        panic!("{asked:?}")
+    };
+    assert!(context.contains("Caitlyn") && context.contains("Jinx"));
+    early.on_feed(Some(parsed(&game(5.0))));
+    assert!(serve(&mut early).is_empty(), "not twice");
+    early.on_plan_advice(*version, Ok(vec!["Claude says".into()]));
+    let plan = early.view().unwrap().plan.unwrap();
+    assert_eq!(
+        (plan.source.as_str(), plan.lines[0].as_str()),
+        ("ai", "Claude says")
+    );
+
+    let mut late = session(ALL, true);
+    late.on_feed(Some(parsed(&game(900.0))));
+    assert!(serve(&mut late).is_empty());
+}
+
+#[test]
+fn the_end_of_a_game_clears_everything() {
+    let mut session = session(ALL, false);
+    session.on_feed(Some(parsed(&game(900.0))));
+    serve(&mut session);
+    session.clear();
+    let view = session.view().unwrap();
+    assert!(view.items.is_none() && view.plan.is_none() && view.alerts.is_empty());
+    assert!(view.message.is_some());
+    // Looked up again next game.
+    session.on_feed(Some(parsed(&game(10.0))));
+    assert!(!session.advance().is_empty());
+}
+
+#[test]
+fn another_role_or_map_gets_no_advice() {
+    let mut session = session(ALL, false);
+    let mut g = game(300.0);
+    g["allPlayers"][ME]["position"] = json!("MIDDLE");
+    session.on_feed(Some(parsed(&g)));
+    assert!(session.advance().is_empty());
+    assert!(session.view().unwrap().message.unwrap().contains("ADC"));
+    let mut g = game(300.0);
+    g["gameData"]["mapNumber"] = json!(12);
+    session.on_feed(Some(parsed(&g)));
+    assert!(session.view().unwrap().message.unwrap().contains("Rift"));
+}

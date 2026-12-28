@@ -119,6 +119,13 @@ impl Facts {
         self.rows(|q| matches!(q, Query::Pool { riot_id: id, .. } if id == riot_id))
     }
 
+    pub fn items(&self, query: &Query) -> Option<&ItemBuild> {
+        match self.data.get(query) {
+            Some(Data::Items(build)) => Some(build),
+            _ => None,
+        }
+    }
+
     pub fn pages(&self, query: &Query) -> Option<&[BuildPage]> {
         match self.data.get(query) {
             Some(Data::Pages(pages)) => Some(pages),

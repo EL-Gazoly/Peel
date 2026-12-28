@@ -53,7 +53,10 @@ fn the_full_order_is_core_boots_and_two_more() {
 #[test]
 fn owned_items_are_skipped_and_their_parts_count() {
     let build = run(&[6672, 3172, 1038], 100.0, Threats::default());
-    assert!(build.steps[0].owned && build.steps[1].owned, "upgraded boots count");
+    assert!(
+        build.steps[0].owned && build.steps[1].owned,
+        "upgraded boots count"
+    );
     let next = build.next.unwrap();
     assert_eq!((next.id, next.cost_left), (3085, 2650));
 }
@@ -73,7 +76,10 @@ fn a_full_inventory_says_what_to_sell() {
     assert_eq!((next.id, next.sell), (3072, Some(1055)));
     // Building from a held part needs no room.
     let owned = [6672, 3006, 3085, 3031, 3036, 1038];
-    assert_eq!(run(&owned, 0.0, Threats::default()).next.unwrap().sell, None);
+    assert_eq!(
+        run(&owned, 0.0, Threats::default()).next.unwrap().sell,
+        None
+    );
     // Nothing left to buy.
     let owned = [6672, 3006, 3085, 3031, 3036, 3072];
     assert!(run(&owned, 0.0, Threats::default()).next.is_none());
@@ -108,7 +114,11 @@ fn fed_enemies_bring_protection_but_not_twice() {
     assert_eq!(build.steps.iter().filter(|s| s.id == 3026).count(), 1);
     // Already owned: nothing to add.
     assert_eq!(
-        run(&[3026], 0.0, burst).steps.iter().filter(|s| s.id == 3026).count(),
+        run(&[3026], 0.0, burst)
+            .steps
+            .iter()
+            .filter(|s| s.id == 3026)
+            .count(),
         0
     );
 }

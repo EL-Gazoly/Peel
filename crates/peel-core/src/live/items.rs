@@ -88,8 +88,11 @@ impl ItemBook {
 
     /// Whether `part` is somewhere in the recipe of `whole`.
     pub fn builds_into(&self, part: u32, whole: u32) -> bool {
-        self.get(whole)
-            .is_some_and(|w| w.from.iter().any(|&c| c == part || self.builds_into(part, c)))
+        self.get(whole).is_some_and(|w| {
+            w.from
+                .iter()
+                .any(|&c| c == part || self.builds_into(part, c))
+        })
     }
 
     /// Owned, or owned in a form that replaced it.
@@ -154,9 +157,7 @@ impl ItemBook {
     pub fn conflicts(&self, id: u32, owned: &[u32]) -> bool {
         let groups = self.groups(id);
         owned.iter().any(|&o| {
-            o != id
-                && !self.builds_into(o, id)
-                && self.groups(o).iter().any(|g| groups.contains(g))
+            o != id && !self.builds_into(o, id) && self.groups(o).iter().any(|g| groups.contains(g))
         })
     }
 

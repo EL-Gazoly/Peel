@@ -63,10 +63,9 @@ pub fn kill(game: &mut Value, player: usize, seconds: f32) {
 }
 
 pub fn event(game: &mut Value, name: &str, time: f64, killer: &str, dragon: &str) {
-    game["events"]["Events"]
-        .as_array_mut()
-        .unwrap()
-        .push(json!({"EventName": name, "EventTime": time, "KillerName": killer, "DragonType": dragon}));
+    game["events"]["Events"].as_array_mut().unwrap().push(
+        json!({"EventName": name, "EventTime": time, "KillerName": killer, "DragonType": dragon}),
+    );
 }
 
 pub fn parsed(game: &Value) -> peel_core::live::feed::Game {

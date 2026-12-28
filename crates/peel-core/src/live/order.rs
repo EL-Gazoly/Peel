@@ -152,7 +152,11 @@ fn adjust(book: &ItemBook, steps: &mut Vec<Step>, held: &[u32], threats: &Threat
     }
     for (who, id, why) in [
         (&threats.diver, GUARDIAN_ANGEL, "is fed and can reach you."),
-        (&threats.control, MERCURIAL, "is fed: this breaks their hold."),
+        (
+            &threats.control,
+            MERCURIAL,
+            "is fed: this breaks their hold.",
+        ),
         (&threats.magic, MAW, "is fed and deals magic damage."),
     ] {
         if let Some(who) = who {

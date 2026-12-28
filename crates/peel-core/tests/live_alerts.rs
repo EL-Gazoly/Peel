@@ -50,7 +50,10 @@ fn once(g: &Value, next: Option<Next>) -> Vec<Alert> {
 }
 
 fn of(alerts: &[Alert], kind: &str) -> Option<String> {
-    alerts.iter().find(|a| a.kind == kind).map(|a| a.text.clone())
+    alerts
+        .iter()
+        .find(|a| a.kind == kind)
+        .map(|a| a.text.clone())
 }
 
 fn health(g: &mut Value, share: f64) {
@@ -60,7 +63,9 @@ fn health(g: &mut Value, share: f64) {
 #[test]
 fn enough_gold_low_health_and_low_mana_each_suggest_a_recall() {
     let g = game(600.0);
-    assert!(of(&once(&g, rich()), "recall").unwrap().contains("Infinity Edge"));
+    assert!(of(&once(&g, rich()), "recall")
+        .unwrap()
+        .contains("Infinity Edge"));
     let mut g = game(600.0);
     health(&mut g, 0.2);
     assert!(of(&once(&g, None), "recall").unwrap().contains("health"));
@@ -121,7 +126,10 @@ fn an_objective_before_you_can_be_back_replaces_the_recall() {
     assert!(of(&alerts, "recall").is_none());
     assert!(of(&alerts, "objective").unwrap().contains("Dragon at 5:00"));
     // With the timers off the recall advice still must not send them away.
-    let off = Switches { timers: false, ..ALL };
+    let off = Switches {
+        timers: false,
+        ..ALL
+    };
     let alerts = watch(&mut Watcher::default(), &game(270.0), rich(), off);
     assert!(of(&alerts, "objective").unwrap().contains("Dragon"));
     assert!(of(&alerts, "recall").is_none());
@@ -141,12 +149,22 @@ fn baron_makes_the_recall_shorter() {
 fn dragon_timers_follow_the_kills_and_turn_into_elder() {
     let mut g = game(850.0);
     event(&mut g, "DragonKill", 600.0, "Enemy 1", "Fire");
-    assert!(of(&once(&g, None), "objective").unwrap().contains("Dragon at 15:00"));
+    assert!(of(&once(&g, None), "objective")
+        .unwrap()
+        .contains("Dragon at 15:00"));
     let mut g = game(1810.0);
     for (i, t) in [400.0, 750.0, 1100.0, 1500.0].iter().enumerate() {
-        event(&mut g, "DragonKill", *t, "Ally 1", ["Fire", "Water", "Air", "Earth"][i]);
+        event(
+            &mut g,
+            "DragonKill",
+            *t,
+            "Ally 1",
+            ["Fire", "Water", "Air", "Earth"][i],
+        );
     }
-    assert!(of(&once(&g, None), "objective").unwrap().contains("Elder at 31:00"));
+    assert!(of(&once(&g, None), "objective")
+        .unwrap()
+        .contains("Elder at 31:00"));
 }
 
 #[test]
@@ -162,7 +180,9 @@ fn an_early_first_kill_is_not_fed() {
     let mut g = game(200.0);
     score(&mut g, THEIR_ADC, 1, 0, 0);
     let game = parsed(&g);
-    assert!(Watcher::default().fed(&game, &book(), &Traits::builtin()).is_empty());
+    assert!(Watcher::default()
+        .fed(&game, &book(), &Traits::builtin())
+        .is_empty());
 }
 
 #[test]
@@ -176,7 +196,9 @@ fn kills_or_a_gold_lead_make_a_player_fed_and_the_alert_passes() {
     let names: Vec<(&str, bool)> = fed.iter().map(|f| (f.champion.as_str(), f.enemy)).collect();
     assert_eq!(names, [("Amumu", true), ("Caitlyn", true), ("Jinx", false)]);
     let mut watcher = Watcher::default();
-    assert!(of(&watch(&mut watcher, &g, None, ALL), "threat").unwrap().contains("fed"));
+    assert!(of(&watch(&mut watcher, &g, None, ALL), "threat")
+        .unwrap()
+        .contains("fed"));
     let mut later = g.clone();
     later["gameData"]["gameTime"] = json!(860.0);
     assert!(of(&watch(&mut watcher, &later, None, ALL), "threat").is_none());
@@ -184,7 +206,9 @@ fn kills_or_a_gold_lead_make_a_player_fed_and_the_alert_passes() {
 
 #[test]
 fn jungle_reminders_use_only_the_clock_and_the_feed() {
-    assert!(of(&once(&game(170.0), None), "jungle").unwrap().contains("ward"));
+    assert!(of(&once(&game(170.0), None), "jungle")
+        .unwrap()
+        .contains("ward"));
     let mut g = game(700.0);
     kill(&mut g, THEIR_JUNGLE, 30.0);
     assert!(of(&once(&g, None), "jungle").unwrap().contains("dead"));
@@ -199,7 +223,9 @@ fn level_six_is_said_once() {
     watch(&mut watcher, &game(400.0), None, ALL);
     let mut g = game(401.0);
     g["allPlayers"][THEIR_ADC]["level"] = json!(6);
-    assert!(of(&watch(&mut watcher, &g, None, ALL), "level").unwrap().contains("Caitlyn"));
+    assert!(of(&watch(&mut watcher, &g, None, ALL), "level")
+        .unwrap()
+        .contains("Caitlyn"));
     g["gameData"]["gameTime"] = json!(460.0);
     assert!(of(&watch(&mut watcher, &g, None, ALL), "level").is_none());
     // Opening Peel late says nothing about old news.
@@ -228,5 +254,7 @@ fn the_most_urgent_come_first_and_every_line_fits_the_strip() {
     let mut g = game(600.0);
     g["allPlayers"][THEIR_ADC]["championName"] = json!("A".repeat(80));
     score(&mut g, THEIR_ADC, 9, 0, 0);
-    assert!(once(&g, None).iter().all(|a| a.text.chars().count() <= LINE));
+    assert!(once(&g, None)
+        .iter()
+        .all(|a| a.text.chars().count() <= LINE));
 }

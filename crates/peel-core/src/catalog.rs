@@ -139,6 +139,12 @@ impl Catalog {
         self.champions.values().find(|c| name_key(&c.name) == key)
     }
 
+    /// Data Dragon's own id ("MissFortune"), whatever language the game is in.
+    pub fn by_key(&self, key: &str) -> Option<&Champion> {
+        let key = name_key(key);
+        self.champions.values().find(|c| name_key(&c.key) == key)
+    }
+
     pub fn spell(&self, id: u32) -> Option<&Spell> {
         self.spells.iter().find(|s| s.id == id)
     }

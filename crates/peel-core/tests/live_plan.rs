@@ -55,10 +55,7 @@ fn at_most_three_abilities_and_crowd_control_first() {
         "Dashes to mark a target.",
     ]);
     let shown = watch_out(&[("Lux", &lux), ("Caitlyn", &cait), ("Zed", &zed)]);
-    let names: Vec<(&str, char)> = shown
-        .iter()
-        .map(|w| (w.champion.as_str(), w.key))
-        .collect();
+    let names: Vec<(&str, char)> = shown.iter().map(|w| (w.champion.as_str(), w.key)).collect();
     assert_eq!(names, [("Lux", 'Q'), ("Caitlyn", 'W'), ("Zed", 'R')]);
 }
 

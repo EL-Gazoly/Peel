@@ -317,9 +317,12 @@ impl Watcher {
             }
         }
         if let (Some(why), false) = (want, blocks) {
-            let enemies_down = game
-                .enemies()
-                .any(|p| p.position.as_deref() != Some("utility") && is_bot_lane(p) && p.dead && f64::from(p.respawn) >= recall_time + 5.0);
+            let enemies_down = game.enemies().any(|p| {
+                p.position.as_deref() != Some("utility")
+                    && is_bot_lane(p)
+                    && p.dead
+                    && f64::from(p.respawn) >= recall_time + 5.0
+            });
             let start = if enemies_down {
                 "Good time to recall"
             } else {
@@ -349,9 +352,11 @@ impl Watcher {
             }
         }
         if switches.plan {
-            let six = game
-                .enemies()
-                .find(|p| self.six.get(&name_of(p)).is_some_and(|&t| game.time - t < NEWS));
+            let six = game.enemies().find(|p| {
+                self.six
+                    .get(&name_of(p))
+                    .is_some_and(|&t| game.time - t < NEWS)
+            });
             if let Some(p) = six {
                 say(
                     "level",

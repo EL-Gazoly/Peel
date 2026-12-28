@@ -1,6 +1,691 @@
+//! Help during a game. `Session` does no I/O, like the champion select engine:
+//! it takes what arrives and says what to fetch.
+
 pub mod abilities;
 pub mod alerts;
 pub mod feed;
 pub mod items;
 pub mod order;
 pub mod plan;
+
+use std::{
+    collections::{HashMap, HashSet},
+    sync::Arc,
+};
+
+use serde::Serialize;
+
+use crate::{
+    catalog::Catalog,
+    draft::{Draft, Player},
+    lane::{self, Correction},
+    role::ADC,
+    settings::Switches,
+    stats::{self, Data, Facts, Query},
+    traits::{Style, Traits},
+    view::Champ,
+};
+use abilities::Ability;
+use alerts::{Alert, Watcher};
+use feed::Game;
+use items::ItemBook;
+use order::{Build, Threats};
+
+const SUMMONERS_RIFT: u32 = 11;
+/// Claude is only asked for a plan this early: later it is not worth a request.
+const PLAN_UNTIL: f64 = 300.0;
+/// The starting items are the next buy until here.
+const START: f64 = 90.0;
+/// The longest next-item line the narrowest strip shows in its larger type.
+const NEXT_LINE: usize = 40;
+const STRIP_ALERTS: usize = 2;
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Effect {
+    Fetch(Query),
+    Abilities { champion: u32, key: String },
+    AskPlan { version: u64, context: String },
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ItemIcon {
+    pub id: u32,
+    pub name: String,
+    pub image: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct StepView {
+    pub item: ItemIcon,
+    pub owned: bool,
+    pub next: bool,
+    pub reason: Option<String>,
+    pub alternative: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ItemsView {
+    pub starter: Vec<ItemIcon>,
+    pub steps: Vec<StepView>,
+    pub next: Option<String>,
+    pub games: u32,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct PlanView {
+    pub lines: Vec<String>,
+    /// "rules" or "ai".
+    pub source: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct WatchView {
+    pub champion: Champ,
+    pub key: char,
+    pub ability: String,
+    pub text: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct PlayerView {
+    pub champion: Champ,
+    pub enemy: bool,
+    pub score: String,
+    pub note: String,
+}
+
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct StripView {
+    pub next: Option<String>,
+    pub lines: Vec<String>,
+}
+
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct LiveView {
+    pub message: Option<String>,
+    /// Known from champion select; the game has not reported yet.
+    pub loading: bool,
+    pub items: Option<ItemsView>,
+    pub plan: Option<PlanView>,
+    pub watch_out: Vec<WatchView>,
+    pub players: Vec<PlayerView>,
+    pub alerts: Vec<Alert>,
+    pub strip: StripView,
+    pub notices: Vec<String>,
+}
+
+/// Who is in this game, as far as it matters.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+struct Matchup {
+    me: u32,
+    support: Option<u32>,
+    enemy_adc: Option<u32>,
+    enemy_support: Option<u32>,
+    enemy_jungler: Option<u32>,
+}
+
+#[derive(Debug, Default)]
+struct PlanAsk {
+    version: u64,
+    asked: bool,
+    answer: Option<Vec<String>>,
+}
+
+pub struct Session {
+    switches: Switches,
+    catalog: Arc<Catalog>,
+    book: Arc<ItemBook>,
+    traits: Traits,
+    has_ai: bool,
+    fix: Correction,
+    drafted: Option<Matchup>,
+    game: Option<Game>,
+    facts: Facts,
+    requested: HashSet<Query>,
+    abilities: HashMap<u32, Vec<Ability>>,
+    asked_abilities: HashSet<u32>,
+    ai_plan: PlanAsk,
+    watcher: Watcher,
+    alerts: Vec<Alert>,
+}
+
+impl Session {
+    pub fn new(
+        switches: Switches,
+        catalog: Arc<Catalog>,
+        book: Arc<ItemBook>,
+        traits: Traits,
+        has_ai: bool,
+    ) -> Self {
+        Session {
+            switches,
+            catalog,
+            book,
+            traits,
+            has_ai,
+            fix: Correction::default(),
+            drafted: None,
+            game: None,
+            facts: Facts::default(),
+            requested: HashSet::new(),
+            abilities: HashMap::new(),
+            asked_abilities: HashSet::new(),
+            ai_plan: PlanAsk::default(),
+            watcher: Watcher::default(),
+            alerts: Vec::new(),
+        }
+    }
+
+    pub fn set_switches(&mut self, switches: Switches, has_ai: bool) {
+        self.switches = switches;
+        self.has_ai = has_ai;
+        self.alerts.clear();
+        self.refresh();
+    }
+
+    /// Game over or lobby dodged.
+    pub fn clear(&mut self) {
+        self.fix = Correction::default();
+        self.drafted = None;
+        self.game = None;
+        self.facts = Facts::default();
+        self.requested.clear();
+        self.abilities.clear();
+        self.asked_abilities.clear();
+        self.ai_plan = PlanAsk {
+            version: self.ai_plan.version + 1,
+            ..PlanAsk::default()
+        };
+        self.watcher = Watcher::default();
+        self.alerts.clear();
+    }
+
+    /// Remembers champion select, for the loading screen.
+    pub fn on_draft(&mut self, draft: &Draft, fix: &Correction) {
+        self.fix = *fix;
+        let mine = |cell: &&Player| cell.cell_id == draft.my_cell;
+        let Some(me) = draft.mine.iter().find(mine).and_then(|p| p.champion_id) else {
+            self.drafted = None;
+            return;
+        };
+        let lane = lane::guess(&draft.theirs, &self.catalog, &self.traits, fix);
+        let at = |players: &[Player], position: &str| {
+            players
+                .iter()
+                .find(|p| p.position.as_deref() == Some(position))
+                .and_then(|p| p.champion_id)
+        };
+        self.drafted = Some(Matchup {
+            me,
+            support: at(&draft.mine, ADC.partner_position),
+            enemy_adc: lane.adc,
+            enemy_support: lane.support,
+            enemy_jungler: at(&draft.theirs, "jungle"),
+        });
+    }
+
+    /// `None` when the feed could not be read this time: keep what is known.
+    pub fn on_feed(&mut self, game: Option<Game>) {
+        let Some(game) = game else {
+            return;
+        };
+        if self.switches.any() {
+            self.watcher.observe(&game, &self.book);
+        }
+        self.game = Some(game);
+        self.refresh();
+    }
+
+    pub fn on_data(&mut self, query: Query, data: Data) {
+        self.facts.insert(query, data);
+        self.refresh();
+    }
+
+    pub fn on_abilities(&mut self, champion: u32, abilities: Vec<Ability>) {
+        self.abilities.insert(champion, abilities);
+    }
+
+    pub fn on_plan_advice(&mut self, version: u64, advice: Result<Vec<String>, String>) {
+        if version == self.ai_plan.version {
+            self.ai_plan.answer = advice.ok();
+        }
+    }
+
+    /// Why this game gets no advice.
+    fn quiet(&self) -> Option<&'static str> {
+        let game = self.game.as_ref()?;
+        if game.map != SUMMONERS_RIFT {
+            return Some("Peel only helps on Summoner's Rift.");
+        }
+        game.mine()
+            .position
+            .as_deref()
+            .is_some_and(|p| p != ADC.position)
+            .then_some("You are not the ADC in this game, and Peel only advises the ADC for now.")
+    }
+
+    fn matchup(&self) -> Option<Matchup> {
+        let Some(game) = &self.game else {
+            return self.drafted;
+        };
+        let id = |key: &str| self.catalog.by_key(key).map(|c| c.id);
+        let theirs: Vec<Player> = game
+            .enemies()
+            .enumerate()
+            .map(|(i, p)| Player {
+                cell_id: i as i64,
+                champion_id: id(&p.key),
+                position: p.position.clone(),
+                locked: true,
+                hover: None,
+                puuid: None,
+            })
+            .collect();
+        let lane = lane::guess(&theirs, &self.catalog, &self.traits, &self.fix);
+        Some(Matchup {
+            me: id(&game.mine().key)?,
+            support: game
+                .allies()
+                .find(|p| p.position.as_deref() == Some(ADC.partner_position))
+                .and_then(|p| id(&p.key)),
+            enemy_adc: lane.adc,
+            enemy_support: lane.support,
+            enemy_jungler: game
+                .enemies()
+                .find(|p| p.position.as_deref() == Some("jungle") || p.smite)
+                .and_then(|p| id(&p.key)),
+        })
+    }
+
+    fn name(&self, id: Option<u32>) -> Option<&str> {
+        Some(self.catalog.champion(id?)?.name.as_str())
+    }
+
+    fn items_query(&self, matchup: &Matchup) -> Option<Query> {
+        Some(Query::Items {
+            champion: self.name(Some(matchup.me))?.to_owned(),
+            position: ADC.stats_position.into(),
+        })
+    }
+
+    fn matchups_query(&self, matchup: &Matchup) -> Option<Query> {
+        let champion = self.name(Some(matchup.me))?;
+        let opponent = if champion == "Caitlyn" {
+            "Ezreal"
+        } else {
+            "Caitlyn"
+        };
+        Some(Query::Matchups {
+            champion: champion.to_owned(),
+            position: ADC.stats_position.into(),
+            opponent: opponent.into(),
+        })
+    }
+
+    pub fn advance(&mut self) -> Vec<Effect> {
+        if !self.switches.any() || self.quiet().is_some() {
+            return Vec::new();
+        }
+        let Some(matchup) = self.matchup() else {
+            return Vec::new();
+        };
+        let mut effects = Vec::new();
+        let items = self
+            .switches
+            .items
+            .then(|| self.items_query(&matchup))
+            .flatten();
+        let lane = self
+            .switches
+            .plan
+            .then(|| self.matchups_query(&matchup))
+            .flatten();
+        for query in [items, lane.clone()].into_iter().flatten() {
+            if self.requested.insert(query.clone()) {
+                effects.push(Effect::Fetch(query));
+            }
+        }
+        if self.switches.watch_out {
+            for id in [
+                matchup.enemy_support,
+                matchup.enemy_adc,
+                matchup.enemy_jungler,
+            ]
+            .into_iter()
+            .flatten()
+            {
+                let Some(champion) = self.catalog.champion(id) else {
+                    continue;
+                };
+                if self.asked_abilities.insert(id) {
+                    effects.push(Effect::Abilities {
+                        champion: id,
+                        key: champion.key.clone(),
+                    });
+                }
+            }
+        }
+        let early = self.game.as_ref().is_none_or(|g| g.time < PLAN_UNTIL);
+        // Wait for the numbers, so that the one request has them.
+        let numbers = lane.as_ref().is_some_and(|q| self.facts.has(q));
+        if self.has_ai && !self.ai_plan.asked && early && numbers && matchup.enemy_adc.is_some() {
+            self.ai_plan.asked = true;
+            effects.push(Effect::AskPlan {
+                version: self.ai_plan.version,
+                context: self.describe(&matchup),
+            });
+        }
+        effects
+    }
+
+    fn win_rate(&self, matchup: &Matchup) -> Option<f32> {
+        let rows = self
+            .facts
+            .matchups(self.name(Some(matchup.me))?, ADC.stats_position)?;
+        let row = stats::find(rows, self.name(matchup.enemy_adc)?)?;
+        (row.games >= stats::ENOUGH_GAMES).then(|| row.win_rate())
+    }
+
+    fn describe(&self, matchup: &Matchup) -> String {
+        let name = |id| self.name(id).unwrap_or("unknown");
+        let rate = self.win_rate(matchup).map_or_else(
+            || "No reliable matchup numbers.".to_owned(),
+            |r| format!("My champion wins {r:.0}% against their ADC."),
+        );
+        format!(
+            "Patch {}. The game is starting. I play {} (ADC) with {} as support. \
+             Enemy bot lane: {} and {}. Enemy jungler: {}. {rate}\n\
+             Give up to five short lines, each under 90 characters: safe or aggressive, when to trade, \
+             wave goals (push, slow push, freeze), level spikes, and how their jungler threatens bot lane.",
+            self.catalog.patch,
+            name(Some(matchup.me)),
+            name(matchup.support),
+            name(matchup.enemy_adc),
+            name(matchup.enemy_support),
+            name(matchup.enemy_jungler),
+        )
+    }
+
+    /// Enemies that call for a different item.
+    fn threats(&self, game: &Game) -> Threats {
+        let fed = self.watcher.fed(game, &self.book, &self.traits);
+        let mut threats = Threats::default();
+        for enemy in game.enemies() {
+            let Some(t) = self.traits.get(&enemy.key) else {
+                continue;
+            };
+            let name = enemy.champion.clone();
+            let armour = enemy
+                .items
+                .iter()
+                .filter_map(|i| self.book.get(i.id))
+                .filter(|i| i.has_tag("Armor") && !i.has_tag("Boots"))
+                .count();
+            if t.style == Style::Sustain && game.time >= 600.0 {
+                threats.healer.get_or_insert_with(|| name.clone());
+            }
+            if t.front >= 2 && armour >= 2 {
+                threats.armoured.get_or_insert_with(|| name.clone());
+            }
+            if fed.iter().any(|f| f.enemy && enemy.names.contains(&f.name)) {
+                if t.magic == 2 {
+                    threats.magic.get_or_insert_with(|| name.clone());
+                }
+                if t.cc == 3 {
+                    threats.control.get_or_insert_with(|| name.clone());
+                }
+                if t.dive >= 2 && t.magic == 0 {
+                    threats.diver.get_or_insert(name);
+                }
+            }
+        }
+        threats
+    }
+
+    fn build(&self) -> Option<Build> {
+        let matchup = self.matchup()?;
+        let query = self.items_query(&matchup)?;
+        let data = self.facts.items(&query)?;
+        let (owned, gold, threats) = match &self.game {
+            Some(game) => (
+                game.mine().items.as_slice(),
+                game.me.gold,
+                self.threats(game),
+            ),
+            None => (&[][..], 0.0, Threats::default()),
+        };
+        Some(order::plan(&self.book, data, owned, gold, &threats))
+    }
+
+    /// Alerts are worked out once per look at the game, as some are only news once.
+    fn refresh(&mut self) {
+        if self.quiet().is_some() {
+            self.alerts.clear();
+            return;
+        }
+        let next = self
+            .switches
+            .items
+            .then(|| self.build())
+            .flatten()
+            .and_then(|b| b.next);
+        // Recall advice wants to know the next item even with the item list off.
+        let next = next.or_else(|| {
+            self.switches
+                .recall
+                .then(|| self.build())
+                .flatten()
+                .and_then(|b| b.next)
+        });
+        if let Some(game) = &self.game {
+            self.alerts = self.watcher.alerts(
+                game,
+                &self.switches,
+                next.as_ref(),
+                &self.book,
+                &self.traits,
+            );
+        }
+    }
+
+    fn item(&self, id: u32) -> ItemIcon {
+        ItemIcon {
+            id,
+            name: self
+                .book
+                .get(id)
+                .map_or_else(|| format!("Item {id}"), |i| i.name.clone()),
+            image: format!("item/{id}"),
+        }
+    }
+
+    fn champ(&self, id: Option<u32>, fallback: &str) -> Champ {
+        match id.and_then(|id| self.catalog.champion(id)) {
+            Some(c) => Champ {
+                id: c.id,
+                name: c.name.clone(),
+                image: format!("champion/{}", c.key),
+            },
+            None => Champ {
+                id: 0,
+                name: fallback.to_owned(),
+                image: String::new(),
+            },
+        }
+    }
+
+    fn items_view(&self) -> Option<ItemsView> {
+        let build = self.build()?;
+        let games = self
+            .matchup()
+            .and_then(|m| self.facts.items(&self.items_query(&m)?).map(|d| d.games))?;
+        let starting = self
+            .game
+            .as_ref()
+            .is_none_or(|g| g.time < START && g.mine().items.iter().all(|i| i.slot >= 6));
+        let next = if starting && !build.starter.is_empty() {
+            let mut names: Vec<String> = Vec::new();
+            for &id in &build.starter {
+                let name = self.item(id).name;
+                if !names.contains(&name) {
+                    names.push(name);
+                }
+            }
+            Some(format!("Start: {}", names.join(" + ")))
+        } else {
+            build.next.as_ref().map(|n| {
+                let name = self.item(n.id).name;
+                match n.sell {
+                    Some(sell) => format!("Sell {}, buy {name}", self.item(sell).name),
+                    None if n.affordable => format!("Buy now: {name}"),
+                    None => {
+                        let gold = self.game.as_ref().map_or(0.0, |g| g.me.gold);
+                        // To the nearest 50, so the line does not tick.
+                        let left = (n.cost_left as f32 - gold).max(0.0) / 50.0;
+                        format!("Next: {name} ({})", left.ceil() as u32 * 50)
+                    }
+                }
+            })
+        };
+        let next_id = build.next.as_ref().map(|n| n.id);
+        Some(ItemsView {
+            starter: build.starter.iter().map(|&id| self.item(id)).collect(),
+            steps: build
+                .steps
+                .iter()
+                .map(|s| StepView {
+                    item: self.item(s.id),
+                    owned: s.owned,
+                    next: Some(s.id) == next_id,
+                    reason: s.reason.clone(),
+                    alternative: s.alternative.map(|id| self.item(id).name),
+                })
+                .collect(),
+            next,
+            games,
+        })
+    }
+
+    fn plan_view(&self, matchup: &Matchup) -> Option<PlanView> {
+        if let Some(lines) = &self.ai_plan.answer {
+            return Some(PlanView {
+                lines: lines.clone(),
+                source: "ai".into(),
+            });
+        }
+        let lines = plan::lines(
+            &plan::Lane {
+                adc: self.name(Some(matchup.me))?,
+                support: self.name(matchup.support),
+                enemy_adc: self.name(matchup.enemy_adc),
+                enemy_support: self.name(matchup.enemy_support),
+                enemy_jungler: self.name(matchup.enemy_jungler),
+                win_rate: self.win_rate(matchup),
+            },
+            &self.traits,
+        );
+        Some(PlanView {
+            lines,
+            source: "rules".into(),
+        })
+    }
+
+    fn watch_view(&self, matchup: &Matchup) -> Vec<WatchView> {
+        let enemies: Vec<(&str, &[Ability])> = [
+            matchup.enemy_support,
+            matchup.enemy_adc,
+            matchup.enemy_jungler,
+        ]
+        .into_iter()
+        .filter_map(|id| Some((self.name(id)?, self.abilities.get(&id?)?.as_slice())))
+        .collect();
+        abilities::watch_out(&enemies)
+            .into_iter()
+            .map(|w| {
+                let id = self.catalog.by_name(&w.champion).map(|c| c.id);
+                WatchView {
+                    champion: self.champ(id, &w.champion),
+                    key: w.key,
+                    ability: w.ability,
+                    text: w.text,
+                }
+            })
+            .collect()
+    }
+
+    /// `None` when every live switch is off.
+    pub fn view(&self) -> Option<LiveView> {
+        if !self.switches.any() {
+            return None;
+        }
+        let mut view = LiveView::default();
+        if let Some(why) = self.quiet() {
+            view.message = Some(why.into());
+            return Some(view);
+        }
+        let Some(matchup) = self.matchup() else {
+            view.message = Some("Waiting for the game to report.".into());
+            return Some(view);
+        };
+        view.loading = self.game.is_none();
+        if self.switches.items {
+            view.items = self.items_view();
+            let failed = self
+                .items_query(&matchup)
+                .is_some_and(|q| self.facts.missing(&q).is_some());
+            if failed {
+                view.notices
+                    .push("Items could not be loaded from OP.GG.".into());
+            }
+        }
+        if self.switches.plan {
+            view.plan = self.plan_view(&matchup);
+        }
+        if self.switches.watch_out {
+            view.watch_out = self.watch_view(&matchup);
+        }
+        if let (true, Some(game)) = (self.switches.fed, &self.game) {
+            view.players = self
+                .watcher
+                .fed(game, &self.book, &self.traits)
+                .into_iter()
+                .map(|f| {
+                    let id = game
+                        .by_name(&f.name)
+                        .and_then(|p| self.catalog.by_key(&p.key))
+                        .map(|c| c.id);
+                    PlayerView {
+                        champion: self.champ(id, &f.champion),
+                        enemy: f.enemy,
+                        score: format!("{}/{}/{}", f.kills, f.deaths, f.assists),
+                        note: f.note,
+                    }
+                })
+                .collect();
+        }
+        view.alerts = self.alerts.clone();
+        if self.switches.strip && self.game.is_some() {
+            view.strip = StripView {
+                next: view
+                    .items
+                    .as_ref()
+                    .and_then(|i| i.next.as_deref())
+                    .map(short),
+                lines: self
+                    .alerts
+                    .iter()
+                    .take(STRIP_ALERTS)
+                    .map(|a| a.text.clone())
+                    .collect(),
+            };
+        }
+        Some(view)
+    }
+}
+
+fn short(text: &str) -> String {
+    if text.chars().count() <= NEXT_LINE {
+        return text.to_owned();
+    }
+    text.chars().take(NEXT_LINE - 1).chain(['…']).collect()
+}

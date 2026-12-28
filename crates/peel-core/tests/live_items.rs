@@ -23,8 +23,14 @@ fn second_boots_and_second_unique_items_conflict() {
     assert!(book.conflicts(3047, &[3006]));
     assert!(book.conflicts(6673, &[3156]), "two Lifelines");
     assert!(book.conflicts(3156, &[6673]));
-    assert!(book.conflicts(3033, &[3036]), "two armour penetration items");
-    assert!(!book.conflicts(3006, &[1001]), "a component is not a conflict");
+    assert!(
+        book.conflicts(3033, &[3036]),
+        "two armour penetration items"
+    );
+    assert!(
+        !book.conflicts(3006, &[1001]),
+        "a component is not a conflict"
+    );
     assert!(!book.conflicts(3156, &[3155]), "nor is an upgrade");
     assert!(!book.conflicts(3033, &[3123]));
     assert!(!book.conflicts(3031, &[3006, 1038]));
