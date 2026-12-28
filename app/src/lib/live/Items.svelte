@@ -17,7 +17,8 @@
 <section class="panel stack" aria-label="Items">
   <h2>Items</h2>
   {#if items.next}<h3 class="buy" {@attach appear}>{items.next}</h3>{/if}
-  {#if starter.length}
+  <!-- Of no use once the first item is in hand. -->
+  {#if starter.length && !items.steps[0]?.owned}
     <h3>Starting items</h3>
     <ul class="row">
       {#each starter as { item, count } (item.id)}
