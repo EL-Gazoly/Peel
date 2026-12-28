@@ -73,7 +73,7 @@ fn fits(book: &ItemBook, id: u32, held: &[u32], steps: &[Step]) -> bool {
         && (book.owns(id, held) || (!book.conflicts(id, held) && !book.conflicts(id, &planned)))
 }
 
-pub(crate) fn usual(book: &ItemBook, data: &ItemBuild, held: &[u32]) -> Vec<Step> {
+pub(crate) fn usual(book: &ItemBook, data: &ItemBuild, held: &[u32], slots: usize) -> Vec<Step> {
     let mut steps: Vec<Step> = Vec::new();
     let add = |steps: &mut Vec<Step>, choices: &[u32]| {
         if let Some(&id) = choices.iter().find(|&&id| fits(book, id, held, steps)) {
@@ -89,7 +89,7 @@ pub(crate) fn usual(book: &ItemBook, data: &ItemBuild, held: &[u32]) -> Vec<Step
         add(&mut steps, &[id]);
     }
     for slot in [&data.fourth, &data.fifth, &data.sixth] {
-        if steps.len() < SLOTS {
+        if steps.len() < slots {
             add(&mut steps, slot);
         }
     }
@@ -175,7 +175,9 @@ pub fn plan(
     // Boots are bought, but in the quest slot, which the feed leaves out.
     boots_unseen: bool,
 ) -> Build {
-    let boots = |id: u32| book.get(id).is_some_and(|i| i.has_tag("Boots"));
+    let boots = |id: u32| book.is_boots(id);
+    // Boots in the quest slot leave all six for other items.
+    let slots = SLOTS + usize::from(boots_unseen);
     // Boots count from any slot, should the feed ever report the quest one.
     let held: Vec<u32> = owned
         .iter()
@@ -183,7 +185,7 @@ pub fn plan(
         .map(|i| i.id)
         .collect();
     let carried = owned.iter().filter(|i| (i.slot as usize) < SLOTS).count();
-    let mut steps = usual(book, data, &held);
+    let mut steps = usual(book, data, &held, slots);
     for step in &mut steps {
         step.owned = book.owns(step.id, &held);
         if boots_unseen && boots(step.id) {
@@ -198,11 +200,11 @@ pub fn plan(
         .iter()
         .filter(|&&id| {
             book.get(id)
-                .is_some_and(|i| i.total >= FINISHED || (i.has_tag("Boots") && i.total > 500))
+                .is_some_and(|i| i.total >= FINISHED || (boots(id) && i.total > 500))
                 && !steps.iter().any(|s| book.owns(s.id, &[id]))
         })
         .count();
-    while steps.len() > SLOTS.saturating_sub(others) && steps.last().is_some_and(|s| !s.owned) {
+    while steps.len() > slots.saturating_sub(others) && steps.last().is_some_and(|s| !s.owned) {
         steps.pop();
     }
     let next = steps.iter().find(|s| !s.owned).and_then(|s| {

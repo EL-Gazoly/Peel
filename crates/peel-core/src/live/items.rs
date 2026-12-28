@@ -87,6 +87,12 @@ impl ItemBook {
         self.0.get(&id)
     }
 
+    /// Tagged as boots, or upgraded from boots: Data Dragon leaves the tag off some.
+    pub fn is_boots(&self, id: u32) -> bool {
+        self.get(id)
+            .is_some_and(|i| i.has_tag("Boots") || i.from.iter().any(|&part| self.is_boots(part)))
+    }
+
     /// Whether `part` is somewhere in the recipe of `whole`.
     pub fn builds_into(&self, part: u32, whole: u32) -> bool {
         self.get(whole).is_some_and(|w| {
@@ -102,7 +108,7 @@ impl ItemBook {
             o == id
                 || self.get(o).is_some_and(|item| {
                     item.grows_from == Some(id)
-                        || (item.has_tag("Boots")
+                        || (self.is_boots(o)
                             && self.builds_into(id, o)
                             && self.get(id).is_some_and(|b| b.total > 500))
                 })
@@ -145,7 +151,7 @@ impl ItemBook {
             .map(String::as_str)
             .filter(|p| UNIQUE_PASSIVES.contains(p))
             .collect();
-        if item.has_tag("Boots") {
+        if self.is_boots(id) {
             groups.push("boots");
         }
         if ARMOUR_PENETRATION.contains(&id) {

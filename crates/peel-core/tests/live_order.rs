@@ -132,6 +132,16 @@ fn items_the_cache_does_not_know_are_left_out() {
 }
 
 #[test]
+fn the_quest_slot_leaves_room_for_one_more_item() {
+    let mut build_data = data();
+    build_data.sixth = vec![3139];
+    let owned = held(&[6672, 3085, 3031, 3036, 3072]);
+    let build = plan(&book(), &build_data, &owned, 0.0, &Threats::default(), true);
+    let next = build.next.expect("a sixth item");
+    assert_eq!((next.id, next.sell), (3139, None));
+}
+
+#[test]
 fn only_one_armour_penetration_item_is_ever_listed() {
     // Terminus is owned: Lord Dominik's gives up its place.
     for owned in [3302, 3071, 3035] {

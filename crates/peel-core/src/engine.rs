@@ -1178,7 +1178,7 @@ impl Engine {
         let (starter, order, games): (Vec<Item>, Vec<Item>, u32) =
             items.map_or_else(Default::default, |data| {
                 let starter = data.starter.iter().filter_map(|&id| item(id)).collect();
-                let order = order::usual(&self.items, data, &[])
+                let order = order::usual(&self.items, data, &[], 6)
                     .iter()
                     .take(SHOWN_ITEMS)
                     .filter_map(|s| item(s.id))
