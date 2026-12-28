@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::{catalog::Catalog, stats::BuildPage};
+use crate::catalog::Catalog;
 
 const FLASH: u32 = 4;
 
@@ -63,6 +63,15 @@ pub const SHARDS: [Shard; 7] = [
 
 /// The shards each of the three rows offers.
 pub const SHARD_ROWS: [[u32; 3]; 3] = [[5008, 5005, 5007], [5008, 5010, 5001], [5011, 5013, 5001]];
+
+/// A rune page and spells as listed in the statistics.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BuildPage {
+    pub page: RunePage,
+    pub spells: [u32; 2],
+    pub games: u32,
+    pub wins: u32,
+}
 
 /// Accepts a page only if the client would, and only if every part of it appears
 /// in the champion's data.

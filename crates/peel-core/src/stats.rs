@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::runes::RunePage;
+pub use crate::runes::BuildPage;
 
 /// Fewer games than this are not trusted on their own.
 pub const ENOUGH_GAMES: u32 = 200;
@@ -22,14 +22,6 @@ impl Row {
         }
         self.wins as f32 * 100.0 / self.games as f32
     }
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct BuildPage {
-    pub page: RunePage,
-    pub spells: [u32; 2],
-    pub games: u32,
-    pub wins: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
