@@ -19,24 +19,65 @@ pub fn position(screen_width: f64, screen_height: f64, width: f64) -> (f64, f64)
     (snap(x), snap(y))
 }
 
-pub fn open_strip(app: &AppHandle, settings: &Settings) -> tauri::Result<()> {
-    if app.get_webview_window(LABEL).is_some() {
-        return Ok(());
+/// What the strip window is for.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Mode {
+    /// Over a game: click-through, showing only what matters.
+    Game,
+    /// Sample lines, click-through: to check it shows over the game.
+    Test,
+    /// Sample lines, to drag into place.
+    Move,
+}
+
+impl Mode {
+    fn address(self) -> &'static str {
+        match self {
+            Mode::Game => "index.html#strip",
+            Mode::Test => "index.html#strip-test",
+            Mode::Move => "index.html#strip-move",
+        }
     }
-    let mut builder =
-        WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("index.html#strip".into()))
-            .title("Peel strip")
-            .decorations(false)
-            .transparent(true)
-            .shadow(false)
-            .resizable(false)
-            .always_on_top(true)
-            .visible_on_all_workspaces(true)
-            .skip_taskbar(true)
-            .focusable(false)
-            .focused(false);
+}
+
+/// Where the strip is now, in logical pixels.
+pub fn current_position(app: &AppHandle) -> Option<(f64, f64)> {
+    let window = app.get_webview_window(LABEL)?;
+    let scale = window.scale_factor().ok()?;
+    let at = window.outer_position().ok()?.to_logical::<f64>(scale);
+    Some((at.x, at.y))
+}
+
+/// A saved place is only used while some screen still covers it.
+fn on_a_screen(app: &AppHandle, (x, y): (f64, f64)) -> bool {
+    app.available_monitors()
+        .unwrap_or_default()
+        .iter()
+        .any(|monitor| {
+            let scale = monitor.scale_factor();
+            let at = monitor.position().to_logical::<f64>(scale);
+            let size = monitor.size().to_logical::<f64>(scale);
+            (at.x..at.x + size.width - GRID).contains(&x)
+                && (at.y..at.y + size.height - GRID).contains(&y)
+        })
+}
+
+/// Opens the strip, replacing any strip already open.
+pub fn open_strip(app: &AppHandle, settings: &Settings, mode: Mode) -> tauri::Result<()> {
+    close_strip(app)?;
+    let mut builder = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App(mode.address().into()))
+        .title("Peel strip")
+        .decorations(false)
+        .transparent(true)
+        .shadow(false)
+        .resizable(false)
+        .always_on_top(true)
+        .visible_on_all_workspaces(true)
+        .skip_taskbar(true)
+        .focusable(mode == Mode::Move)
+        .focused(false);
     let mut width = MIN_WIDTH;
-    // Stage 3 adds the choice of screen; for now the primary one.
+    // The primary screen, unless the player has dragged it elsewhere.
     if let Some(monitor) = app.primary_monitor()? {
         let scale = monitor.scale_factor();
         let size = monitor.size().to_logical::<f64>(scale);
@@ -49,11 +90,15 @@ pub fn open_strip(app: &AppHandle, settings: &Settings) -> tauri::Result<()> {
         )
         .max(MIN_WIDTH);
         let (x, y) = position(size.width, size.height, width);
-        builder = builder.position(origin.x + x, origin.y + y);
+        let (x, y) = settings
+            .strip_at
+            .filter(|&at| on_a_screen(app, at))
+            .unwrap_or((origin.x + x, origin.y + y));
+        builder = builder.position(x, y);
     }
     let window = builder.inner_size(width, HEIGHT).build()?;
     // A strip that takes clicks is worse than no strip, so give up if this fails.
-    if let Err(e) = window.set_ignore_cursor_events(true) {
+    if let Err(e) = window.set_ignore_cursor_events(mode != Mode::Move) {
         window.destroy()?;
         return Err(e);
     }

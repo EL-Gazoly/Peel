@@ -4,7 +4,8 @@ mod strip;
 
 use images::Images;
 use peel_core::{
-    ddragon, lane::Correction, lockfile::default_lockfile_path, opgg, runner, settings::Settings,
+    ddragon, lane::Correction, lcu, lockfile::default_lockfile_path, opgg, runner,
+    settings::Settings,
 };
 use runner::{Command, Config, LeagueSource, Snapshot};
 use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
@@ -73,14 +74,42 @@ async fn set_lane(
 
 // Async so that window creation does not deadlock on Windows.
 #[tauri::command]
-async fn show_strip(app: AppHandle, engine: State<'_, Engine>) -> Result<(), String> {
+async fn show_strip(app: AppHandle, engine: State<'_, Engine>, moving: bool) -> Result<(), String> {
     let settings = engine.latest.borrow().settings.clone();
-    strip::open_strip(&app, &settings).map_err(|e| e.to_string())
+    let mode = if moving {
+        strip::Mode::Move
+    } else {
+        strip::Mode::Test
+    };
+    strip::open_strip(&app, &settings, mode).map_err(|e| e.to_string())
+}
+
+/// Keeps the strip where it was dragged, and puts it back to work.
+#[tauri::command]
+async fn lock_strip(app: AppHandle, engine: State<'_, Engine>) -> Result<(), String> {
+    let mut settings = engine.latest.borrow().settings.clone();
+    let Some(at) = strip::current_position(&app) else {
+        return Err("The strip is not open.".into());
+    };
+    settings.strip_at = Some(at);
+    let in_game = strip_wanted(&engine.latest.borrow());
+    if in_game {
+        strip::open_strip(&app, &settings, strip::Mode::Game).map_err(|e| e.to_string())?;
+    } else {
+        strip::close_strip(&app).map_err(|e| e.to_string())?;
+    }
+    engine.send(Command::SaveSettings(Box::new(settings))).await
 }
 
 #[tauri::command]
 async fn hide_strip(app: AppHandle) -> Result<(), String> {
     strip::close_strip(&app).map_err(|e| e.to_string())
+}
+
+/// The strip exists only during a game, and only with its switch and a live one on.
+fn strip_wanted(snapshot: &Snapshot) -> bool {
+    let live = snapshot.settings.live;
+    snapshot.view.status == "in_game" && live.strip && live.any()
 }
 
 fn start(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
@@ -90,6 +119,7 @@ fn start(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
         ddragon_url: ddragon::URL.into(),
         anthropic_url: None,
         league: LeagueSource::Lockfile(default_lockfile_path()),
+        live_url: lcu::LIVE_URL.into(),
     };
     let (commands, inbox) = mpsc::channel(16);
     let (publish, latest) = watch::channel(Snapshot::default());
@@ -98,8 +128,22 @@ fn start(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     let mut changes = latest.clone();
     let handle = app.clone();
     tauri::async_runtime::spawn(async move {
+        let mut strip_open = false;
         while changes.changed().await.is_ok() {
             let snapshot = changes.borrow_and_update().clone();
+            // Only on a change, so a strip opened by hand is left alone.
+            let wanted = strip_wanted(&snapshot);
+            if wanted != strip_open {
+                strip_open = wanted;
+                let result = if wanted {
+                    strip::open_strip(&handle, &snapshot.settings, strip::Mode::Game)
+                } else {
+                    strip::close_strip(&handle)
+                };
+                if let Err(e) = result {
+                    eprintln!("strip: {e}");
+                }
+            }
             if let Ok(mut images) = handle.state::<Images>().0.lock() {
                 images.clone_from(&snapshot.assets);
             }
@@ -129,6 +173,7 @@ pub fn run() {
             choose_page,
             set_lane,
             show_strip,
+            lock_strip,
             hide_strip
         ])
         .on_window_event(|window, event| {
