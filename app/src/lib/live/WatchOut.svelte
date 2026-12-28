@@ -1,8 +1,9 @@
 <script lang="ts">
   import type { Live } from "../../types";
   import Picture from "../Picture.svelte";
+  import Freshness from "../Freshness.svelte";
 
-  let { list }: { list: Live["watch_out"] } = $props();
+  let { list, patch }: { list: Live["watch_out"]; patch: string } = $props();
 </script>
 
 <section class="panel stack" aria-label="Watch out">
@@ -18,6 +19,7 @@
       </li>
     {/each}
   </ul>
+  <Freshness {patch} />
 </section>
 
 <style>

@@ -108,6 +108,7 @@ const step = (id: number, name: string, extra: Partial<NonNullable<Live["items"]
 
 // Every panel at once, with the longest names, to check nothing is clipped.
 const live: Live = {
+  patch: "16.24.1",
   message: null,
   loading: false,
   items: {
@@ -132,6 +133,7 @@ const live: Live = {
       "Amumu ganks hard: ward before you push past the river.",
     ],
     source: "rules",
+    games: 12480,
   },
   watch_out: [
     { champion: lux, key: "Q", ability: "Light Binding", text: "Lux releases a sphere of light that binds and deals damage to up to two enemy units." },

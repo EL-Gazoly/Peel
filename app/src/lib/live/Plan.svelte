@@ -1,7 +1,8 @@
 <script lang="ts">
   import type { Live } from "../../types";
+  import Freshness from "../Freshness.svelte";
 
-  let { plan }: { plan: NonNullable<Live["plan"]> } = $props();
+  let { plan, patch }: { plan: NonNullable<Live["plan"]>; patch: string } = $props();
 </script>
 
 <section class="panel stack" aria-label="Game plan">
@@ -10,4 +11,5 @@
     {#each plan.lines as line (line)}<li>{line}</li>{/each}
   </ul>
   <p class="caption">{plan.source === "ai" ? "Claude's plan." : "From what these champions do."}</p>
+  <Freshness {patch} games={plan.games ?? undefined} />
 </section>

@@ -2,6 +2,7 @@
   import { appear } from "../motion";
   import type { View } from "../types";
   import Picture from "./Picture.svelte";
+  import Freshness from "./Freshness.svelte";
 
   let { view }: { view: View } = $props();
   const support = $derived(view.support);
@@ -22,6 +23,7 @@
             <h3>{card.champion.name}</h3>
             {#each card.reasons as reason (reason)}<p>{reason}</p>{/each}
             {#if card.thin}<p class="warning">Reasoning, not statistics</p>{/if}
+            <Freshness patch={view.patch} games={card.games} />
           </div>
         </li>
       {/each}

@@ -30,12 +30,12 @@
       </section>
     {/if}
     <div class="columns">
-      {#if live.items}<Items items={live.items} />{/if}
+      {#if live.items}<Items items={live.items} patch={live.patch} />{/if}
       <div class="stack">
-        {#if live.watch_out.length}<WatchOut list={live.watch_out} />{/if}
+        {#if live.watch_out.length}<WatchOut list={live.watch_out} patch={live.patch} />{/if}
         {#if live.players.length}<Players players={live.players} />{/if}
       </div>
-      {#if live.plan}<Plan plan={live.plan} />{/if}
+      {#if live.plan}<Plan plan={live.plan} patch={live.patch} />{/if}
     </div>
   </div>
 {/if}

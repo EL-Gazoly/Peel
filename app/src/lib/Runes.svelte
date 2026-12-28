@@ -3,6 +3,7 @@
   import { appear } from "../motion";
   import type { Icon, Snapshot } from "../types";
   import Picture from "./Picture.svelte";
+  import Freshness from "./Freshness.svelte";
 
   let { snapshot }: { snapshot: Snapshot } = $props();
   const runes = $derived(snapshot.view.runes);
@@ -30,6 +31,7 @@
     <p class="caption">
       For {runes.champion.name}. {runes.source === "ai" ? "Claude's page" : "Most played page"}{runes.frozen ? "" : ", may still change"}.
     </p>
+    <Freshness patch={snapshot.view.patch} games={runes.games} />
     <!-- The action comes first: it is what there is little time for. -->
     <div class="row">
       <button class="primary" disabled={runes.applying} onclick={() => run("apply_now")}>

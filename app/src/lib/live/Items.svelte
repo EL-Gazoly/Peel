@@ -2,8 +2,9 @@
   import { appear } from "../../motion";
   import type { Live } from "../../types";
   import Picture from "../Picture.svelte";
+  import Freshness from "../Freshness.svelte";
 
-  let { items }: { items: NonNullable<Live["items"]> } = $props();
+  let { items, patch }: { items: NonNullable<Live["items"]>; patch: string } = $props();
 </script>
 
 <section class="panel stack" aria-label="Items">
@@ -21,7 +22,8 @@
       </li>
     {/each}
   </ul>
-  <p class="caption">Most played build, {items.games.toLocaleString("en-US")} games, adjusted to this game.</p>
+  <p class="caption">Most played build, adjusted to this game.</p>
+  <Freshness {patch} games={items.games} />
 </section>
 
 <style>

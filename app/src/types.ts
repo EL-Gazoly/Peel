@@ -38,6 +38,7 @@ export type View = {
 export type ItemIcon = { id: number; name: string; image: string };
 
 export type Live = {
+  patch: string;
   message: string | null;
   loading: boolean;
   items: {
@@ -46,7 +47,7 @@ export type Live = {
     next: string | null;
     games: number;
   } | null;
-  plan: { lines: string[]; source: string } | null;
+  plan: { lines: string[]; source: string; games: number | null } | null;
   watch_out: { champion: Champ; key: string; ability: string; text: string }[];
   players: { champion: Champ; enemy: boolean; score: string; note: string }[];
   alerts: { kind: string; text: string }[];

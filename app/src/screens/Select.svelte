@@ -16,11 +16,6 @@
     <div class="runes"><Runes {snapshot} /></div>
     <div class="support"><Support {view} /></div>
   </div>
-  <p class="caption">
-    Patch {view.patch}.
-    {view.games ? `${view.games.toLocaleString("en-US")} games behind the pick.` : "No game count for this pick."}
-    {view.low_data ? "Low data." : ""}
-  </p>
 </div>
 
 <style>

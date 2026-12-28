@@ -2,6 +2,7 @@
   import { appear } from "../motion";
   import type { View } from "../types";
   import Picture from "./Picture.svelte";
+  import Freshness from "./Freshness.svelte";
 
   let { view }: { view: View } = $props();
   const pick = $derived(view.pick);
@@ -26,6 +27,7 @@
         {#each pick.best.reasons as reason (reason)}<li>{reason}</li>{/each}
       </ul>
     {/if}
+    <Freshness patch={view.patch} games={pick.best.games} />
     {#if pick.best.thin}
       <p class="warning">Low data: part of this is reasoning from what the champions do, not statistics.</p>
     {/if}
@@ -40,6 +42,7 @@
           <div>
             <p><span class="name">{card.champion.name}</span> <span class="caption">{group(card.group)}</span></p>
             {#if card.reasons[0]}<p>{card.reasons[0]}</p>{/if}
+            <Freshness patch={view.patch} games={card.games} />
           </div>
         </li>
       {/each}
