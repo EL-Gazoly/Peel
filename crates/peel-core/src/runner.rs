@@ -19,6 +19,8 @@ use crate::{
     ddragon::{self, Cache},
     engine::{Effect, Engine},
     lane::Correction,
+    lcu,
+    live::{self, abilities, abilities::Ability, feed, Session},
     lockfile::parse_lockfile,
     opgg::Opgg,
     settings::Settings,
@@ -45,6 +47,8 @@ pub struct Config {
     pub ddragon_url: String,
     pub anthropic_url: Option<String>,
     pub league: LeagueSource,
+    /// The game's Live Client Data feed (`lcu::LIVE_URL`).
+    pub live_url: String,
 }
 
 #[derive(Debug)]
@@ -78,6 +82,9 @@ enum Done {
     Pick(u64, Result<PickAdvice, String>),
     Runes(u64, Result<RuneAdvice, String>),
     Applied(u32, Result<(), ApplyError>),
+    LiveData(u64, Query, Data),
+    Abilities(u64, u32, Vec<Ability>),
+    Plan(u64, Result<Vec<String>, String>),
 }
 
 struct Runner {
@@ -98,6 +105,12 @@ struct Runner {
     region: Option<String>,
     names: HashMap<String, Option<String>>,
     started: Instant,
+    session: Option<Session>,
+    /// Lookups from an earlier game are dropped.
+    match_round: u64,
+    fix: Correction,
+    in_game: bool,
+    feed: reqwest::Client,
     done: mpsc::UnboundedSender<Done>,
 }
 
@@ -126,6 +139,11 @@ pub async fn run(
         region: None,
         names: HashMap::new(),
         started: Instant::now(),
+        session: None,
+        match_round: 0,
+        fix: Correction::default(),
+        in_game: false,
+        feed: lcu::loopback_client().expect("the TLS backend is built in"),
         done,
     };
     runner.sync_assets(Duration::ZERO);
@@ -191,13 +209,19 @@ impl Runner {
         const IDLE: Duration = Duration::from_secs(1);
         const DRAFTING: Duration = Duration::from_millis(500);
 
-        let Some(league) = self.connect() else {
-            self.lose_client();
-            return ABSENT;
+        let found = match self.connect() {
+            Some(league) => league.game().await.ok().map(|game| (league, game)),
+            None => None,
         };
-        let Ok((phase, map)) = league.game().await else {
+        let Some((league, (phase, map))) = found else {
             self.lose_client();
-            return ABSENT;
+            // Some players close the client during a game.
+            return if self.read_game().await {
+                IDLE
+            } else {
+                self.end_match();
+                ABSENT
+            };
         };
         if self.league.is_none() || self.me.is_none() {
             self.me = league.me().await;
@@ -233,7 +257,15 @@ impl Runner {
         if draft.is_none() && self.drafting {
             self.end_round();
         }
+        if draft.is_some() && !self.drafting {
+            self.end_match();
+        }
         self.drafting = draft.is_some();
+        if let (Some(session), Some(draft)) = (&mut self.session, &draft) {
+            session.on_draft(draft, &self.fix);
+            let effects = session.advance();
+            self.perform_live(effects);
+        }
         let now = self.now();
         let drafting = self.drafting;
         if let Some(engine) = &mut self.engine {
@@ -242,10 +274,82 @@ impl Runner {
             effects.extend(engine.on_draft(draft, now));
             self.perform(effects);
         }
+        match phase.as_str() {
+            "ChampSelect" => {}
+            "GameStart" | "InProgress" | "Reconnect" => {
+                self.in_game = true;
+                self.read_game().await;
+            }
+            _ => self.end_match(),
+        }
         if drafting {
             DRAFTING
         } else {
             IDLE
+        }
+    }
+
+    /// Reads the game's feed, if a live switch asks for it. True if it answered.
+    async fn read_game(&mut self) -> bool {
+        if !self.settings.live.any() || self.session.is_none() {
+            return false;
+        }
+        let game = lcu::fetch_game(&self.feed, &self.config.live_url)
+            .await
+            .and_then(|json| feed::parse(&json));
+        let Some(game) = game else {
+            return false;
+        };
+        self.in_game = true;
+        if let Some(session) = &mut self.session {
+            session.on_feed(Some(game));
+            let effects = session.advance();
+            self.perform_live(effects);
+        }
+        true
+    }
+
+    /// Game over, lobby dodged, or a new champion select.
+    fn end_match(&mut self) {
+        self.in_game = false;
+        self.match_round += 1;
+        self.fix = Correction::default();
+        if let Some(session) = &mut self.session {
+            session.clear();
+        }
+    }
+
+    fn perform_live(&mut self, effects: Vec<live::Effect>) {
+        for effect in effects {
+            let (done, round) = (self.done.clone(), self.match_round);
+            match effect {
+                live::Effect::Fetch(query) => {
+                    let stats = self.stats.clone();
+                    tokio::spawn(async move {
+                        let fetched = stats.fetch(&query).await;
+                        let _ = done.send(Done::LiveData(round, query, fetched.data));
+                    });
+                }
+                live::Effect::Abilities { champion, key } => {
+                    let (url, cache) = (self.config.ddragon_url.clone(), self.assets.clone());
+                    tokio::spawn(async move {
+                        let Some(cache) = cache else { return };
+                        let json = ddragon::champion_json(&url, &cache, &key).await;
+                        let found = json.map_or_else(Vec::new, |j| abilities::parse(&j));
+                        let _ = done.send(Done::Abilities(round, champion, found));
+                    });
+                }
+                live::Effect::AskPlan { version, context } => {
+                    let advisor = self.advisor();
+                    tokio::spawn(async move {
+                        let answer = match advisor {
+                            Some(a) => a.plan(&context).await,
+                            None => Err("Claude is not set up".into()),
+                        };
+                        let _ = done.send(Done::Plan(version, answer));
+                    });
+                }
+            }
         }
     }
 
@@ -342,6 +446,23 @@ impl Runner {
     fn finish(&mut self, message: Done) {
         let now = self.now();
         match message {
+            Done::LiveData(round, query, data) => {
+                if let (true, Some(session)) = (round == self.match_round, &mut self.session) {
+                    session.on_data(query, data);
+                    let effects = session.advance();
+                    self.perform_live(effects);
+                }
+            }
+            Done::Abilities(round, champion, found) => {
+                if let (true, Some(session)) = (round == self.match_round, &mut self.session) {
+                    session.on_abilities(champion, found);
+                }
+            }
+            Done::Plan(version, answer) => {
+                if let Some(session) = &mut self.session {
+                    session.on_plan_advice(version, answer);
+                }
+            }
             Done::Assets(Ok(cache)) => self.start_engine(cache),
             Done::Assets(Err(why)) => {
                 self.notice = Some(format!(
@@ -407,6 +528,14 @@ impl Runner {
                 image: format!("champion/{}", c.key),
             })
             .collect();
+        let book = cache.items().unwrap_or_default();
+        self.session = Some(Session::new(
+            self.settings.live,
+            catalog.clone(),
+            Arc::new(book),
+            traits.clone(),
+            self.key.is_some(),
+        ));
         self.assets = Some(cache);
         self.engine = Some(Engine::new(
             self.settings.clone(),
@@ -424,6 +553,8 @@ impl Runner {
                 settings.tidy();
                 // The screens do not edit this one.
                 settings.overwrite_page = settings.overwrite_page.or(self.settings.overwrite_page);
+                // Nor this one: it is set by dragging the strip.
+                settings.strip_at = settings.strip_at.or(self.settings.strip_at);
                 self.settings = *settings;
                 self.save();
                 self.tell_engine(now);
@@ -445,6 +576,7 @@ impl Runner {
                 self.obey(Command::ApplyNow);
             }
             Command::SetLane(fix) => {
+                self.fix = fix;
                 if let Some(engine) = &mut self.engine {
                     let effects = engine.set_lane(fix, now);
                     self.perform(effects);
@@ -463,6 +595,11 @@ impl Runner {
     }
 
     fn tell_engine(&mut self, now: Duration) {
+        if let Some(session) = &mut self.session {
+            session.set_switches(self.settings.live, self.key.is_some());
+            let effects = session.advance();
+            self.perform_live(effects);
+        }
         if let Some(engine) = &mut self.engine {
             let effects = engine.set_settings(self.settings.clone(), self.key.is_some(), now);
             self.perform(effects);
@@ -478,7 +615,11 @@ impl Runner {
                 ..View::default()
             },
         };
-        if self.league.is_none() && self.engine.is_some() {
+        if self.in_game {
+            view.status = "in_game".into();
+            view.message = None;
+            view.live = self.session.as_ref().and_then(Session::view);
+        } else if self.league.is_none() && self.engine.is_some() {
             view.message = Some("Waiting for League to start.".into());
         }
         view.notices.extend(self.notice.clone());

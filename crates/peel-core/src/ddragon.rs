@@ -31,6 +31,11 @@ impl Cache {
         path.is_file().then_some(path)
     }
 
+    pub fn items(&self) -> Option<crate::live::items::ItemBook> {
+        let json = std::fs::read_to_string(self.dir.join("item.json")).ok()?;
+        crate::live::items::ItemBook::parse(&json).ok()
+    }
+
     pub fn catalog(&self) -> Result<Catalog, String> {
         let read = |name: &str| {
             std::fs::read_to_string(self.dir.join(format!("{name}.json")))
@@ -44,6 +49,24 @@ impl Cache {
         )
         .map_err(|e| e.to_string())
     }
+}
+
+/// One champion's ability texts, fetched the first time they are needed.
+/// `key` is Data Dragon's own id: letters and digits only.
+pub async fn champion_json(base: &str, cache: &Cache, key: &str) -> Option<String> {
+    if key.is_empty() || !key.chars().all(|c| c.is_ascii_alphanumeric()) {
+        return None;
+    }
+    let path = cache.dir.join("champion").join(format!("{key}.json"));
+    if let Ok(text) = std::fs::read_to_string(&path) {
+        return Some(text);
+    }
+    let http = crate::https_client(Duration::from_secs(15));
+    let url = format!("{base}/cdn/{}/data/en_US/champion/{key}.json", cache.patch);
+    let bytes = get(&http, url).await.ok()??;
+    let text = String::from_utf8(bytes).ok()?;
+    let _ = write_atomic(&path, text.as_bytes());
+    Some(text)
 }
 
 /// The cache already on disk.

@@ -92,6 +92,8 @@ pub struct View {
     pub support: SupportView,
     pub lane: LaneView,
     pub runes: Option<RunesView>,
+    /// Help during the game; `None` while every live switch is off.
+    pub live: Option<crate::live::LiveView>,
     /// Games behind the main suggestion.
     pub games: u32,
     pub low_data: bool,

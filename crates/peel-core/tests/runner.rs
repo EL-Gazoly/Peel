@@ -1,5 +1,7 @@
 //! The whole app without its windows, against stand-ins for League, OP.GG and Data Dragon.
 mod common;
+#[path = "common/live.rs"]
+mod live;
 #[path = "common/server.rs"]
 mod server;
 
@@ -29,6 +31,11 @@ async fn internet() -> Server {
                 Some("lol_get_champion_analysis") => (200, text(analysis)),
                 _ => (200, text("nothing")),
             };
+        }
+        if r.path.contains("/data/en_US/champion/") {
+            let spells = json!({"data": {"X": {"spells": [
+                {"name": "Trap", "description": "Roots the first enemy."}]}}});
+            return (200, spells.to_string().into_bytes());
         }
         let file: &[u8] = if r.path == "/api/versions.json" {
             br#"["16.24.1"]"#
@@ -92,6 +99,7 @@ async fn champion_select_to_applied_runes() {
         opgg_url: internet.url.clone(),
         ddragon_url: internet.url.clone(),
         anthropic_url: None,
+        live_url: "http://127.0.0.1:1".into(),
         league: LeagueSource::Fixed {
             url: league.url.clone(),
             password: "pw".into(),
@@ -146,4 +154,82 @@ async fn champion_select_to_applied_runes() {
         s.view.status == "waiting" && s.view.runes.is_none()
     })
     .await;
+}
+
+/// A game in progress, with Jinx as the player.
+async fn league_in_game() -> Server {
+    Server::start(|r| match r.path.as_str() {
+        "/lol-gameflow/v1/session" => (
+            200,
+            json!({"phase":"InProgress","map":{"id":11}})
+                .to_string()
+                .into_bytes(),
+        ),
+        _ => (404, b"{}".to_vec()),
+    })
+    .await
+}
+
+async fn feed() -> Server {
+    Server::start(|_| (200, live::game(600.0).to_string().into_bytes())).await
+}
+
+fn config(dir: &std::path::Path, internet: &Server, league: &Server, feed: &Server) -> Config {
+    Config {
+        data_dir: dir.to_owned(),
+        opgg_url: internet.url.clone(),
+        ddragon_url: internet.url.clone(),
+        anthropic_url: None,
+        league: LeagueSource::Fixed {
+            url: league.url.clone(),
+            password: "x".into(),
+        },
+        live_url: feed.url.clone(),
+    }
+}
+
+#[tokio::test]
+async fn a_game_is_read_only_when_a_live_switch_is_on() {
+    let (internet, league, feed) = (internet().await, league_in_game().await, feed().await);
+    let dir = temp_dir("runner-live");
+    let (commands, inbox) = mpsc::channel(4);
+    let (publish, mut out) = watch::channel(Snapshot::default());
+    tokio::spawn(run(
+        config(&dir, &internet, &league, &feed),
+        None,
+        inbox,
+        publish,
+    ));
+
+    until(&mut out, "in game", |s| s.view.status == "in_game").await;
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    assert!(feed.seen().is_empty(), "every switch is off");
+    assert!(out.borrow().view.live.is_none());
+
+    let mut settings = out.borrow().settings.clone();
+    settings.live.watch_out = true;
+    settings.live.items = true;
+    commands
+        .send(Command::SaveSettings(Box::new(settings)))
+        .await
+        .unwrap();
+    until(&mut out, "what to watch for", |s| {
+        s.view
+            .live
+            .as_ref()
+            .is_some_and(|l| !l.watch_out.is_empty())
+    })
+    .await;
+    assert!(feed
+        .seen()
+        .iter()
+        .all(|r| r.method == "GET" && r.path == "/liveclientdata/allgamedata"));
+
+    // Some players close the client during a game: the game itself still answers.
+    league.stop();
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    let snapshot = out.borrow().clone();
+    assert_eq!(snapshot.view.status, "in_game");
+    feed.stop();
+    until(&mut out, "game over", |s| s.view.status == "waiting").await;
 }

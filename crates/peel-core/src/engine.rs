@@ -800,7 +800,6 @@ impl Engine {
         };
         if self.phase == "InProgress" {
             view.status = "in_game".into();
-            view.message = Some("You are in a game. Live help arrives in a later version.".into());
             return view;
         }
         if self.draft.is_none() {

@@ -76,3 +76,19 @@ pub async fn fetch_draft(auth: &ClientAuth) -> Result<Option<Draft>, LcuError> {
         None => Ok(None),
     }
 }
+
+/// Where the running game answers.
+pub const LIVE_URL: &str = "https://127.0.0.1:2999";
+
+/// The Live Client Data reply, or `None` when no game is answering.
+pub async fn fetch_game(client: &reqwest::Client, base: &str) -> Option<String> {
+    let response = client
+        .get(format!("{base}/liveclientdata/allgamedata"))
+        .send()
+        .await
+        .ok()?;
+    if !response.status().is_success() {
+        return None;
+    }
+    response.text().await.ok()
+}
