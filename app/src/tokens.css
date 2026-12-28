@@ -1,15 +1,31 @@
 /* Every colour, spacing, type and timing value the screens use. */
 :root {
-  --bg: #121820;
-  --surface: #1b2633;
-  --surface-active: #243344;
-  --strip-bg: #121820;
-  --text: #e8e2d0;
-  --border: #c8a050;
-  --focus: #5fd0c4;
+  /* The approved look (design doc). Dark only: no pure black or white. */
+  --bg: #0a1020;
+  --panel: #121b31;
+  --line: #243252;
+  --text: #e0e5ee;
+  --muted: #a9b6d0; /* labels and second lines */
+  --on-accent: #03121f;
+  --enemy: #fb7185;
+  --support: #5eead4;
+  --glow: #f2f6ff; /* runes and spells changed for this game */
   --danger: #ffa08f;
   --warn: #f0c46c;
-  --muted: #a7b0ba; /* labels only */
+  --strip-bg: #0a1020;
+  /* The bars of the enemy's damage. */
+  --physical: #3a2430;
+  --magic: #1f2f57;
+  --mixed: #2c2a45;
+
+  /* Cards sit on the splash art, so they are all but solid; --scrim backs bare text. */
+  --card: rgb(18 27 49 / 0.92);
+  --card-active: #1d2946;
+  --scrim: rgb(10 16 32 / 0.82);
+
+  /* The default pair; each screen sets its champion's (pairs.js). */
+  --hue: 305;
+  --hue2: 230;
 
   /* 8-point grid; 4 is the half step for text spacing only. */
   --space-half: 4px;
@@ -18,23 +34,42 @@
   --space-3: 24px;
   --space-5: 40px;
 
+  --radius: 16px;
+  --radius-small: 8px;
   --button-width: 120px;
   --button-wide: 240px;
   --portrait-large: 64px;
   --portrait: 48px;
+  --face: 40px; /* a champion, item or skill in a card */
   --icon: 32px;
+  --side: 232px; /* a team column */
+  --seat: 72px;
+
+  --head: "Alegreya", Georgia, serif;
+  --body: "Alegreya Sans", system-ui, sans-serif;
 
   /* The design's type scale: the only sizes allowed. */
-  --type-display: 700 32px/40px system-ui, sans-serif;
-  --type-title: 600 24px/32px system-ui, sans-serif;
-  --type-heading: 600 20px/28px system-ui, sans-serif;
-  --type-body-large: 500 16px/24px system-ui, sans-serif;
-  --type-body: 400 14px/20px system-ui, sans-serif;
-  --type-caption: 500 12px/16px system-ui, sans-serif; /* never on the strip */
+  --type-hero: 800 64px/72px var(--head); /* the pick in champion select only */
+  --type-display: 800 32px/40px var(--head);
+  --type-title: 800 24px/32px var(--head);
+  --type-heading: 800 20px/28px var(--head);
+  --type-name: 800 16px/24px var(--head);
+  --type-strong: 700 16px/24px var(--body);
+  --type-body-large: 500 16px/24px var(--body);
+  --type-label: 700 14px/20px var(--body);
+  --type-body: 500 14px/20px var(--body);
+  --type-caption: 500 12px/16px var(--body); /* never on the strip */
 
   /* Motion: 150 to 250 ms, transform and opacity only. */
   --motion-fast: 150ms;
   --motion-slow: 250ms;
+}
+
+/* The champion's two colours, wherever a pair is set. */
+:root,
+[style*="--hue"] {
+  --accent: oklch(0.82 0.16 var(--hue));
+  --accent2: oklch(0.82 0.14 var(--hue2));
 }
 
 @media (prefers-reduced-motion: reduce) {

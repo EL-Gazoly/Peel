@@ -1,14 +1,19 @@
 /* Shared pieces. Everything sits under `.app`, so the clear strip window is untouched. */
 .app {
+  position: relative;
+  /* Keeps the splash art, which sits at -1, above the page's own background. */
+  isolation: isolate;
   box-sizing: border-box;
   min-height: 100vh;
   color-scheme: dark;
-  padding: var(--space-3);
-  background: var(--bg);
+  padding: var(--space-2);
   color: var(--text);
   font: var(--type-body);
   font-variant-numeric: tabular-nums;
   container-type: inline-size;
+}
+body {
+  background: var(--bg);
 }
 .app *,
 .app *::before,
@@ -19,11 +24,14 @@
 .app h2,
 .app h3,
 .app p,
-.app ul {
+.app ul,
+.app ol,
+.app figure {
   margin: 0;
   padding: 0;
 }
-.app ul {
+.app ul,
+.app ol {
   list-style: none;
 }
 .app h1 {
@@ -31,12 +39,16 @@
 }
 .app h2 {
   font: var(--type-heading);
+  color: var(--accent);
 }
 .app h3 {
-  font: var(--type-body-large);
+  font: var(--type-name);
 }
 .app .caption {
   font: var(--type-caption);
+  color: var(--muted);
+}
+.app .muted {
   color: var(--muted);
 }
 .app .stack {
@@ -55,10 +67,18 @@
   flex-wrap: wrap;
   gap: var(--space-1);
 }
+/* Borders are shadows so that they take no space and nothing leaves the grid. */
 .app .panel {
-  background: var(--surface);
-  border-radius: var(--space-1);
+  background: var(--card);
+  border-radius: var(--radius);
+  box-shadow: inset 0 0 0 1px var(--line);
   padding: var(--space-2);
+}
+/* Backs text that would otherwise lie on the splash art. */
+.app .scrim {
+  background: var(--scrim);
+  border-radius: var(--radius);
+  padding: var(--space-1) var(--space-2);
 }
 /* A word and a mark, so colour is never the only signal. */
 .app .warning {
@@ -78,7 +98,6 @@
   font: var(--type-caption);
   text-align: center;
 }
-/* Borders are shadows so that they take no space and nothing leaves the grid. */
 .app button,
 .app input,
 .app select {
@@ -86,9 +105,9 @@
   margin: 0;
   padding: 0 var(--space-2);
   border: 0;
-  border-radius: var(--space-half);
-  box-shadow: inset 0 0 0 1px var(--border);
-  background: var(--surface);
+  border-radius: var(--radius-small);
+  box-shadow: inset 0 0 0 1px var(--line);
+  background: var(--panel);
   color: var(--text);
   font: var(--type-body);
 }
@@ -99,30 +118,33 @@
   background:
     linear-gradient(45deg, transparent 50%, var(--text) 50%) right 20px center / 4px 4px no-repeat,
     linear-gradient(-45deg, transparent 50%, var(--text) 50%) right 16px center / 4px 4px no-repeat,
-    var(--surface);
+    var(--panel);
 }
 .app button {
   width: var(--button-width);
   cursor: pointer;
+  font: var(--type-label);
   transition: transform var(--motion-fast);
 }
 .app button.wide {
   width: var(--button-wide);
 }
 .app button:hover {
-  background: var(--surface-active);
+  background: var(--card-active);
 }
 .app button:active {
   transform: scale(0.96);
 }
 .app button.primary {
-  background: var(--border);
-  color: var(--bg);
-  font: var(--type-body-large);
+  box-shadow: 0 0 24px color-mix(in srgb, var(--accent) 40%, transparent);
+  background: linear-gradient(90deg, var(--accent), var(--accent2));
+  color: var(--on-accent);
+  font: var(--type-name);
 }
 .app button:disabled {
   cursor: default;
-  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line);
+  background: var(--panel);
   color: var(--muted);
 }
 .app input[type="checkbox"],
@@ -131,12 +153,13 @@
   height: var(--space-2);
   padding: 0;
   box-shadow: none;
-  accent-color: var(--border);
+  accent-color: var(--accent);
 }
 .app input[type="range"] {
   padding: 0;
   box-shadow: none;
-  accent-color: var(--border);
+  background: transparent;
+  accent-color: var(--accent);
 }
 .app label.check {
   display: flex;
@@ -146,6 +169,6 @@
   cursor: pointer;
 }
 .app :focus-visible {
-  outline: 2px solid var(--focus);
+  outline: 2px solid var(--text);
   outline-offset: 2px;
 }

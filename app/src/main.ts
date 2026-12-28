@@ -1,6 +1,7 @@
 import { mount } from "svelte";
 import App from "./App.svelte";
 import Strip from "./Strip.svelte";
+import "./fonts/fonts.css";
 import "./tokens.css";
 import "./app.css";
 
