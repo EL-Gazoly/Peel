@@ -139,4 +139,11 @@ async fn champion_select_to_applied_runes() {
         Settings::load(&dir.join("settings.json")).0.overwrite_page,
         Some(3)
     );
+
+    // League closes in the middle of champion select: nothing stale stays up.
+    league.stop();
+    until(&mut out, "waiting again", |s| {
+        s.view.status == "waiting" && s.view.runes.is_none()
+    })
+    .await;
 }

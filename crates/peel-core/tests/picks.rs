@@ -169,3 +169,15 @@ fn divers_favour_a_champion_that_can_get_away() {
     );
     assert_eq!(ids(&r), vec![EZREAL, JINX]);
 }
+
+#[test]
+fn a_grouped_champion_this_patch_does_not_know_is_ignored() {
+    let d = draft(0, 0, &[]);
+    let r = run(
+        [vec![424242, JINX], vec![], vec![]],
+        &d,
+        &Facts::default(),
+        None,
+    );
+    assert_eq!(ids(&r), vec![JINX]);
+}

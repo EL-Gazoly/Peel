@@ -357,3 +357,52 @@ fn how_the_lane_will_go_follows_the_enemy_styles() {
     assert!(note(&[DRAVEN, LEONA]).unwrap().contains("all-in"));
     assert!(note(&[]).is_none(), "nothing known yet");
 }
+
+#[test]
+fn a_custom_game_without_positions_counts_as_adc() {
+    let mut e = engine(false, false);
+    let mut d = draft(0, 0, &[DRAVEN]);
+    d.mine[0].position = None;
+    drive(&mut e, &d, at(0));
+    assert_eq!(e.view().status, "select");
+}
+
+#[test]
+fn blind_pick_applies_at_the_end_although_the_enemy_is_never_seen() {
+    let mut e = engine(false, true);
+    let mut d = final_draft(JINX);
+    d.theirs.clear();
+    assert_eq!(applies(&drive(&mut e, &d, at(0))).len(), 1);
+}
+
+#[test]
+fn a_hidden_support_name_falls_back_to_the_saved_one_and_says_so() {
+    let mut settings = Settings {
+        support_riot_id: "Duo#EUW".into(),
+        ..Settings::default()
+    };
+    settings.set_groups([vec![JINX], vec![], vec![]]);
+    let mut e = Engine::new(
+        settings,
+        Arc::new(catalog()),
+        Traits::builtin(),
+        false,
+        "EUW".into(),
+    );
+    let effects = e.on_draft(Some(draft(0, 0, &[DRAVEN])), at(0));
+    let asked = effects.iter().find_map(|e| match e {
+        Effect::Fetch(q @ Query::Pool { .. }) => Some(q.clone()),
+        _ => None,
+    });
+    let Some(Query::Pool { ref riot_id, .. }) = asked else {
+        panic!("no profile lookup")
+    };
+    assert_eq!(riot_id, "Duo#EUW");
+    e.on_data(
+        asked.unwrap(),
+        Data::Rows(vec![row("Lulu", 50, 55.0)]),
+        false,
+        at(1),
+    );
+    assert!(e.view().support.note.unwrap().contains("hidden"));
+}
