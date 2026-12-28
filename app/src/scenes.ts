@@ -232,6 +232,7 @@ const live: Live = {
   alerts: [
     { kind: "objective", text: "Dragon at 15:00: push your wave, then move" },
     { kind: "recall", text: "Recall when the wave allows: gold for Runaan's Hurricane" },
+    { kind: "macro", text: "Move mid: a short lane is safer for you" },
   ],
   strip: { next: null, lines: [] },
   notices: [],

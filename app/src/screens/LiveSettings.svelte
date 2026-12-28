@@ -15,7 +15,7 @@
 
   const features: [keyof Switches, string][] = [
     ["items", "Item order that follows the game"],
-    ["plan", "Game plan and level warnings"],
+    ["plan", "Game plan, level warnings and macro reminders"],
     ["watch_out", "Enemy abilities to watch out for"],
     ["fed", "Who is fed"],
     ["recall", "Recall advice"],

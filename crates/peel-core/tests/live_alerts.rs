@@ -271,3 +271,52 @@ fn no_timers_outside_the_normal_rules() {
     assert!(at("PRACTICETOOL").is_some());
     assert!(at("SWIFTPLAY").is_none());
 }
+
+fn macro_line(g: &Value) -> Option<String> {
+    of(&once(g, None), "macro")
+}
+
+#[test]
+fn a_macro_reminder_shows_now_and_then_and_fits_the_stage_of_the_game() {
+    // A minute in every two, for twenty seconds.
+    assert!(macro_line(&game(179.0)).is_none());
+    assert!(macro_line(&game(200.0)).is_none());
+    let lane = macro_line(&game(185.0)).unwrap();
+    let mid = macro_line(&game(905.0)).unwrap();
+    let late = macro_line(&game(1505.0)).unwrap();
+    assert!(lane != mid && mid != late);
+    assert_ne!(lane, macro_line(&game(305.0)).unwrap(), "they take turns");
+    for t in 0..60 {
+        let text = macro_line(&game(f64::from(t) * 120.0 + 185.0)).unwrap();
+        assert!(
+            text.chars().count() <= LINE && !text.ends_with('…'),
+            "{text}"
+        );
+    }
+}
+
+#[test]
+fn what_just_happened_outranks_the_routine_reminder() {
+    let mut g = game(600.0);
+    g["allPlayers"][THEIR_ADC]["isDead"] = json!(true);
+    g["allPlayers"][THEIR_ADC]["respawnTimer"] = json!(20.0);
+    assert!(macro_line(&g).unwrap().contains("plates"));
+
+    let mut g = game(1600.0);
+    for enemy in [THEIR_ADC, THEIR_SUPPORT, THEIR_JUNGLE] {
+        g["allPlayers"][enemy]["isDead"] = json!(true);
+        g["allPlayers"][enemy]["respawnTimer"] = json!(30.0);
+    }
+    assert!(macro_line(&g).unwrap().contains("3 of them are down"));
+
+    let mut g = game(1300.0);
+    event(&mut g, "BaronKill", 1290.0, "Ally 1", "");
+    assert!(macro_line(&g).unwrap().contains("Baron buff"));
+}
+
+#[test]
+fn macro_reminders_come_with_the_game_plan_switch() {
+    let off = Switches { plan: false, ..ALL };
+    let g = game(185.0);
+    assert!(of(&watch(&mut Watcher::default(), &g, None, off), "macro").is_none());
+}

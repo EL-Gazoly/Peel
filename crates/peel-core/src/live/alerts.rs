@@ -44,10 +44,33 @@ const LATE: f64 = 30.0;
 const NEWS: f64 = 30.0;
 /// A component worth going home for.
 const WORTH_A_TRIP: u32 = 800;
+/// A routine reminder shows for this long, this often.
+const TIP_SHOWN: f64 = 20.0;
+const TIP_EVERY: f64 = 120.0;
+const MID_GAME: f64 = 840.0;
+const LATE_GAME: f64 = 1200.0;
+
+const LANE_TIPS: [&str; 4] = [
+    "Before you push, ask where their jungler is",
+    "Crash a cannon wave, then recall or ward",
+    "Ahead and safe? Hold the wave near your tower",
+    "Trade once their key ability is down",
+];
+const MID_TIPS: [&str; 3] = [
+    "Move mid: a short lane is safer for you",
+    "Side wave near your team? Push it, then leave",
+    "Don't farm the jungle while your team fights",
+];
+const LATE_TIPS: [&str; 4] = [
+    "Stay with your support or front line",
+    "Push mid first, then walk to the pit together",
+    "Hit the closest safe target, keep your escape",
+    "Don't face-check: let your front line go first",
+];
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Alert {
-    /// "objective", "recall", "threat", "jungle" or "level".
+    /// "objective", "recall", "threat", "jungle", "level" or "macro".
     pub kind: &'static str,
     pub text: String,
 }
@@ -370,7 +393,53 @@ impl Watcher {
                 );
             }
         }
+        // Last: it gives way on the strip to anything more pressing.
+        if switches.plan {
+            if let Some(text) = self.macro_reminder(game) {
+                alerts.push(Alert {
+                    kind: "macro",
+                    text: line(text),
+                });
+            }
+        }
         alerts
+    }
+
+    /// What to do with the map: after what just happened, else one of the habits in turn.
+    fn macro_reminder(&self, game: &Game) -> Option<String> {
+        if self.has_baron(game) {
+            return Some("Baron buff: push as five, don't chase kills".into());
+        }
+        let down: Vec<&Player> = game
+            .enemies()
+            .filter(|p| p.dead && p.respawn >= 10.0)
+            .collect();
+        let count = down.len();
+        if count >= 3 {
+            let take = if game.time < LATE_GAME {
+                "dragon or a tower"
+            } else {
+                "Baron or a tower"
+            };
+            return Some(format!("{count} of them are down: take {take}"));
+        }
+        if game.time < MID_GAME
+            && down
+                .iter()
+                .any(|p| p.position.as_deref() == Some(ADC.position))
+        {
+            return Some("Their ADC is down: push, take plates, recall".into());
+        }
+        if game.time < TIP_EVERY || (game.time + TIP_EVERY / 2.0) % TIP_EVERY >= TIP_SHOWN {
+            return None;
+        }
+        let tips: &[&str] = match game.time {
+            t if t < MID_GAME => &LANE_TIPS,
+            t if t < LATE_GAME => &MID_TIPS,
+            _ => &LATE_TIPS,
+        };
+        let turn = (game.time / TIP_EVERY) as usize;
+        Some(tips[turn % tips.len()].to_owned())
     }
 }
 
