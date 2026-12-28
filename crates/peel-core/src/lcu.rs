@@ -25,6 +25,10 @@ pub fn loopback_client() -> Result<reqwest::Client, LcuError> {
     Ok(reqwest::Client::builder()
         .tls_danger_accept_invalid_certs(true)
         .no_proxy()
+        // Windows takes about 2 s to refuse a closed loopback port. A shorter
+        // connect timeout still counts as a connection error, so a stale
+        // lockfile reads as "not running" there too.
+        .connect_timeout(Duration::from_millis(500))
         .timeout(Duration::from_secs(2))
         .build()?)
 }
