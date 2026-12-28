@@ -16,9 +16,13 @@
 
 **For the next stage**
 - Read `stage-1.md`: no enemy-support numbers from OP.GG.
-- The owner added UI rules during stage 1 (contrast, grid, type scale, motion). `app/src/tokens.css` and its
-  contrast test exist. Still to do when real screens arrive: browser alignment tests, motion tokens with the
-  `motion` package, text-size setting.
+- The owner added UI rules during stage 1. In place: `app/src/tokens.css` (colours, spacing, type scale, motion
+  timings, reduce-motion), a contrast test (`npm test`), and browser checks of grid, alignment and type scale
+  (`npm run test:layout`, also in CI). The `motion` package is installed but nothing animates yet.
+  Still to do with real screens: the animations, a motion off switch, the text-size setting; add each new screen
+  to `app/e2e/layout.test.js`.
+- Stage 2 (data layer): "Game assets: download once, cache" in the design. No Riot assets are committed or bundled.
+- Before stage 3: read Riot's policy pages (the owner has allowed them on this environment); not read yet.
 - `PEEL_LOCKFILE` overrides the lockfile path; League installed elsewhere on Windows needs it for now.
 - Pull before pushing: the owner commits to `main` while sessions run.
 
