@@ -29,3 +29,7 @@ Every stage adds the gaps it finds here, before fixing them.
 | 22 | A live switch is off | No calculation shown and no related AI request made |
 | 23 | New champion or item not yet in the traits table or cache | Show it as unknown; no crash |
 | 24 | No internet or no AI key | Data or cached answers, clearly labelled |
+| 25 | League is closed but left a stale lockfile | Report "not running" (stage 1, tested in `tests/lcu.rs`) |
+| 26 | Champion select ban lists are empty | Read completed ban actions too (stage 1, tested in `tests/draft.rs`) |
+| 27 | Statistics list an enemy support's champion as a played ADC | Do not use that row for the support matchup (stage 2 needs the test) |
+| 28 | OP.GG's matchup guide gives builds from a handful of games for one matchup | Take builds and runes from the champion-wide analysis, not the matchup guide (stage 2) |
