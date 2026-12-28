@@ -129,11 +129,32 @@ body {
 .app button.wide {
   width: var(--button-wide);
 }
-.app button:hover {
+.app button:hover:not(:disabled) {
   background: var(--card-active);
 }
 .app button:active {
   transform: scale(0.96);
+}
+/* The system's own surfaces take the theme too. */
+.app ::selection {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.app input {
+  caret-color: var(--accent);
+}
+html {
+  scrollbar-color: var(--line) var(--bg);
+}
+.app h2,
+.app h3 {
+  text-wrap: balance;
+}
+.app p {
+  text-wrap: pretty;
+}
+.app button.primary:hover:not(:disabled) {
+  filter: brightness(1.1);
 }
 .app button.primary {
   box-shadow: 0 0 24px color-mix(in srgb, var(--accent) 40%, transparent);

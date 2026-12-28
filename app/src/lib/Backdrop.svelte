@@ -34,7 +34,7 @@
     position: absolute;
     inset: 0;
     background:
-      linear-gradient(180deg, transparent 16%, rgb(10 16 32 / 0.6) 48%, var(--bg) 96%),
-      linear-gradient(90deg, rgb(10 16 32 / 0.72), transparent 28%, transparent 72%, rgb(10 16 32 / 0.72));
+      linear-gradient(180deg, transparent 16%, color-mix(in srgb, var(--bg) 60%, transparent) 48%, var(--bg) 96%),
+      linear-gradient(90deg, color-mix(in srgb, var(--bg) 72%, transparent), transparent 28%, transparent 72%, color-mix(in srgb, var(--bg) 72%, transparent));
   }
 </style>
