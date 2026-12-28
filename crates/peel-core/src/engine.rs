@@ -290,8 +290,10 @@ impl Engine {
         self.rune.drop_answer();
         self.runes = Runes::default();
         self.ai_error = None;
+        // Game data leaves memory after the game; the disk cache has it next time.
+        self.facts = Facts::default();
+        self.requested.clear();
         self.stale = false;
-        self.forget_failed_lookups();
     }
 
     /// A lookup that failed is worth another try in the next game.

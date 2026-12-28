@@ -348,6 +348,6 @@ impl Opgg {
             .await
             .map_err(|_| "OP.GG's reply was cut off".to_owned())?;
         interpret(query, &reply_text(&body)?)
-            .ok_or_else(|| "OP.GG's reply was not understood".into())
+            .ok_or_else(|| "OP.GG has no usable data for this".into())
     }
 }
