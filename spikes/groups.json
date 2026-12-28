@@ -1,0 +1,7 @@
+{
+  "note": "PLACEHOLDER groups and supports: replace with your own, then rerun `npm run opgg`.",
+  "main": ["Jinx", "Caitlyn"],
+  "secondary": ["Ashe", "Jhin"],
+  "third": ["Ezreal", "Kai'Sa"],
+  "duoSupports": ["Thresh", "Nautilus", "Leona", "Lulu", "Morgana"]
+}

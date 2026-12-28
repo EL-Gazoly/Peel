@@ -1,0 +1,20 @@
+{
+  "name": "peel-spikes",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "tsx --test *.test.ts",
+    "check": "tsc --noEmit",
+    "opgg": "tsx opgg.ts",
+    "latency": "tsx latency.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "tsx": "^4.23.16",
+    "typescript": "^5.9.3"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
+    "@modelcontextprotocol/sdk": "^1.32.3"
+  }
+}
