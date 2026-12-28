@@ -34,7 +34,7 @@ fn held(ids: &[u32]) -> Vec<Item> {
 }
 
 fn run(owned: &[u32], gold: f32, threats: Threats) -> Build {
-    plan(&book(), &data(), &held(owned), gold, &threats)
+    plan(&book(), &data(), &held(owned), gold, &threats, false)
 }
 
 fn ids(build: &Build) -> Vec<u32> {
@@ -127,6 +127,27 @@ fn fed_enemies_bring_protection_but_not_twice() {
 fn items_the_cache_does_not_know_are_left_out() {
     let mut build = data();
     build.core = vec![123_456, 3031];
-    let plan = plan(&book(), &build, &[], 0.0, &Threats::default());
+    let plan = plan(&book(), &build, &[], 0.0, &Threats::default(), false);
     assert!(!ids(&plan).contains(&123_456));
+}
+
+#[test]
+fn only_one_armour_penetration_item_is_ever_listed() {
+    // Terminus is owned: Lord Dominik's gives up its place.
+    for owned in [3302, 3071, 3035] {
+        let build = run(&[owned], 0.0, Threats::default());
+        if owned != 3035 {
+            assert!(!ids(&build).contains(&3036), "{owned} and Lord Dominik's");
+        }
+    }
+    let book = book();
+    assert!(book.conflicts(3036, &[3302]) && book.conflicts(3302, &[3036]));
+    assert!(
+        book.conflicts(3302, &[3035]),
+        "Last Whisper does not build into Terminus"
+    );
+    assert!(
+        !book.conflicts(3036, &[3035]),
+        "but it does into Lord Dominik's"
+    );
 }

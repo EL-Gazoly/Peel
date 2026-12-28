@@ -6,8 +6,9 @@ use serde_json::Value;
 
 /// A champion may hold one item from each of these.
 const UNIQUE_PASSIVES: [&str; 5] = ["Lifeline", "Spellblade", "Annul", "Cleave", "Manaflow"];
-/// Mortal Reminder, Lord Dominik's Regards and Serylda's Grudge.
-const ARMOUR_PENETRATION: [u32; 3] = [3033, 3036, 6694];
+/// The game's "Fatality" group: Last Whisper, Mortal Reminder, Lord Dominik's Regards,
+/// Serylda's Grudge, Black Cleaver and Terminus. Data Dragon does not mark it.
+const ARMOUR_PENETRATION: [u32; 6] = [3035, 3033, 3036, 6694, 3071, 3302];
 
 #[derive(Debug, Clone)]
 pub struct Item {
