@@ -86,6 +86,7 @@ pub struct Lookup {
     facts: Facts,
     version: u64,
     current: Option<Current>,
+    stale: bool,
 }
 
 impl Lookup {
@@ -98,6 +99,7 @@ impl Lookup {
             facts: Facts::default(),
             version: 0,
             current: None,
+            stale: false,
         }
     }
 
@@ -109,6 +111,7 @@ impl Lookup {
         self.version += 1;
         self.current = None;
         self.facts = Facts::default();
+        self.stale = false;
     }
 
     pub fn start(&mut self, request: Request) -> Vec<Effect> {
@@ -153,6 +156,11 @@ impl Lookup {
         if version == self.version {
             self.facts.insert(query, data);
         }
+    }
+
+    /// An answer for this lookup came from an earlier visit's cache.
+    pub fn on_stale(&mut self, version: u64) {
+        self.stale |= version == self.version;
     }
 
     /// The "Ask Claude" button.
@@ -272,6 +280,9 @@ impl Lookup {
             .any(|q| self.facts.missing(q).is_some())
         {
             notes.push("Some of this could not be loaded from OP.GG.".into());
+        }
+        if self.stale {
+            notes.push(crate::STALE.into());
         }
 
         let page = self

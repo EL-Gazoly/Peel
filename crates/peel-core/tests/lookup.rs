@@ -186,3 +186,19 @@ fn an_unknown_champion_or_a_closed_lookup_shows_nothing() {
     l.close();
     assert!(l.view().is_none());
 }
+
+#[test]
+fn numbers_from_an_earlier_visit_are_labelled() {
+    let mut l = lookup(false);
+    let effects = l.start(ask(JINX, None, None));
+    let Effect::Fetch { version, .. } = effects[0] else {
+        panic!()
+    };
+    serve(&mut l, effects);
+    l.on_stale(version - 1);
+    assert!(l.view().unwrap().notes.is_empty(), "an earlier lookup's");
+    l.on_stale(version);
+    assert!(l.view().unwrap().notes[0].contains("earlier visit"));
+    l.start(ask(JINX, None, None));
+    assert!(l.view().unwrap().notes.is_empty());
+}

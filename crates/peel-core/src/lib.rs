@@ -23,6 +23,9 @@ pub mod support;
 pub mod traits;
 pub mod view;
 
+/// Shown with any number that could only be read from an earlier visit.
+pub const STALE: &str = "OP.GG could not be reached: some numbers are from an earlier visit.";
+
 /// "Kai'Sa", "KAISA" and "kaisa" are the same champion.
 pub fn name_key(name: &str) -> String {
     name.chars()

@@ -141,11 +141,11 @@ enum Done {
     Pick(u64, Result<PickAdvice, String>),
     Runes(u64, Result<RuneAdvice, String>),
     Applied(u32, Result<(), ApplyError>),
-    LiveData(u64, Query, Data),
+    LiveData(u64, Query, Data, bool),
     Abilities(u64, u32, Vec<Ability>),
     DraftAbilities(u64, u32, Vec<Ability>),
     Plan(u64, Result<Vec<String>, String>),
-    LookupData(u64, Query, Data),
+    LookupData(u64, Query, Data, bool),
     Explanation(u64, Result<Vec<String>, String>),
     Personal(Vec<Row>),
 }
@@ -355,7 +355,7 @@ impl Runner {
         }
         self.drafting = draft.is_some();
         if let (Some(session), Some(draft)) = (&mut self.session, &draft) {
-            session.on_draft(draft, &self.fix);
+            session.on_draft(draft, &self.fix, map);
             let effects = session.advance();
             self.perform_live(effects);
         }
@@ -522,7 +522,12 @@ impl Runner {
                     let stats = self.stats.clone();
                     tokio::spawn(async move {
                         let fetched = stats.fetch(&query).await;
-                        let _ = done.send(Done::LookupData(version, query, fetched.data));
+                        let _ = done.send(Done::LookupData(
+                            version,
+                            query,
+                            fetched.data,
+                            fetched.stale,
+                        ));
                     });
                 }
                 lookup::Effect::Explain { version, context } => {
@@ -547,7 +552,8 @@ impl Runner {
                     let stats = self.stats.clone();
                     tokio::spawn(async move {
                         let fetched = stats.fetch(&query).await;
-                        let _ = done.send(Done::LiveData(round, query, fetched.data));
+                        let _ =
+                            done.send(Done::LiveData(round, query, fetched.data, fetched.stale));
                     });
                 }
                 live::Effect::Abilities { champion, key } => {
@@ -678,8 +684,11 @@ impl Runner {
     fn finish(&mut self, message: Done) {
         let now = self.now();
         match message {
-            Done::LookupData(version, query, data) => {
+            Done::LookupData(version, query, data, stale) => {
                 if let Some(lookup) = &mut self.lookup {
+                    if stale {
+                        lookup.on_stale(version);
+                    }
                     lookup.on_data(version, query, data);
                 }
             }
@@ -689,8 +698,11 @@ impl Runner {
                 }
             }
             Done::Personal(rows) => self.pool = rows,
-            Done::LiveData(round, query, data) => {
+            Done::LiveData(round, query, data, stale) => {
                 if let (true, Some(session)) = (round == self.match_round, &mut self.session) {
+                    if stale {
+                        session.on_stale();
+                    }
                     session.on_data(query, data);
                     let effects = session.advance();
                     self.perform_live(effects);

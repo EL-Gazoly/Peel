@@ -82,6 +82,7 @@ fn with_every_switch_off_nothing_is_looked_up_or_shown() {
     session.on_draft(
         &draft(JINX, THRESH, &[CAITLYN, LUX]),
         &Correction::default(),
+        Some(11),
     );
     session.on_feed(Some(parsed(&game(300.0))));
     assert!(session.advance().is_empty());
@@ -94,6 +95,7 @@ fn loading_shows_the_plan_and_what_to_watch_for_from_the_draft() {
     session.on_draft(
         &draft(JINX, THRESH, &[CAITLYN, LUX]),
         &Correction::default(),
+        Some(11),
     );
     serve(&mut session);
     let view = session.view().unwrap();
@@ -144,18 +146,24 @@ fn each_switch_shows_only_its_own_part() {
 }
 
 #[test]
-fn claude_is_asked_for_one_plan_and_only_near_the_start() {
+fn claude_is_asked_for_one_plan_when_the_game_starts() {
     let mut early = session(ALL, true);
     early.on_draft(
         &draft(JINX, THRESH, &[CAITLYN, LUX]),
         &Correction::default(),
+        Some(11),
     );
+    assert!(
+        serve(&mut early).is_empty(),
+        "nothing paid for in champion select, where picks still change"
+    );
+    early.on_feed(Some(parsed(&game(5.0))));
     let asked = serve(&mut early);
     let Some(Effect::AskPlan { version, context }) = asked.first() else {
         panic!("{asked:?}")
     };
     assert!(context.contains("Caitlyn") && context.contains("Jinx"));
-    early.on_feed(Some(parsed(&game(5.0))));
+    early.on_feed(Some(parsed(&game(6.0))));
     assert!(serve(&mut early).is_empty(), "not twice");
     early.on_plan_advice(*version, Ok(vec!["Claude says".into()]));
     let plan = early.view().unwrap().plan.unwrap();
@@ -248,4 +256,30 @@ fn no_review_of_a_game_peel_does_not_help_with() {
     s.on_feed(Some(parsed(&g)));
     serve(&mut s);
     assert!(s.reviewable().is_none() && s.items_followed().is_none());
+}
+
+#[test]
+fn a_champion_select_peel_stays_quiet_in_leaves_nothing_for_the_loading_screen() {
+    let mut jungle = draft(JINX, THRESH, &[CAITLYN, LUX]);
+    jungle.mine[0].position = Some("jungle".into());
+    let aram = draft(JINX, THRESH, &[CAITLYN, LUX]);
+    for (draft, map) in [(jungle, Some(11)), (aram, Some(12))] {
+        let mut s = session(ALL, false);
+        s.on_draft(&draft, &Correction::default(), map);
+        assert!(s.advance().is_empty());
+        assert!(s.view().unwrap().plan.is_none());
+    }
+}
+
+#[test]
+fn numbers_from_an_earlier_visit_are_labelled() {
+    let mut s = session(ALL, false);
+    s.on_feed(Some(parsed(&game(300.0))));
+    serve(&mut s);
+    assert!(s.view().unwrap().notices.is_empty());
+    s.on_stale();
+    assert!(s.view().unwrap().notices[0].contains("earlier visit"));
+    s.clear();
+    s.on_feed(Some(parsed(&game(10.0))));
+    assert!(s.view().unwrap().notices.is_empty());
 }

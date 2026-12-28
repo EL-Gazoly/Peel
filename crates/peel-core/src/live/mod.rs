@@ -153,6 +153,8 @@ pub struct Session {
     abilities: HashMap<u32, Vec<Ability>>,
     asked_abilities: HashSet<u32>,
     ai_plan: PlanAsk,
+    /// Some numbers are from an earlier visit, because OP.GG was unreachable.
+    stale: bool,
     watcher: Watcher,
     alerts: Vec<Alert>,
 }
@@ -179,6 +181,7 @@ impl Session {
             abilities: HashMap::new(),
             asked_abilities: HashSet::new(),
             ai_plan: PlanAsk::default(),
+            stale: false,
             watcher: Watcher::default(),
             alerts: Vec::new(),
         }
@@ -206,13 +209,19 @@ impl Session {
         };
         self.watcher = Watcher::default();
         self.alerts.clear();
+        self.stale = false;
     }
 
-    /// Remembers champion select, for the loading screen.
-    pub fn on_draft(&mut self, draft: &Draft, fix: &Correction) {
+    /// Remembers champion select, for the loading screen. Nothing is kept of a
+    /// game Peel stays quiet in.
+    pub fn on_draft(&mut self, draft: &Draft, fix: &Correction, map: Option<u32>) {
         self.fix = *fix;
-        let mine = |cell: &&Player| cell.cell_id == draft.my_cell;
-        let Some(me) = draft.mine.iter().find(mine).and_then(|p| p.champion_id) else {
+        let mine = draft.mine.iter().find(|p| p.cell_id == draft.my_cell);
+        let helped = map.is_none_or(|m| m == SUMMONERS_RIFT)
+            && mine
+                .and_then(|p| p.position.as_deref())
+                .is_none_or(|p| p == ADC.position);
+        let Some(me) = mine.and_then(|p| p.champion_id).filter(|_| helped) else {
             self.drafted = None;
             return;
         };
@@ -247,6 +256,10 @@ impl Session {
     pub fn on_data(&mut self, query: Query, data: Data) {
         self.facts.insert(query, data);
         self.refresh();
+    }
+
+    pub fn on_stale(&mut self) {
+        self.stale = true;
     }
 
     pub fn on_abilities(&mut self, champion: u32, abilities: Vec<Ability>) {
@@ -372,7 +385,8 @@ impl Session {
                 }
             }
         }
-        let early = self.game.as_ref().is_none_or(|g| g.time < PLAN_UNTIL);
+        // Asked once the game has started: in champion select the picks still change.
+        let early = self.game.as_ref().is_some_and(|g| g.time < PLAN_UNTIL);
         // Wait for the numbers, so that the one request has them.
         let numbers = lane.as_ref().is_some_and(|q| self.facts.has(q));
         if self.has_ai && !self.ai_plan.asked && early && numbers && matchup.enemy_adc.is_some() {
@@ -653,6 +667,9 @@ impl Session {
             return Some(view);
         };
         view.loading = self.game.is_none();
+        if self.stale {
+            view.notices.push(crate::STALE.into());
+        }
         view.champion = Some(self.champ(Some(matchup.me), "")).filter(|c| c.id != 0);
         if self.switches.items {
             view.items = self.items_view();
