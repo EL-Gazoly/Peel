@@ -123,3 +123,18 @@
 - `python3 spikes/screens.py <built app> docs/design/screens/local` screenshots every screen; the pictures hold
   Riot art and stay uncommitted, so documentation must not include them.
 - README, documentation and how-it-works are still to do. The logo is still to be chosen.
+
+## Stage 5: documentation and final review (2026-12-28)
+
+**Done**
+- `README.md`, `docs/documentation.md`, `docs/how-it-works.html`; `owner-checks.md` rewritten in order.
+- Final review: six bugs fixed, each test-first (logic gaps 80 to 85); the rest listed in `stage-5.md`.
+
+**Not verified:** everything in `owner-checks.md`. No real League, Mac, keychain or Claude request.
+
+**For whoever comes next**
+- Start with the owner's results from `owner-checks.md`. The logo is still to be chosen.
+- Memory with a window open is about twice the proposed 250 MB (`stage-4b.md`); the owner has to weigh it
+  against the approved look.
+- CI does not run `test:layout` or the `spikes/` tests (an earlier note here said layout tests ran there).
+- Docs-only pushes do not build, so the newest code commit is the one whose CI run counts.
