@@ -5,11 +5,30 @@
   import Freshness from "../Freshness.svelte";
 
   let { items, patch }: { items: NonNullable<Live["items"]>; patch: string } = $props();
+  // Two potions are one line.
+  const starter = $derived(
+    [...new Map(items.starter.map((i) => [i.id, i])).values()].map((item) => ({
+      item,
+      count: items.starter.filter((i) => i.id === item.id).length,
+    })),
+  );
 </script>
 
 <section class="panel stack" aria-label="Items">
   <h2>Items</h2>
   {#if items.next}<h3 class="buy" {@attach appear}>{items.next}</h3>{/if}
+  {#if starter.length}
+    <h3>Starting items</h3>
+    <ul class="row">
+      {#each starter as { item, count } (item.id)}
+        <li class="start">
+          <Picture image={item.image} name={item.name} />
+          {item.name}{count > 1 ? ` x${count}` : ""}
+        </li>
+      {/each}
+    </ul>
+    <h3>Build order</h3>
+  {/if}
   <ul class="tight">
     {#each items.steps as step (step.item.id)}
       <li class="item">
@@ -31,6 +50,11 @@
     display: flex;
     gap: var(--space-1);
     min-height: var(--space-5);
+  }
+  .start {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
   }
   .next {
     font: var(--type-strong);
