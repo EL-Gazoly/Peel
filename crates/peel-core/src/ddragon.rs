@@ -65,6 +65,15 @@ pub async fn picture(base: &str, cache: &Cache, kind: &str, name: &str) -> Optio
     if !plain(name) {
         return None;
     }
+    // The backdrop and both windows' colours ask for new art at once: one of them fetches it.
+    static FETCHING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+    let _turn = match kind {
+        "splash" => Some(FETCHING.lock().await),
+        _ => None,
+    };
+    if let Some(path) = cache.image(kind, name) {
+        return Some(path);
+    }
     let (url, size) = match kind {
         // As large as Data Dragon has it: it fills the window.
         // "Jinx" is the default art, "Jinx_4" a skin's. No champion's id has an underscore.

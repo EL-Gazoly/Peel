@@ -199,3 +199,17 @@ async fn a_cache_from_before_the_abyss_items_is_fetched_again() {
     let cache = sync(&server.url, &dir).await.unwrap();
     assert!(cache.image("item", "3000").is_some());
 }
+
+/// The backdrop, the window's colours and the strip's all ask at the same moment.
+#[tokio::test]
+async fn splash_art_asked_for_at_once_is_fetched_once() {
+    let server = Server::start(|_| (200, png())).await;
+    let cache = peel_core::ddragon::Cache {
+        patch: "16.24.1".into(),
+        dir: temp_dir("dd-at-once"),
+    };
+    let ask = || picture(&server.url, &cache, "splash", "Jinx");
+    let (a, b, c) = tokio::join!(ask(), ask(), ask());
+    assert!(a.is_some() && b.is_some() && c.is_some());
+    assert_eq!(server.seen().len(), 1);
+}
