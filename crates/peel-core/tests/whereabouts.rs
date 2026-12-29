@@ -60,3 +60,11 @@ fn the_dead_say_when_they_return() {
     kill(&mut g, THEIR_JUNGLE, 20.0);
     assert_eq!(of(&g, "Jungle").text, "dead, back 10:20");
 }
+
+#[test]
+fn a_respawned_enemy_is_not_left_where_they_died() {
+    let mut g = game(640.0);
+    champion_kill(&mut g, 600.0, "Enemy 1", "Ally 0", &[]);
+    champion_kill(&mut g, 610.0, "Ally 0", "Enemy 1", &[]);
+    assert_eq!(of(&g, "Jungle").text, "unknown");
+}

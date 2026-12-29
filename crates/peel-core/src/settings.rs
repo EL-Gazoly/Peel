@@ -21,7 +21,7 @@ pub struct Switches {
     pub recall: bool,
     pub timers: bool,
     pub jungle: bool,
-    /// Note the game for the review afterwards. Nothing is shown during the game.
+    /// Review each game afterwards, and say the goal it sets while playing.
     pub review: bool,
 }
 

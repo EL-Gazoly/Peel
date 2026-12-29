@@ -22,7 +22,7 @@
     ["timers", "Dragon, grubs, herald and baron timers"],
     ["jungle", "Jungle reminders and where they might be"],
     ["strip", "Strip over the game"],
-    ["review", "Review after the game (reads the game, shows nothing during it)"],
+    ["review", "Coach: review each game and remind you of one goal"],
   ];
 </script>
 

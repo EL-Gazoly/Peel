@@ -364,12 +364,15 @@ impl Watcher {
                 if self.lead > 0 {
                     say(
                         "spike",
-                        format!("Item up on {}: look to trade", them.champion),
+                        format!("Item up on {} (last seen): look to trade", them.champion),
                     );
                 } else if self.lead < 0 {
                     say(
                         "spike",
-                        format!("{} has an item on you: avoid fights", them.champion),
+                        format!(
+                            "{}, last seen, has an item on you: play safe",
+                            them.champion
+                        ),
                     );
                 }
             }
@@ -429,7 +432,7 @@ impl Watcher {
             };
             say("recall", format!("{start}: {why}"));
         }
-        if let Some(text) = self.goal_reminder(game) {
+        if let Some(text) = self.goal_reminder(game).filter(|_| switches.review) {
             say("goal", text);
         }
         if switches.fed {
@@ -624,16 +627,25 @@ fn jungle(game: &Game, role: &Role) -> Option<String> {
         .find(|w| w.role == "Jungle")
         .filter(|w| !w.sure && game.time - w.seen < 30.0);
     if let Some(side) = at.and_then(|w| w.side) {
-        let other = match side {
-            "top" => "bot",
-            "bot" => "top",
-            _ => "side lanes",
-        };
-        return Some(if mine {
-            format!("Their jungler is probably {side}: look {other}")
+        let read = if mine {
+            match side {
+                "top" => "look bot",
+                "bot" => "look top",
+                _ => "look top or bot",
+            }
+        } else if role.position
+            == match side {
+                "mid" => "middle",
+                "bot" if role.duo() => role.position,
+                "bot" => "bottom",
+                other => other,
+            }
+        {
+            "play safe"
         } else {
-            format!("Their jungler is probably {side}: {other} is safer")
-        });
+            "safer to push"
+        };
+        return Some(format!("Their jungler is probably {side}: {read}"));
     }
     if (165.0..210.0).contains(&game.time) {
         return Some(

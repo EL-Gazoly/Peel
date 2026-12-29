@@ -92,6 +92,8 @@ pub fn estimate(game: &Game) -> Vec<Where> {
             .iter()
             .rev()
             .filter(|e| game.time - e.time < FRESH)
+            // They went back to base when they died: nothing before it counts.
+            .take_while(|e| e.name != "ChampionKill" || !who.names.contains(&e.victim))
             .find_map(|e| place(game, who, e).map(|p| (e.time, p)));
         // A laner seen in their own lane is no news.
         if let Some((time, (side, sure))) = clue {

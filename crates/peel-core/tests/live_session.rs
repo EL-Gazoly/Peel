@@ -391,3 +391,23 @@ fn a_support_is_advised_as_a_support() {
     ));
     assert!(s.view().unwrap().message.is_none());
 }
+
+#[test]
+fn the_coachs_goal_needs_the_review_switch_and_stays_off_the_abyss() {
+    let said = |review: bool, aram: bool| {
+        let mut s = session(Switches { review, ..ALL }, false);
+        s.set_goal(Some("objective".into()));
+        let mut g = game(270.0);
+        if aram {
+            g["gameData"]["gameMode"] = json!("ARAM");
+            g["gameData"]["mapNumber"] = json!(12);
+        }
+        s.on_feed(Some(parsed(&g)));
+        serve(&mut s);
+        let view = s.view().unwrap();
+        view.alerts.iter().any(|a| a.kind == "goal")
+    };
+    assert!(said(true, false));
+    assert!(!said(false, false));
+    assert!(!said(true, true));
+}

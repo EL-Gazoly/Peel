@@ -366,7 +366,7 @@ fn a_new_finished_item_between_you_and_your_opponent_is_news_once() {
     give(&mut g, ME, &[3031]);
     assert_eq!(
         of(&watch(&mut watcher, &g, None, ALL), "spike").unwrap(),
-        "Item up on Caitlyn: look to trade"
+        "Item up on Caitlyn (last seen): look to trade"
     );
     let mut later = game(640.0);
     give(&mut later, ME, &[3031]);
@@ -376,7 +376,7 @@ fn a_new_finished_item_between_you_and_your_opponent_is_news_once() {
     give(&mut behind, THEIR_ADC, &[3031, 3031]);
     assert_eq!(
         of(&watch(&mut watcher, &behind, None, ALL), "spike").unwrap(),
-        "Caitlyn has an item on you: avoid fights"
+        "Caitlyn, last seen, has an item on you: play safe"
     );
     // Already there when Peel first looks: old news.
     let mut old = game(900.0);
@@ -389,7 +389,11 @@ fn your_goal_is_said_only_when_it_matters() {
     let goal = |habit: &str, g: &Value| {
         let mut watcher = Watcher::default();
         watcher.goal = Some(habit.into());
-        of(&watch(&mut watcher, g, None, ALL), "goal")
+        let on = Switches {
+            review: true,
+            ..ALL
+        };
+        of(&watch(&mut watcher, g, None, on), "goal")
     };
     assert_eq!(
         goal("objective", &game(270.0)).unwrap(),
@@ -405,5 +409,27 @@ fn your_goal_is_said_only_when_it_matters() {
     assert_eq!(
         goal("deaths", &g).unwrap(),
         "Your goal: die less. That is 3 deaths"
+    );
+}
+
+#[test]
+fn a_jungler_seen_near_a_lane_says_what_it_means_for_yours() {
+    let line = |at: usize, victim: &str| {
+        let mut g = game(620.0);
+        champion_kill(&mut g, 610.0, "Enemy 1", victim, &[&format!("Enemy {at}")]);
+        of(&once(&g, None), "jungle").unwrap()
+    };
+    // The player is in the bot lane.
+    assert_eq!(
+        line(0, "Ally 0"),
+        "Their jungler is probably top: safer to push"
+    );
+    assert_eq!(
+        line(3, "Ally 3"),
+        "Their jungler is probably bot: play safe"
+    );
+    assert_eq!(
+        line(2, "Ally 2"),
+        "Their jungler is probably mid: safer to push"
     );
 }
