@@ -122,3 +122,9 @@ Every stage adds the gaps it finds here, before fixing them.
 | 115 | One rune page and one pair of spells | Claude is not asked, and nothing waits (`tests/engine.rs`) |
 | 116 | A slow site while Claude waits for every candidate | Runes wait only for sites that have rune pages, and at most 2 of the 8 seconds after the last lock (`tests/engine.rs`) |
 | 117 | An enemy gets ahead after Claude answered in the game | The fixed rules answer that one; Claude is asked once a game (`tests/live_session.rs`) |
+| 118 | The player builds a later item first | A part worth 600 or more that points to one item brings it to next; a planned item wins a tie only over items it cannot be held with, else nothing moves (`tests/live_order.rs`) |
+| 119 | The player buys an item that is not in the order | A planned later item is left out only when the bought one does all its jobs (healing cut, burst, magic, crowd control), and the panel says so; core items stay (`tests/live_order.rs`) |
+| 120 | A rule wants an item for a job that is already done | It is not added (`tests/live_order.rs`) |
+| 121 | The best part of the next item is almost affordable | Within 300 gold: "Stay for 1,000 gold: Serrated Dirk before Pickaxe". Further away, the next best part is worth the trip (`tests/live_alerts.rs`) |
+| 122 | A preferred part nobody has confirmed | It is left out of `data/components.csv`; the general rule applies |
+| 123 | The list is full and an item is added for a threat | The last item with no reason attached is cut first (`tests/live_order.rs`) |

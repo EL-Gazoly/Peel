@@ -68,7 +68,7 @@ Screens ──commands──► runner                  runner ──► League 
 | `sites` | Build pages of other sites: `robots.txt`, one reader per site |
 | `ddragon` | Patch download, WebP pictures, splash art and ability texts on demand |
 | `live/feed` | Parse the game's Live Client Data reply |
-| `live/items`, `live/order` | Prices, recipes, items that clash; the item order and next buy |
+| `live/items`, `live/order` | Prices, recipes, items that clash and what each is for; the item order, how it follows what was bought, the next buy and its best part (`data/components.csv`) |
 | `live/alerts` | Objectives, recall, fed players, jungle, level 6 |
 | `live/abilities`, `live/plan` | Watch-out abilities; game plan and verdict from champion styles |
 | `lookup` | Any matchup on request |

@@ -3,7 +3,7 @@
 use crate::{
     live::{
         feed,
-        items::{ItemBook, ARMOUR_PENETRATION},
+        items::{self, ItemBook, ARMOUR_PENETRATION},
     },
     role::{Role, ADC, SUPPORT},
     stats::{cautious, percent, Choice, ItemBuild, SiteBuild, ENOUGH_GAMES},
@@ -124,6 +124,8 @@ pub struct Next {
     /// What to sell first when there is no room.
     pub sell: Option<u32>,
     pub affordable: bool,
+    /// Its parts still to buy, the one that helps most now first.
+    pub parts: Vec<u32>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -131,6 +133,8 @@ pub struct Build {
     pub starter: Vec<u32>,
     pub steps: Vec<Step>,
     pub next: Option<Next>,
+    /// What the player's own purchases changed, in one line each.
+    pub notes: Vec<String>,
 }
 
 fn step(id: u32) -> Step {
@@ -512,9 +516,15 @@ fn swap_in(
     held: &[u32],
     at: usize,
     id: u32,
+    // What it is wanted for, in `ItemBook::jobs`' words.
+    job: &str,
     reason: String,
 ) {
     if book.get(id).is_none() || book.owns(id, held) || book.conflicts(id, held) {
+        return;
+    }
+    // Something bought already does this.
+    if finished(book, held).any(|h| book.jobs(h).contains(&job)) {
         return;
     }
     if let Some(found) = steps.iter_mut().find(|s| s.id == id) {
@@ -573,7 +583,7 @@ fn adjust(
     if let (Some(who), Some(item)) = (healer, anti_heal) {
         let at = free(steps);
         let why = format!("{who} heals a lot: this cuts healing.");
-        swap_in(book, steps, held, at, item, why);
+        swap_in(book, steps, held, at, item, "cuts healing", why);
     } else if let Some(who) = threats
         .armoured
         .as_ref()
@@ -584,7 +594,7 @@ fn adjust(
     {
         let at = free(steps);
         let why = format!("{who} brings armour.");
-        swap_in(book, steps, held, at, LORD_DOMINIKS, why);
+        swap_in(book, steps, held, at, LORD_DOMINIKS, "pierces armour", why);
         // Against armour it cannot wait: third after the boots.
         if let Some(i) = steps.iter().position(|s| s.id == LORD_DOMINIKS) {
             if i > 3 && !steps[3].owned {
@@ -595,11 +605,31 @@ fn adjust(
     }
     // The same item answers both.
     let carry = threats.physical.clone().filter(|_| threats.diver.is_none());
-    for (who, id, why) in [
-        (&threats.diver, anti_dive, "can reach you."),
-        (&carry, anti_dive, "is ahead and deals physical damage."),
-        (&threats.control, cleanse, "holds you down: this breaks it."),
-        (&threats.magic, anti_magic, "can burst you with magic."),
+    for (who, id, job, why) in [
+        (
+            &threats.diver,
+            anti_dive,
+            "survives burst",
+            "can reach you.",
+        ),
+        (
+            &carry,
+            anti_dive,
+            "survives burst",
+            "is ahead and deals physical damage.",
+        ),
+        (
+            &threats.control,
+            cleanse,
+            "breaks crowd control",
+            "holds you down: this breaks it.",
+        ),
+        (
+            &threats.magic,
+            anti_magic,
+            "blocks magic damage",
+            "can burst you with magic.",
+        ),
     ] {
         if let (Some(who), Some(id)) = (who, id) {
             let mut at = free(steps);
@@ -607,7 +637,7 @@ fn adjust(
                 let earlier = |s: &Step| !s.owned && given.contains(&s.id);
                 at = (4..at).rev().find(|&i| earlier(&steps[i])).unwrap_or(at);
             }
-            swap_in(book, steps, held, at, id, format!("{who} {why}"));
+            swap_in(book, steps, held, at, id, job, format!("{who} {why}"));
         }
     }
 }
@@ -642,7 +672,9 @@ pub fn plan(
                 Some("Peel cannot see the quest slot, so it takes boots as bought.".into());
         }
     }
+    let mut notes = stand_in(book, data, &mut steps, &held);
     adjust(book, data, &mut steps, &held, threats);
+    notes.extend(follow_parts(book, data, &mut steps, &held));
     // Finished items bought outside the plan take up room in it.
     let others = held
         .iter()
@@ -652,8 +684,16 @@ pub fn plan(
                 && !steps.iter().any(|s| book.owns(s.id, &[id]))
         })
         .count();
-    while steps.len() > slots.saturating_sub(others) && steps.last().is_some_and(|s| !s.owned) {
-        steps.pop();
+    // What has a reason against this game goes last.
+    while steps.len() > slots.saturating_sub(others) {
+        let spare = steps
+            .iter()
+            .rposition(|s| !s.owned && s.reason.is_none())
+            .or_else(|| steps.iter().rposition(|s| !s.owned));
+        let Some(spare) = spare else {
+            break;
+        };
+        steps.remove(spare);
     }
     let next = steps.iter().find(|s| !s.owned).and_then(|s| {
         let room = carried < SLOTS || held.iter().any(|&h| book.builds_into(h, s.id));
@@ -668,6 +708,7 @@ pub fn plan(
             cost_left,
             sell,
             affordable: gold >= cost_left as f32,
+            parts: parts(book, s.id, &held, threats),
         })
     });
     Build {
@@ -679,7 +720,163 @@ pub fn plan(
             .collect(),
         steps,
         next,
+        notes,
     }
+}
+
+fn finished<'a>(book: &'a ItemBook, held: &'a [u32]) -> impl Iterator<Item = u32> + 'a {
+    let whole = |id: &u32| book.get(*id).is_some_and(|i| i.total >= FINISHED);
+    held.iter().copied().filter(whole)
+}
+
+/// A finished item from outside the plan stands in for a planned one with the same job.
+/// The core stays: it is what the champion is built on.
+fn stand_in(book: &ItemBook, data: &ItemBuild, steps: &mut Vec<Step>, held: &[u32]) -> Vec<String> {
+    let mut notes = Vec::new();
+    for bought in finished(book, held) {
+        if book.is_boots(bought) || steps.iter().any(|s| book.owns(s.id, &[bought])) {
+            continue;
+        }
+        let jobs = book.jobs(bought);
+        // Only an item with nothing more to give than what is bought.
+        let same = |s: &Step| {
+            let wanted = book.jobs(s.id);
+            (!s.owned && !data.core.contains(&s.id) && wanted.iter().all(|j| jobs.contains(j)))
+                .then(|| wanted.first().copied())
+                .flatten()
+        };
+        let found = steps
+            .iter()
+            .enumerate()
+            .find_map(|(i, s)| Some((i, same(s)?)));
+        if let Some((i, job)) = found {
+            let gone = steps.remove(i);
+            notes.push(format!(
+                "{} is left out: your {} also {job}.",
+                name(book, gone.id),
+                name(book, bought)
+            ));
+        }
+    }
+    notes
+}
+
+/// Cheaper parts go into too many items to mean anything.
+const TELLING_PART: u32 = 600;
+
+/// The item the held parts point to, moved to be next. Nothing moves when it is unclear.
+fn follow_parts(
+    book: &ItemBook,
+    data: &ItemBuild,
+    steps: &mut Vec<Step>,
+    held: &[u32],
+) -> Option<String> {
+    let at = steps.iter().position(|s| !s.owned)?;
+    let parts: Vec<u32> = held
+        .iter()
+        .copied()
+        .filter(|&id| {
+            !book.is_boots(id)
+                && book
+                    .get(id)
+                    .is_some_and(|i| (TELLING_PART..FINISHED).contains(&i.total))
+        })
+        .collect();
+    let used = |id: u32| parts.iter().filter(|&&p| book.builds_into(p, id)).count();
+    let options = data.slots.iter().flatten();
+    let options = options.filter(|c| c.games >= ENOUGH_GAMES).map(|c| c.id);
+    let mut ids: Vec<u32> = Vec::new();
+    for id in steps
+        .iter()
+        .filter(|s| !s.owned)
+        .map(|s| s.id)
+        .chain(options)
+    {
+        if !ids.contains(&id) && !book.owns(id, held) && !book.conflicts(id, held) {
+            ids.push(id);
+        }
+    }
+    let most = ids.iter().map(|&id| used(id)).max().filter(|&n| n > 0)?;
+    // What is planned wins a tie only over items that could not be bought as well.
+    let (planned, others): (Vec<u32>, Vec<u32>) = ids
+        .into_iter()
+        .filter(|&id| used(id) == most)
+        .partition(|&id| steps.iter().any(|s| s.id == id));
+    let id = match (planned.as_slice(), others.as_slice()) {
+        (&[id], others) if others.iter().all(|&o| book.conflicts(id, &[o])) => id,
+        (&[], &[id]) => id,
+        _ => return None,
+    };
+    if id == steps[at].id {
+        return None;
+    }
+    let holding: Vec<String> = parts
+        .iter()
+        .filter(|&&p| book.builds_into(p, id))
+        .map(|&p| name(book, p))
+        .collect();
+    let moved = match steps.iter().position(|s| s.id == id) {
+        Some(i) => steps.remove(i),
+        None => {
+            steps.retain(|s| s.owned || !book.conflicts(id, &[s.id]));
+            step(id)
+        }
+    };
+    steps.insert(at.min(steps.len()), moved);
+    Some(format!(
+        "{} is next: you hold {}.",
+        name(book, id),
+        holding.join(" and ")
+    ))
+}
+
+fn name(book: &ItemBook, id: u32) -> String {
+    book.get(id).map_or_else(String::new, |i| i.name.clone())
+}
+
+/// The parts of `id` still to buy, best first: one that answers this game, then the listed
+/// ones, then the dearest. That puts critical strike, weak alone and cheapest, last.
+fn parts(book: &ItemBook, id: u32, held: &[u32], threats: &Threats) -> Vec<u32> {
+    let Some(item) = book.get(id) else {
+        return Vec::new();
+    };
+    let answers = |part: u32| {
+        let jobs = book.jobs(part);
+        let tagged = |tag| book.get(part).is_some_and(|i| i.has_tag(tag));
+        (threats.healer.is_some() && jobs.contains(&"cuts healing"))
+            || (threats.armoured.is_some() && jobs.contains(&"pierces armour"))
+            || (threats.magic.is_some() && jobs.contains(&"blocks magic damage"))
+            || (threats.control.is_some() && jobs.contains(&"breaks crowd control"))
+            || (threats.diver.is_some() || threats.physical.is_some()) && tagged("Armor")
+    };
+    let order = first_parts(&item.name);
+    let mut left: Vec<&items::Item> = item
+        .from
+        .iter()
+        .filter(|part| !held.contains(part))
+        .filter_map(|&part| book.get(part))
+        .collect();
+    left.sort_by_key(|part| {
+        let listed = order.iter().position(|n| *n == part.name);
+        (
+            !answers(part.id),
+            listed.unwrap_or(order.len()),
+            std::cmp::Reverse(part.total),
+        )
+    });
+    let mut ids: Vec<u32> = left.iter().map(|p| p.id).collect();
+    ids.dedup();
+    ids
+}
+
+/// The rows of `data/components.csv`: which parts of an item to buy first.
+fn first_parts(item: &str) -> Vec<&'static str> {
+    include_str!("../../data/components.csv")
+        .lines()
+        .filter(|l| !l.starts_with('#'))
+        .map(|l| l.split(',').map(str::trim).collect::<Vec<_>>())
+        .find(|row| row.first() == Some(&item))
+        .map_or_else(Vec::new, |row| row[1..].to_vec())
 }
 
 /// The cheapest held item that the plan has no use for.

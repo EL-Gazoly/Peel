@@ -137,6 +137,9 @@ and strip open. In Activity Monitor add up "Peel" and its web content processes.
 - [ ] Some options name U.GG or Skill Capped. If a site never appears, say which.
 - [ ] With a key (money): when an enemy first gets ahead, the item panel says "Claude's order" within a few
       seconds, with one short reason for what changed. It asks once a game.
+- [ ] Buy a part of a later item first: that item becomes "next" and a line says why. Buy one shared part, such as
+      a Long Sword: nothing moves.
+- [ ] Recall advice names the part worth going home for, or says how much gold to stay for.
 
 **17.** Decide whether to keep reading U.GG and Skill Capped: read their terms of use, which nobody has done yet.
 

@@ -36,6 +36,7 @@ fn rich() -> Option<Next> {
         cost_left: 3500,
         sell: None,
         affordable: true,
+        parts: vec![],
     })
 }
 
@@ -432,4 +433,45 @@ fn a_jungler_seen_near_a_lane_says_what_it_means_for_yours() {
         line(2, "Ally 2"),
         "Their jungler is probably mid: safer to push"
     );
+}
+
+/// The Collector is next and I have this much.
+fn collector(gold: f64) -> Option<String> {
+    let mut g = game(600.0);
+    g["activePlayer"]["currentGold"] = json!(gold);
+    let next = Next {
+        id: 6676,
+        cost_left: 3000,
+        sell: None,
+        affordable: false,
+        parts: vec![3134, 1037, 1018],
+    };
+    of(&once(&g, Some(next)), "recall")
+}
+
+#[test]
+fn the_recall_waits_for_the_best_part_when_it_is_close() {
+    assert_eq!(collector(700.0), None, "nothing worth a trip");
+    assert_eq!(
+        collector(900.0).unwrap(),
+        "Stay for 1,000 gold: Serrated Dirk before Pickaxe"
+    );
+    assert!(collector(1000.0)
+        .unwrap()
+        .ends_with("gold for Serrated Dirk"));
+}
+
+#[test]
+fn gold_does_not_wait_for_a_part_that_is_far_away() {
+    let mut g = game(600.0);
+    g["activePlayer"]["currentGold"] = json!(900.0);
+    let next = Next {
+        id: 3031,
+        cost_left: 3500,
+        sell: None,
+        affordable: false,
+        parts: vec![1038, 1037, 1018],
+    };
+    let text = of(&once(&g, Some(next)), "recall").unwrap();
+    assert!(text.ends_with("gold for Pickaxe"), "{text}");
 }

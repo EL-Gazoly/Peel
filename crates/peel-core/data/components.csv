@@ -1,0 +1,7 @@
+# Which parts of an item to buy first, best first. Parts left out follow by the general rule in
+# `live/order.rs`: what answers this game, then the dearest part.
+# Add a row only once purchase data or the owner confirms it.
+# item, parts
+The Collector, Serrated Dirk, Pickaxe, Cloak of Agility
+Infinity Edge, B. F. Sword, Pickaxe, Cloak of Agility
+Luden's Echo, Lost Chapter

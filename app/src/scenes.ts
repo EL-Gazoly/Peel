@@ -255,6 +255,7 @@ const live: Live = {
     ],
     slots,
     next: "Next: Runaan's Hurricane (900)",
+    notes: ["Runaan's Hurricane is next: you hold Zeal."],
     games: 12480,
     source: "ai",
   },

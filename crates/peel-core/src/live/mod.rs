@@ -91,6 +91,8 @@ pub struct ItemsView {
     /// What else can go in the places still to fill.
     pub slots: Vec<Slot>,
     pub next: Option<String>,
+    /// What the player's own purchases changed.
+    pub notes: Vec<String>,
     pub games: u32,
     /// "ai" when Claude ordered them, else "data".
     pub source: String,
@@ -1056,6 +1058,7 @@ impl Session {
         let next_id = build.next.as_ref().map(|n| n.id);
         let theirs = self.chosen.as_ref().is_some_and(|c| c.0 == matchup.me);
         Some(ItemsView {
+            notes: build.notes.clone(),
             source: if theirs { "ai" } else { "data" }.into(),
             starter: build.starter.iter().map(|&id| self.item(id)).collect(),
             steps: build

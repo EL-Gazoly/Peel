@@ -10,6 +10,9 @@ const UNIQUE_PASSIVES: [&str; 5] = ["Lifeline", "Spellblade", "Annul", "Cleave",
 /// Serylda's Grudge, Black Cleaver and Terminus. Data Dragon does not mark it.
 pub(crate) const ARMOUR_PENETRATION: [u32; 6] = [3035, 3033, 3036, 6694, 3071, 3302];
 
+/// Quicksilver Sash.
+const QUICKSILVER: u32 = 3140;
+
 #[derive(Debug, Clone)]
 pub struct Item {
     pub id: u32,
@@ -171,6 +174,30 @@ impl ItemBook {
         owned.iter().any(|&o| {
             o != id && !self.builds_into(o, id) && self.groups(o).iter().any(|g| groups.contains(g))
         })
+    }
+
+    /// What an item is bought for beyond its damage, as said to the player: "also cuts healing".
+    pub fn jobs(&self, id: u32) -> Vec<&'static str> {
+        let Some(item) = self.get(id) else {
+            return Vec::new();
+        };
+        let has = |passive: &str| item.passives.iter().any(|p| p == passive);
+        let magic = item.has_tag("SpellBlock");
+        let jobs = [
+            (item.wounds, "cuts healing"),
+            (ARMOUR_PENETRATION.contains(&id), "pierces armour"),
+            // A shield against magic alone is the magic job.
+            (
+                has("Rebirth") || has("Time Stop") || (has("Lifeline") && !magic),
+                "survives burst",
+            ),
+            (magic, "blocks magic damage"),
+            (
+                id == QUICKSILVER || self.builds_into(QUICKSILVER, id),
+                "breaks crowd control",
+            ),
+        ];
+        jobs.iter().filter(|j| j.0).map(|j| j.1).collect()
     }
 
     /// Gold spent on physical and on magic damage. An item that gives both counts for both.

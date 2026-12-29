@@ -239,3 +239,29 @@ a site that refuses to show its `robots.txt` was read.
 **Left (minor):** Claude's order in the game may leave boots to the end; "First item against" stays when another first
 item is bought; one failed read of `robots.txt` switches a site off until Peel restarts; pages have a time limit but
 no size limit. For supports, "fourth item" is approximate, as OP.GG counts the finished quest item as a place.
+
+
+## Builds and runes, stage 7: follow what the player buys (2026-12-29)
+
+**Done:** parts the player holds bring the item they point to forward, including a listed option outside the order.
+A finished item from outside the order replaces a later planned one when it does all that one's jobs, and the fixed rules
+no longer add a job that is done. The item panel says in one line what moved and why.
+
+**Differs from the plan:** jobs are healing cut, armour piercing, surviving burst, magic resistance and breaking crowd
+control. Attack speed and crit are not jobs: most marksman items share them, so they would drop half the build.
+Core items are never dropped.
+
+**Not verified:** no real game.
+
+## Builds and runes, stage 8: the right part first (2026-12-29)
+
+**Done:** the parts of the next item are ranked: one that answers a threat in this game, then the order in
+`data/components.csv`, then the dearest. Recall advice and the plan on death name the best part the gold buys, and
+say how much to wait for when the best is within 300 gold.
+
+**Know:** 300 gold is a judgement, about a wave and a half, not measured.
+
+**Not verified:** the six "to verify" rows. OP.GG's match data has final items but no order of purchase, so stage 4
+cannot confirm them. They are left out of the file; the general rule already puts the same part first
+for all of them except Mortal Reminder, where Executioner's Calling comes first only when a healer is a threat.
+No real game.

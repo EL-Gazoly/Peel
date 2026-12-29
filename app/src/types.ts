@@ -102,6 +102,7 @@ export type Live = {
     steps: { item: ItemIcon; owned: boolean; next: boolean; reason: string | null; alternative: string | null }[];
     slots: Slot[];
     next: string | null;
+    notes: string[];
     games: number;
     source: string;
   } | null;

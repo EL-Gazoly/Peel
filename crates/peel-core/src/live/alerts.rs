@@ -9,7 +9,7 @@ use serde::Serialize;
 use crate::{
     live::{
         feed::{Event, Game, Player},
-        items::{Item, ItemBook},
+        items::ItemBook,
         order::{Next, FINISHED},
         whereabouts,
     },
@@ -294,7 +294,29 @@ impl Watcher {
         if next.affordable && next.cost_left >= WORTH_A_TRIP {
             return Some(format!("gold for {}", item.name));
         }
-        worth_a_part(game, item, book).map(|part| format!("gold for {part}"))
+        match worth_a_part(game, next, book)? {
+            Part::Buy(part) => Some(format!("gold for {part}")),
+            Part::Wait(..) => None,
+        }
+    }
+
+    /// The best part is nearly paid for, so a trip home now would buy a worse one.
+    fn stay_for(&self, game: &Game, next: Option<&Next>, book: &ItemBook) -> Option<String> {
+        if game.mine().dead || self.in_base(game) || game.time < 120.0 {
+            return None;
+        }
+        let next = next.filter(|n| !n.affordable)?;
+        let Part::Wait(best, cost, now) = worth_a_part(game, next, book)? else {
+            return None;
+        };
+        let gold = crate::picks::thousands(cost);
+        let text = format!("Stay for {gold} gold: {best} before {now}");
+        // The shorter line on a narrow strip.
+        Some(if text.chars().count() > LINE {
+            format!("Stay for {gold} gold: {best}")
+        } else {
+            text
+        })
     }
 
     /// One plan to read while waiting: when you are back, what to buy, where to go.
@@ -305,7 +327,10 @@ impl Watcher {
             if next.affordable {
                 Some(item.name.clone())
             } else {
-                worth_a_part(game, item, book)
+                // Dead already: buy what there is gold for.
+                worth_a_part(game, next, book).map(|part| match part {
+                    Part::Buy(part) | Part::Wait(_, _, part) => part,
+                })
             }
         });
         let go = match next_objective(game).filter(|o| o.at - back <= EARLY) {
@@ -431,6 +456,12 @@ impl Watcher {
                 "Recall when the wave allows"
             };
             say("recall", format!("{start}: {why}"));
+        } else if let Some(stay) = switches
+            .recall
+            .then(|| self.stay_for(game, next, book))
+            .flatten()
+        {
+            say("recall", stay);
         }
         if let Some(text) = self.goal_reminder(game).filter(|_| switches.review) {
             say("goal", text);
@@ -540,17 +571,33 @@ impl Watcher {
     }
 }
 
-/// A component of `item` worth a trip home that the gold in hand buys.
-fn worth_a_part(game: &Game, item: &Item, book: &ItemBook) -> Option<String> {
+/// Gold this close to the best part is worth staying for: about a wave and a half.
+const NEARLY: u32 = 300;
+
+enum Part {
+    Buy(String),
+    /// Its name, its price now, and what the gold in hand would buy instead.
+    Wait(String, u32, String),
+}
+
+/// The best part of the next item worth a trip home, or the next best the gold buys.
+fn worth_a_part(game: &Game, next: &Next, book: &ItemBook) -> Option<Part> {
     let held: Vec<u32> = game.mine().items.iter().map(|i| i.id).collect();
-    item.from
+    let worth: Vec<(&str, u32)> = next
+        .parts
         .iter()
-        .filter(|&&part| !held.contains(&part))
-        .filter_map(|&part| book.get(part))
-        .find(|part| {
-            part.total >= WORTH_A_TRIP && game.me.gold >= book.cost_left(part.id, &held) as f32
-        })
-        .map(|part| part.name.clone())
+        .filter_map(|&id| book.get(id))
+        .filter(|part| part.total >= WORTH_A_TRIP)
+        .map(|part| (part.name.as_str(), book.cost_left(part.id, &held)))
+        .collect();
+    let gold = game.me.gold;
+    let (now, _) = worth.iter().find(|(_, cost)| gold >= *cost as f32)?;
+    let (best, cost) = worth.first()?;
+    Some(if best != now && gold + NEARLY as f32 >= *cost as f32 {
+        Part::Wait((*best).to_owned(), *cost, (*now).to_owned())
+    } else {
+        Part::Buy((*now).to_owned())
+    })
 }
 
 /// The enemy in the player's own position.

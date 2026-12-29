@@ -532,3 +532,179 @@ fn an_enemy_ahead_is_answered_when_claude_gave_every_late_item_a_reason() {
     let build = plan(&book(), &data(), &[], 0.0, &threats, false, &chosen);
     assert_eq!(ids(&build), [6672, 3006, 3085, 3031, 3036, 3026]);
 }
+
+fn reason(build: &Build, id: u32) -> String {
+    let step = build.steps.iter().find(|s| s.id == id).unwrap();
+    step.reason.clone().unwrap_or_default()
+}
+
+#[test]
+fn parts_of_a_later_item_bring_it_forward() {
+    // Of what is planned, Last Whisper goes into Lord Dominik's alone.
+    let build = run(&[6672, 3006, 3035], 0.0, Threats::default());
+    assert_eq!(ids(&build), [6672, 3006, 3036, 3085, 3031, 3072]);
+    assert_eq!(build.next.as_ref().unwrap().id, 3036);
+    assert_eq!(
+        build.notes,
+        ["Lord Dominik's Regards is next: you hold Last Whisper."]
+    );
+}
+
+#[test]
+fn two_parts_that_agree_bring_an_item_forward() {
+    // B. F. Sword and Pickaxe: Infinity Edge and Bloodthirster take both, so it is unclear.
+    let build = run(&[6672, 3006, 1038, 1037], 0.0, Threats::default());
+    assert_eq!(build.next.as_ref().unwrap().id, 3085, "two items take both");
+    assert!(build.notes.is_empty());
+    // With the Cloak too, only Infinity Edge takes all three.
+    let build = run(&[6672, 3006, 1038, 1037, 1018], 0.0, Threats::default());
+    assert_eq!(build.next.unwrap().id, 3031);
+}
+
+#[test]
+fn a_shared_or_small_part_changes_nothing() {
+    let usual = ids(&run(&[6672, 3006], 0.0, Threats::default()));
+    for part in [1038, 1037, 1036, 1018, 1029] {
+        let build = run(&[6672, 3006, part], 0.0, Threats::default());
+        assert_eq!(ids(&build), usual, "{part}");
+        assert!(build.notes.is_empty(), "{part}");
+    }
+    // A part of the next item says nothing new.
+    let build = run(&[6672, 3006, 3086], 0.0, Threats::default());
+    assert_eq!((ids(&build), build.notes.len()), (usual, 0));
+}
+
+#[test]
+fn parts_of_a_listed_option_outside_the_order_count_too() {
+    // Executioner's Calling goes into Mortal Reminder alone, an option for the fourth place.
+    let build = run(&[6672, 3006, 3123], 0.0, Threats::default());
+    assert_eq!(build.next.as_ref().unwrap().id, 3033);
+    assert!(
+        !ids(&build).contains(&3036),
+        "the two cannot be held together"
+    );
+    assert!(build.steps.len() <= 6);
+}
+
+#[test]
+fn a_bought_item_that_does_a_planned_ones_job_replaces_it() {
+    let mut data = data();
+    data.fifth = vec![3026];
+    let build = |owned: &[u32]| {
+        plan(
+            &book(),
+            &data,
+            &held(owned),
+            0.0,
+            &Threats::default(),
+            false,
+            &[],
+        )
+    };
+    assert!(ids(&build(&[6672, 3006])).contains(&3026));
+    let after = build(&[6672, 3006, 6673]);
+    assert!(!ids(&after).contains(&3026));
+    assert!(ids(&after).contains(&3036), "not the last one by chance");
+    assert_eq!(
+        after.notes,
+        ["Guardian Angel is left out: your Immortal Shieldbow also survives burst."]
+    );
+}
+
+#[test]
+fn one_shared_job_does_not_drop_an_item_that_does_more() {
+    let mut data = data();
+    data.fourth = vec![3139];
+    let control = Threats {
+        control: Some("Leona".into()),
+        ..Threats::default()
+    };
+    for threats in [Threats::default(), control] {
+        let owned = held(&[6672, 3006, 3156]);
+        let build = plan(&book(), &data, &owned, 0.0, &threats, false, &[]);
+        assert!(ids(&build).contains(&3139), "Maw breaks no stun");
+        assert!(build.notes.is_empty());
+    }
+}
+
+#[test]
+fn the_rules_do_not_add_a_job_that_is_already_done() {
+    let diver = Threats {
+        diver: Some("Zed".into()),
+        ..Threats::default()
+    };
+    assert!(ids(&run(&[], 0.0, diver.clone())).contains(&3026));
+    let build = run(&[6672, 3006, 6673], 0.0, diver);
+    assert!(!ids(&build).contains(&3026), "Shieldbow survives the burst");
+    assert!(reason(&build, 3085).is_empty());
+}
+
+#[test]
+fn the_parts_of_the_next_item_come_best_first() {
+    let mut data = data();
+    data.core = vec![6676, 3085, 3031];
+    let parts = |owned: &[u32], threats: Threats| {
+        let build = plan(&book(), &data, &held(owned), 0.0, &threats, false, &[]);
+        build.next.unwrap().parts
+    };
+    assert_eq!(
+        parts(&[], Threats::default()),
+        [3134, 1037, 1018],
+        "crit last"
+    );
+    assert_eq!(parts(&[3134], Threats::default()), [1037, 1018]);
+
+    data.core = vec![3033, 3085, 3031];
+    let parts = |threats: Threats| {
+        let build = plan(&book(), &data, &[], 0.0, &threats, false, &[]);
+        build.next.unwrap().parts
+    };
+    assert_eq!(parts(Threats::default()), [3035, 3123]);
+    let healer = Threats {
+        healer: Some("Aatrox".into()),
+        ..Threats::default()
+    };
+    assert_eq!(parts(healer), [3123, 3035], "their healing comes first");
+}
+
+#[test]
+fn a_bought_item_never_drops_a_core_one() {
+    let mut data = data();
+    data.core = vec![6672, 3085, 6673];
+    let owned = held(&[6672, 3006, 3026]);
+    let build = plan(&book(), &data, &owned, 0.0, &Threats::default(), false, &[]);
+    assert!(ids(&build).contains(&6673) && build.notes.is_empty());
+}
+
+#[test]
+fn a_part_that_an_unplanned_option_also_takes_moves_nothing() {
+    let mut data = data();
+    data.core = vec![6672, 3085, 6673];
+    let run = |owned: &[u32]| {
+        let owned = held(owned);
+        plan(&book(), &data, &owned, 0.0, &Threats::default(), false, &[])
+    };
+    // B. F. Sword: Bloodthirster is planned, Guardian Angel could be bought beside it.
+    let build = run(&[6672, 3006, 1038]);
+    assert_eq!(ids(&build), ids(&run(&[6672, 3006])));
+    assert!(build.notes.is_empty());
+}
+
+#[test]
+fn a_full_list_keeps_what_answers_a_threat() {
+    let mut data = data();
+    let mut shieldbow = data.slots[0][0].clone();
+    shieldbow.id = 6673;
+    data.slots[1].push(shieldbow);
+    data.core = vec![6672, 3085, 3004];
+    let threats = Threats {
+        healer: Some("Aatrox".into()),
+        diver: Some("Zed".into()),
+        ..Threats::default()
+    };
+    let owned = held(&[6672, 3006, 1037, 1018]);
+    let build = plan(&book(), &data, &owned, 0.0, &threats, false, &[]);
+    assert!(ids(&build).contains(&6673), "what is being built stays");
+    assert!(ids(&build).contains(&3026), "and so does the answer to Zed");
+    assert!(build.steps.len() <= 6);
+}
