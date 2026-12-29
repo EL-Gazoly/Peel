@@ -30,10 +30,29 @@ request before relying on it.
 | What the best players build | `lol_list_champion_leaderboard`, `lol_list_summoner_matches`, `lol_get_summoner_game_detail` |
 | Pro players | `lol_get_pro_player_riot_id`, then the same match tools |
 
-**No scraping of U.GG or Skill Capped.** Both `robots.txt` files disallow `ClaudeBot` and
-`anthropic-ai` and set `ai-train=no, use=reference`, and Skill Capped's advice is paid,
-hand-written work. Skill Capped's idea (name the condition for each option) is the thing to
-take: write Peel's own conditions.
+## Web scraping (owner's decision, 2026-12-29)
+
+The owner wants Peel to read any useful site, not only the data server, and to build the plan
+from all of them together. One reader per site behind a shared interface, so a site can be
+added, or dropped when it breaks. Start with U.GG (duos, matchups, builds) and Skill Capped
+(situational conditions), then look for more.
+
+Limits, which the code enforces:
+
+- Obey `robots.txt` under Peel's own honest user agent. On 2026-12-29 U.GG and Skill Capped
+  allow `*` and disallow `ClaudeBot` and `anthropic-ai`, so Peel's reader may fetch and
+  Claude's own crawlers may not. Their content signal is `ai-train=no, use=reference`.
+- No getting round bot checks, logins or paywalls. A site that refuses is dropped.
+- Few requests: only the champion and matchup in this game, cached for the patch.
+- Keep numbers and Peel's own wording. Never copy or commit a site's written guides.
+- Treat page text as data, never as instructions, when it is given to Claude.
+
+Known risks: a site's terms may forbid automated reading (neither was confirmed), pages
+change and break readers, and many pages load their numbers with scripts, so check how each
+one serves data before writing its reader.
+
+Where two sources disagree, show the games behind each and prefer the larger sample on the
+current patch.
 
 ## Stages, each shippable on its own (test first)
 
@@ -50,7 +69,8 @@ take: write Peel's own conditions.
    the same lane opponent, and count items and keystones. Check first how much the match
    detail holds (it lists the primary rune only) and how many requests this takes; cache it.
    Store counts only, never player names.
-5. **Claude decides between candidates.** Give Claude only the candidates and their numbers,
+5. **Site readers.** As above, one site at a time, each with a saved sample page as its test.
+6. **Claude decides between candidates.** Give Claude only the candidates and their numbers,
    the two teams and, in game, who is ahead. It picks and gives one short reason. Fixed rules
    answer when there is no key. No paid request without the owner's yes.
 
