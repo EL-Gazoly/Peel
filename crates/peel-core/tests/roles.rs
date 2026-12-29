@@ -208,7 +208,7 @@ fn each_kit_answers_a_diver_with_its_own_item() {
 }
 
 #[test]
-fn personal_win_rates_outside_the_bot_lane_say_they_count_every_role() {
+fn personal_win_rates_outside_the_adc_say_they_count_every_role() {
     let (catalog, traits, facts) = (catalog(), Traits::builtin(), Facts::default());
     let groups = [vec![MORGANA], vec![ASHE], vec![]];
     let mine = [("Morgana", 40), ("Ashe", 70)].map(|(champion, wins)| Row {

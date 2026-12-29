@@ -320,3 +320,14 @@ fn macro_reminders_come_with_the_game_plan_switch() {
     let g = game(185.0);
     assert!(of(&watch(&mut Watcher::default(), &g, None, off), "macro").is_none());
 }
+
+#[test]
+fn a_support_is_never_told_to_stay_with_their_support() {
+    for t in 0..12 {
+        let mut watcher = Watcher::default();
+        watcher.role = &peel_core::role::SUPPORT;
+        let g = game(f64::from(t) * 120.0 + 1505.0);
+        let shown = watch(&mut watcher, &g, None, ALL);
+        assert!(shown.iter().all(|a| !a.text.contains("your support")));
+    }
+}

@@ -491,7 +491,9 @@ impl Watcher {
             t if t < LATE_GAME && role == &ADC => &MID_TIPS,
             t if t < LATE_GAME && role == &SUPPORT => &SUPPORT_TIPS,
             t if t < LATE_GAME => &MID_TIPS[1..],
-            _ => &LATE_TIPS,
+            _ if role == &ADC => &LATE_TIPS,
+            // The first line is the ADC's.
+            _ => &LATE_TIPS[1..],
         };
         let turn = (game.time / TIP_EVERY) as usize;
         Some(tips[turn % tips.len()].to_owned())

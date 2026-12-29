@@ -104,7 +104,7 @@ fn promote(cx: &Context, ranked: &mut [Ranked]) {
                     mine.win_rate(),
                     theirs,
                     group_name(top_group),
-                    // The profile counts every role; only the bot lane pools are one-role in practice.
+                    // The profile counts every role. The ADC wording stays as it was.
                     if cx.lane.role == &role::ADC {
                         ""
                     } else {
