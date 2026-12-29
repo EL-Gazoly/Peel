@@ -26,9 +26,12 @@ against Data Dragon 16.24.1. Recheck after a patch changes prices.
 | 875 | Pickaxe | Hexoptics C44 |
 | 1300 | B. F. Sword | Yun Tal Wildarrows |
 
-## How Peel should use it (stage 8 of the builds plan)
+## How Peel uses it (stage 8 of the builds plan)
 
 - On a recall, suggest the best row the gold in hand covers.
 - The 875 and 1300 rows apply only when the planned first item is the one named.
 - Never apply this to tanks.
 - A part that answers a real threat (stage 1) can still jump the queue.
+
+Peel reads this as "first trip home": no part or Cull bought yet, and the next item is an attack item. Above 850 gold,
+a real part of that item worth 800 or more wins over the table. The rows are in `live/order.rs`.

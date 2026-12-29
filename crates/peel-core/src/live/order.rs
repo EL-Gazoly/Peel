@@ -126,6 +126,8 @@ pub struct Next {
     pub affordable: bool,
     /// Its parts still to buy, the one that helps most now first.
     pub parts: Vec<u32>,
+    /// The first trip home: what the gold in hand should become. Empty at other times.
+    pub first_buy: Vec<u32>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -713,6 +715,7 @@ pub fn plan(
             sell,
             affordable: gold >= cost_left as f32,
             parts: parts(book, s.id, &held, threats),
+            first_buy: first_buy(book, s.id, &held, gold, threats),
         })
     });
     Build {
@@ -838,20 +841,78 @@ fn name(book: &ItemBook, id: u32) -> String {
     book.get(id).map_or_else(String::new, |i| i.name.clone())
 }
 
+/// A part this dear is worth a trip home by itself.
+pub(crate) const WORTH_A_TRIP: u32 = 800;
+
+/// The owner's table of first buys (`docs/superpowers/reference/ad-first-back.md`), for every AD
+/// champion but tanks: Long Sword, Cull, Refillable Potion and Boots.
+const FIRST_BUYS: [&[u32]; 9] = [
+    &[1036],
+    &[CULL],
+    &[1036, 2031],
+    &[CULL, 2031],
+    &[1001, 1036],
+    &[1036, 1036],
+    &[CULL, 1001],
+    &[CULL, 1036],
+    &[1036, 1036, 2031],
+];
+/// Its rows for one first item: (the item, the part). Pickaxe and B. F. Sword.
+const FIRST_BUYS_FOR: [(u32, u32); 2] = [(2523, 1037), (3032, 1038)];
+/// Not part of any recipe, but a first buy all the same.
+const CULL: u32 = 1083;
+
+/// The best row the gold covers on the first trip home. Empty when the usual rule decides.
+fn first_buy(book: &ItemBook, next: u32, held: &[u32], gold: f32, threats: &Threats) -> Vec<u32> {
+    let attack = book.get(next).is_some_and(|i| i.has_tag("Damage"));
+    let bought = held.iter().any(|&h| h == CULL || book.is_part(h));
+    if threats.kit == Kit::Tank || !attack || bought {
+        return Vec::new();
+    }
+    let affords = |id: u32| book.get(id).is_some_and(|i| gold >= i.total as f32);
+    let worth = |id: u32| affords(id) && book.value(&[id]) >= WORTH_A_TRIP;
+    let parts = parts(book, next, held, threats);
+    // A part that answers this game jumps the queue.
+    if parts
+        .iter()
+        .any(|&p| affords(p) && answers(book, p, threats))
+    {
+        return Vec::new();
+    }
+    if let Some(&(_, part)) = FIRST_BUYS_FOR
+        .iter()
+        .find(|(item, part)| *item == next && affords(*part))
+    {
+        return vec![part];
+    }
+    // Above the table's rows, a real part is worth more.
+    let top = book.value(FIRST_BUYS[FIRST_BUYS.len() - 1]);
+    if gold > top as f32 && parts.iter().any(|&p| worth(p)) {
+        return Vec::new();
+    }
+    FIRST_BUYS
+        .iter()
+        .filter(|row| gold >= book.value(row) as f32)
+        .max_by_key(|row| book.value(row))
+        .map_or_else(Vec::new, |row| row.to_vec())
+}
+
+/// Whether `part` answers something in this game.
+fn answers(book: &ItemBook, part: u32, threats: &Threats) -> bool {
+    let jobs = book.jobs(part);
+    let armour = book.get(part).is_some_and(|i| i.has_tag("Armor"));
+    (threats.healer.is_some() && jobs.contains(&"cuts healing"))
+        || (threats.armoured.is_some() && jobs.contains(&"pierces armour"))
+        || (threats.magic.is_some() && jobs.contains(&"blocks magic damage"))
+        || (threats.control.is_some() && jobs.contains(&"breaks crowd control"))
+        || (threats.diver.is_some() || threats.physical.is_some()) && armour
+}
+
 /// The parts of `id` still to buy, best first: one that answers this game, then the listed
 /// ones, then the dearest. That puts critical strike, weak alone and cheapest, last.
 fn parts(book: &ItemBook, id: u32, held: &[u32], threats: &Threats) -> Vec<u32> {
     let Some(item) = book.get(id) else {
         return Vec::new();
-    };
-    let answers = |part: u32| {
-        let jobs = book.jobs(part);
-        let tagged = |tag| book.get(part).is_some_and(|i| i.has_tag(tag));
-        (threats.healer.is_some() && jobs.contains(&"cuts healing"))
-            || (threats.armoured.is_some() && jobs.contains(&"pierces armour"))
-            || (threats.magic.is_some() && jobs.contains(&"blocks magic damage"))
-            || (threats.control.is_some() && jobs.contains(&"breaks crowd control"))
-            || (threats.diver.is_some() || threats.physical.is_some()) && tagged("Armor")
     };
     let order = first_parts(&item.name);
     let mut left: Vec<&items::Item> = item
@@ -863,7 +924,7 @@ fn parts(book: &ItemBook, id: u32, held: &[u32], threats: &Threats) -> Vec<u32> 
     left.sort_by_key(|part| {
         let listed = order.iter().position(|n| *n == part.name);
         (
-            !answers(part.id),
+            !answers(book, part.id, threats),
             listed.unwrap_or(order.len()),
             std::cmp::Reverse(part.total),
         )

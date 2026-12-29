@@ -2,7 +2,7 @@ use peel_core::{
     live::{
         feed::Item,
         items::ItemBook,
-        order::{first_item, options, plan, team_threats, Build, Threats},
+        order::{first_item, options, plan, team_threats, Build, Kit, Threats},
     },
     stats::{Choice, ItemBuild, SiteBuild},
     traits::Traits,
@@ -740,4 +740,51 @@ fn a_full_list_keeps_boots_that_are_still_to_buy() {
     let build = plan(&book(), &data(), &owned, 0.0, &none, false, &chosen);
     assert!(ids(&build).contains(&3006), "boots stay");
     assert_eq!(build.steps.len(), 5);
+}
+
+/// What the first trip home should buy, with `first` as the first item.
+fn first_buy(first: u32, owned: &[u32], gold: f32, threats: Threats) -> Vec<u32> {
+    let mut data = data();
+    data.core = vec![first, 3085, 3031];
+    let build = plan(&book(), &data, &held(owned), gold, &threats, false, &[]);
+    build.next.unwrap().first_buy
+}
+
+#[test]
+fn the_first_buy_is_the_best_row_the_gold_covers() {
+    let at = |gold| first_buy(6672, &[1055, 2003], gold, Threats::default());
+    assert_eq!(at(340.0), [0; 0]);
+    assert_eq!(at(350.0), [1036]);
+    assert_eq!(at(499.0), [1083]);
+    assert_eq!(at(650.0), [1001, 1036]);
+    assert_eq!(at(700.0), [1036, 1036]);
+    assert_eq!(at(874.0), [1036, 1036, 2031]);
+    assert_eq!(at(1299.0), [1036, 1036, 2031], "no part worth more yet");
+    assert_eq!(at(1300.0), [0; 0], "B. F. Sword, by the usual rule");
+}
+
+#[test]
+fn some_rows_suit_one_first_item_only() {
+    let at = |first, gold| first_buy(first, &[], gold, Threats::default());
+    assert_eq!(at(2523, 875.0), [1037]);
+    assert_eq!(at(3032, 875.0), [1036, 1036, 2031]);
+    assert_eq!(at(3032, 1300.0), [1038]);
+}
+
+#[test]
+fn the_table_is_only_for_the_first_buy_of_an_ad_champion() {
+    let none = |first, owned: &[u32], threats| first_buy(first, owned, 850.0, threats).is_empty();
+    assert!(none(6672, &[1036], Threats::default()), "a part is bought");
+    assert!(none(6672, &[1083], Threats::default()), "Cull is bought");
+    assert!(none(6655, &[], Threats::default()), "a magic item");
+    let tank = Threats {
+        kit: Kit::Tank,
+        ..Threats::default()
+    };
+    assert!(none(6672, &[], tank));
+    let healer = Threats {
+        healer: Some("Aatrox".into()),
+        ..Threats::default()
+    };
+    assert!(none(3033, &[], healer), "Executioner's Calling comes first");
 }

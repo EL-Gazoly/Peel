@@ -200,6 +200,11 @@ impl ItemBook {
         jobs.iter().filter(|j| j.0).map(|j| j.1).collect()
     }
 
+    /// Whether something is built from it.
+    pub fn is_part(&self, id: u32) -> bool {
+        self.0.values().any(|item| item.from.contains(&id))
+    }
+
     /// Gold spent on physical and on magic damage. An item that gives both counts for both.
     pub fn damage(&self, ids: &[u32]) -> (u32, u32) {
         let spent = |counts: &dyn Fn(&Item) -> bool| {

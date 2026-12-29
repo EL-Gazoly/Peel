@@ -265,3 +265,14 @@ say how much to wait for when the best is within 300 gold.
 cannot confirm them. They are left out of the file; the general rule already puts the same part first
 for all of them except Mortal Reminder, where Executioner's Calling comes first only when a healer is a threat.
 No real game.
+
+## Builds and runes, stage 8: the first trip home (2026-12-29)
+
+**Done:** recall advice and the plan on death use the owner's table of first buys by gold, for AD champions that are
+not tanks.
+
+**Know:** above 850 gold, a part of the first item worth 800 or more wins over the table, except the Pickaxe and
+B. F. Sword rows for Hexoptics C44 and Yun Tal Wildarrows. "First trip" means nothing that builds into something,
+and no Cull, is held.
+
+**Not verified:** no real game.

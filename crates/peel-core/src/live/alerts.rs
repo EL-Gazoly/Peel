@@ -10,7 +10,7 @@ use crate::{
     live::{
         feed::{Event, Game, Player},
         items::ItemBook,
-        order::{Next, FINISHED},
+        order::{Next, FINISHED, WORTH_A_TRIP},
         whereabouts,
     },
     role::{Role, ADC, JUNGLE, SUPPORT, TOP},
@@ -43,8 +43,6 @@ const EARLY: f64 = 60.0;
 const LATE: f64 = 30.0;
 /// How long news stays on the strip.
 const NEWS: f64 = 30.0;
-/// A component worth going home for.
-const WORTH_A_TRIP: u32 = 800;
 const MID_GAME: f64 = 840.0;
 const LATE_GAME: f64 = 1200.0;
 
@@ -294,6 +292,10 @@ impl Watcher {
         if next.affordable && next.cost_left >= WORTH_A_TRIP {
             return Some(format!("gold for {}", item.name));
         }
+        if !next.first_buy.is_empty() {
+            return (book.value(&next.first_buy) >= WORTH_A_TRIP)
+                .then(|| format!("gold for {}", listing(&next.first_buy, book)));
+        }
         match worth_a_part(game, next, book)? {
             Part::Buy(part) => Some(format!("gold for {part}")),
             Part::Wait(..) => None,
@@ -305,7 +307,7 @@ impl Watcher {
         if game.mine().dead || self.in_base(game) || game.time < 120.0 {
             return None;
         }
-        let next = next.filter(|n| !n.affordable)?;
+        let next = next.filter(|n| !n.affordable && n.first_buy.is_empty())?;
         let Part::Wait(best, cost, now) = worth_a_part(game, next, book)? else {
             return None;
         };
@@ -326,6 +328,8 @@ impl Watcher {
             let item = book.get(next.id)?;
             if next.affordable {
                 Some(item.name.clone())
+            } else if !next.first_buy.is_empty() {
+                Some(listing(&next.first_buy, book))
             } else {
                 // Dead already: buy what there is gold for.
                 worth_a_part(game, next, book).map(|part| match part {
@@ -455,7 +459,13 @@ impl Watcher {
             } else {
                 "Recall when the wave allows"
             };
-            say("recall", format!("{start}: {why}"));
+            let full = format!("{start}: {why}");
+            // What to buy matters more than the wave on a narrow strip.
+            if full.chars().count() > LINE {
+                say("recall", format!("Recall: {why}"));
+            } else {
+                say("recall", full);
+            }
         } else if let Some(stay) = switches
             .recall
             .then(|| self.stay_for(game, next, book))
@@ -598,6 +608,25 @@ fn worth_a_part(game: &Game, next: &Next, book: &ItemBook) -> Option<Part> {
     } else {
         Part::Buy((*now).to_owned())
     })
+}
+
+/// "2 Long Swords + Refillable Potion".
+fn listing(ids: &[u32], book: &ItemBook) -> String {
+    let mut named: Vec<(&str, usize)> = Vec::new();
+    for item in ids.iter().filter_map(|&id| book.get(id)) {
+        match named.iter_mut().find(|n| n.0 == item.name) {
+            Some(n) => n.1 += 1,
+            None => named.push((&item.name, 1)),
+        }
+    }
+    let each: Vec<String> = named
+        .iter()
+        .map(|&(name, count)| match count {
+            1 => name.to_owned(),
+            _ => format!("{count} {name}s"),
+        })
+        .collect();
+    each.join(" + ")
 }
 
 /// The enemy in the player's own position.

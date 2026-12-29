@@ -37,6 +37,7 @@ fn rich() -> Option<Next> {
         sell: None,
         affordable: true,
         parts: vec![],
+        first_buy: vec![],
     })
 }
 
@@ -445,6 +446,7 @@ fn collector(gold: f64) -> Option<String> {
         sell: None,
         affordable: false,
         parts: vec![3134, 1037, 1018],
+        first_buy: vec![],
     };
     of(&once(&g, Some(next)), "recall")
 }
@@ -471,7 +473,39 @@ fn gold_does_not_wait_for_a_part_that_is_far_away() {
         sell: None,
         affordable: false,
         parts: vec![1038, 1037, 1018],
+        first_buy: vec![],
     };
     let text = of(&once(&g, Some(next)), "recall").unwrap();
     assert!(text.ends_with("gold for Pickaxe"), "{text}");
+}
+
+/// My first trip home, with this to buy.
+fn first_trip(row: &[u32], dead: bool) -> Vec<Alert> {
+    let mut g = game(600.0);
+    g["activePlayer"]["currentGold"] = json!(900.0);
+    if dead {
+        kill(&mut g, ME, 20.0);
+    }
+    let next = Next {
+        id: 6672,
+        cost_left: 3000,
+        sell: None,
+        affordable: false,
+        parts: vec![1038, 1042],
+        first_buy: row.to_vec(),
+    };
+    once(&g, Some(next))
+}
+
+#[test]
+fn the_first_recall_names_what_the_gold_should_become() {
+    let text = of(&first_trip(&[1036, 1036, 2031], false), "recall").unwrap();
+    assert_eq!(text, "Recall: gold for 2 Long Swords + Refillable Potion");
+    let text = of(&first_trip(&[1083, 1036], false), "recall").unwrap();
+    assert!(text.ends_with("gold for Cull + Long Sword"), "{text}");
+    assert!(text.chars().count() <= LINE);
+    let cheap = first_trip(&[1036, 1036], false);
+    assert_eq!(of(&cheap, "recall"), None, "700 is not worth a trip");
+    let text = of(&first_trip(&[1036, 1036], true), "death").unwrap();
+    assert!(text.contains("buy 2 Long Swords"), "{text}");
 }
