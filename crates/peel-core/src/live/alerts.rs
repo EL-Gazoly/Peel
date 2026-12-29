@@ -12,7 +12,7 @@ use crate::{
         items::ItemBook,
         order::Next,
     },
-    role::ADC,
+    role::{Role, ADC, JUNGLE, SUPPORT, TOP},
     settings::Switches,
     traits::Traits,
 };
@@ -88,9 +88,36 @@ pub struct Fed {
     pub name: String,
 }
 
+const SUPPORT_TIPS: [&str; 4] = [
+    "Ward the river before your ADC pushes",
+    "Wave pushed in? Roam mid or ward deep",
+    "Sweep wards before your team starts an objective",
+    "Stay close when their engage is up",
+];
+const MID_LANE_TIPS: [&str; 4] = [
+    "Push the wave, then roam to a side lane",
+    "Track their mid: ping when they leave lane",
+    "Move first to fights at the river",
+    "Trade once their key ability is down",
+];
+const TOP_TIPS: [&str; 4] = [
+    "Ward the river before you push past it",
+    "Keep Teleport for a fight at dragon",
+    "Push before grubs or herald, then move",
+    "Trade once their key ability is down",
+];
+const JUNGLE_TIPS: [&str; 4] = [
+    "Clear camps on the side of the next objective",
+    "Gank lanes that are pushed towards your side",
+    "Ahead? Take their camps when their jungler shows",
+    "Keep Smite for the objective",
+];
+
 /// Remembers what one look at the feed cannot show.
 #[derive(Debug, Default)]
 pub struct Watcher {
+    /// The player's position.
+    pub role: &'static Role,
     time: f64,
     seen: bool,
     last_dead: Option<f64>,
@@ -193,7 +220,10 @@ impl Watcher {
     pub fn observe(&mut self, game: &Game, book: &ItemBook) {
         // A clock that went back is another game.
         if game.time + 5.0 < self.time {
-            *self = Watcher::default();
+            *self = Watcher {
+                role: self.role,
+                ..Watcher::default()
+            };
         }
         self.time = game.time;
         let me = game.mine();
@@ -206,7 +236,8 @@ impl Watcher {
             self.last_buy = Some(game.time);
         }
         self.spent = spent;
-        for enemy in game.enemies().filter(|p| is_bot_lane(p) && p.level >= 6) {
+        let role = self.role;
+        for enemy in game.enemies().filter(|p| in_lane(p, role) && p.level >= 6) {
             // Levels already reached when Peel first looks are old news.
             let since = if self.seen { game.time } else { -NEWS };
             self.six.entry(name_of(enemy)).or_insert(since);
@@ -326,7 +357,12 @@ impl Watcher {
         let objective = next_objective(game);
         let until = objective.as_ref().map(|o| o.at - game.time);
         // Too close to go home and be back for it.
-        let blocks = want.is_some() && until.is_some_and(|s| s < recall_time + WALK + 5.0);
+        let walk = match self.role.name {
+            "mid" => 20.0,
+            "jungle" => 25.0,
+            _ => WALK,
+        };
+        let blocks = want.is_some() && until.is_some_and(|s| s < recall_time + walk + 5.0);
 
         if let Some(o) = &objective {
             let soon = (-LATE..=EARLY).contains(&(o.at - game.time));
@@ -339,6 +375,9 @@ impl Watcher {
                 let bot_side = matches!(o.name, "Dragon" | "Elder");
                 let what = match (blocks, bot_side) {
                     (true, _) => "stay, recall after",
+                    _ if self.role == &JUNGLE => "set up early, keep Smite",
+                    _ if self.role == &SUPPORT => "ward it, then group",
+                    (false, true) if self.role == &TOP => "push, then teleport down",
                     (false, true) => "push your wave, then move",
                     (false, false) => "keep farming, push first",
                 };
@@ -346,9 +385,11 @@ impl Watcher {
             }
         }
         if let (Some(why), false) = (want, blocks) {
+            let role = self.role;
             let enemies_down = game.enemies().any(|p| {
-                p.position.as_deref() != Some(ADC.partner_position)
-                    && is_bot_lane(p)
+                // In the bot lane it is their carry that matters.
+                (!role.duo() || p.position.as_deref() != Some(SUPPORT.position))
+                    && in_lane(p, role)
                     && p.dead
                     && f64::from(p.respawn) >= recall_time + 5.0
             });
@@ -376,7 +417,7 @@ impl Watcher {
             }
         }
         if switches.jungle {
-            if let Some(text) = jungle(game) {
+            if let Some(text) = jungle(game, self.role) {
                 say("jungle", text);
             }
         }
@@ -423,19 +464,33 @@ impl Watcher {
             };
             return Some(format!("{count} of them are down: take {take}"));
         }
-        if game.time < MID_GAME
+        let role = self.role;
+        let opposite = if role.duo() { &ADC } else { role };
+        if role != &JUNGLE
+            && game.time < MID_GAME
             && down
                 .iter()
-                .any(|p| p.position.as_deref() == Some(ADC.position))
+                .any(|p| p.position.as_deref() == Some(opposite.position))
         {
-            return Some("Their ADC is down: push, take plates, recall".into());
+            return Some(format!(
+                "Their {} is down: push, take plates, recall",
+                opposite.label
+            ));
         }
         if game.time < TIP_EVERY || (game.time + TIP_EVERY / 2.0) % TIP_EVERY >= TIP_SHOWN {
             return None;
         }
         let tips: &[&str] = match game.time {
-            t if t < MID_GAME => &LANE_TIPS,
-            t if t < LATE_GAME => &MID_TIPS,
+            _ if role == &JUNGLE => &JUNGLE_TIPS,
+            t if t < MID_GAME => match role.name {
+                "support" => &SUPPORT_TIPS,
+                "mid" => &MID_LANE_TIPS,
+                "top" => &TOP_TIPS,
+                _ => &LANE_TIPS,
+            },
+            t if t < LATE_GAME && role == &ADC => &MID_TIPS,
+            t if t < LATE_GAME && role == &SUPPORT => &SUPPORT_TIPS,
+            t if t < LATE_GAME => &MID_TIPS[1..],
             _ => &LATE_TIPS,
         };
         let turn = (game.time / TIP_EVERY) as usize;
@@ -443,19 +498,53 @@ impl Watcher {
     }
 }
 
-fn is_bot_lane(p: &Player) -> bool {
+fn in_lane(p: &Player, role: &Role) -> bool {
     // Practice games leave positions empty.
-    p.position
-        .as_deref()
-        .is_some_and(|at| at == ADC.position || at == ADC.partner_position)
+    p.position.as_deref().is_some_and(|at| {
+        if role.duo() {
+            at == ADC.position || at == SUPPORT.position
+        } else {
+            at == role.position
+        }
+    })
 }
 
-fn jungle(game: &Game) -> Option<String> {
+/// A lane whose champion is two levels up on the enemy opposite, for a gank.
+fn gank(game: &Game) -> Option<String> {
+    let lanes = [("top", "top"), ("middle", "mid"), ("bottom", "bot")];
+    let at = |mine: bool, position: &str| {
+        game.players
+            .iter()
+            .filter(|p| (p.team == game.mine().team) == mine)
+            .find(|p| p.position.as_deref() == Some(position))
+    };
+    lanes.iter().find_map(|(position, lane)| {
+        let (ally, enemy) = (at(true, position)?, at(false, position)?);
+        (!ally.dead && !enemy.dead && ally.level >= enemy.level + 2).then(|| {
+            format!(
+                "Gank {lane}: {} is {} levels up",
+                ally.champion,
+                ally.level - enemy.level
+            )
+        })
+    })
+}
+
+fn jungle(game: &Game, role: &Role) -> Option<String> {
+    // The player's own jungle: what theirs leaves open, and where to go.
+    let mine = role == &JUNGLE;
     let jungler = game
         .enemies()
         .find(|p| p.position.as_deref() == Some("jungle") || p.smite)?;
     if jungler.dead && jungler.respawn >= 10.0 {
-        return Some("Their jungler is dead: safe to push".into());
+        return Some(
+            if mine {
+                "Their jungler is dead: take an objective or invade"
+            } else {
+                "Their jungler is dead: safe to push"
+            }
+            .into(),
+        );
     }
     let just_took = game.events.iter().rev().find(|e| {
         matches!(
@@ -466,11 +555,21 @@ fn jungle(game: &Game) -> Option<String> {
     });
     if let Some(e) = just_took {
         return Some(match e.name.as_str() {
+            "DragonKill" if mine => "Their jungler was at dragon: go top side".into(),
+            _ if mine => "Their jungler is top side: play bot".into(),
             "DragonKill" => "Their jungler was just at dragon: watch the river".into(),
             _ => "Their jungler is top side: safer to push".into(),
         });
     }
-    (165.0..210.0)
-        .contains(&game.time)
-        .then(|| "First ganks from about 3:00: ward the river".into())
+    if (165.0..210.0).contains(&game.time) {
+        return Some(
+            if mine {
+                "First clear done? Look for a gank"
+            } else {
+                "First ganks from about 3:00: ward the river"
+            }
+            .into(),
+        );
+    }
+    gank(game).filter(|_| mine && (210.0..MID_GAME).contains(&game.time))
 }

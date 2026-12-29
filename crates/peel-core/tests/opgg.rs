@@ -226,3 +226,38 @@ async fn skill_order_and_damage_type_are_read() {
     };
     assert_eq!(opgg.fetch(&damage).await.data, Data::Damage("AP".into()));
 }
+
+#[tokio::test]
+async fn support_items_start_with_world_atlas_and_never_buy_the_quest_upgrades() {
+    const SUPPORT: &str = "class A: data\nclass Data: starter_items,boots,last_items,fourth_items,fifth_items,sixth_items\nclass I: ids,play,win\n\nA(Data(I([2003,2003],3017,1562),I([3009],85621,45031),[I([3190],21580,11069),I([3876],12291,6473),I([3109],9000,4000)],[I([3869],11857,5878),I([3075],3231,1801)],[],[]))";
+    let server = Server::start(|r| {
+        assert!(r.body.contains("data.last_items"), "{}", r.body);
+        (200, reply(SUPPORT))
+    })
+    .await;
+    let opgg = Opgg::new(&server.url, None);
+    let query = Query::Items {
+        champion: "Thresh".into(),
+        position: "support".into(),
+    };
+    let Data::Items(build) = opgg.fetch(&query).await.data else {
+        panic!("no items");
+    };
+    assert_eq!(build.starter, [3865, 2003, 2003]);
+    assert_eq!(build.core, [3190, 3109]);
+    assert_eq!(build.fourth, [3075]);
+}
+
+#[tokio::test]
+async fn lane_shares_come_from_the_position_list() {
+    const LIST: &str = "class L: data\nclass Data: positions\nclass Positions: mid\nclass Mid: champion,role_rate\n\nL(Data(Positions([Mid(\"Ahri\",0.91),Mid(\"Lux\",0.3)])))";
+    let server = Server::start(|_| (200, reply(LIST))).await;
+    let query = Query::LaneShares {
+        position: "mid".into(),
+    };
+    let data = Opgg::new(&server.url, None).fetch(&query).await.data;
+    assert_eq!(
+        data,
+        Data::Shares(vec![("Ahri".into(), 0.91), ("Lux".into(), 0.3)])
+    );
+}

@@ -77,6 +77,8 @@ pub enum Query {
     AramRecord { champion: String },
     /// ARAM: Mayhem augments often taken on a champion.
     Augments { champion_id: u32 },
+    /// The champions played in a position, and how much of their games are spent there.
+    LaneShares { position: String },
     /// A player's ranked champions this season. `riot_id` is `name#tag`.
     Pool { riot_id: String, region: String },
 }
@@ -92,6 +94,8 @@ pub enum Data {
     Damage(String),
     /// Most often taken first.
     Augments(Vec<Augment>),
+    /// Champion and share of its games in the position, 0 to 1.
+    Shares(Vec<(String, f32)>),
     /// Why there is nothing.
     Missing(String),
 }
@@ -172,6 +176,15 @@ impl Facts {
     pub fn augments(&self, champion_id: u32) -> &[Augment] {
         match self.data.get(&Query::Augments { champion_id }) {
             Some(Data::Augments(list)) => list,
+            _ => &[],
+        }
+    }
+
+    pub fn shares(&self, position: &str) -> &[(String, f32)] {
+        match self.data.get(&Query::LaneShares {
+            position: position.to_owned(),
+        }) {
+            Some(Data::Shares(list)) => list,
             _ => &[],
         }
     }

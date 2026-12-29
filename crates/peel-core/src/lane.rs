@@ -1,16 +1,26 @@
-//! Which enemies are in the bot lane. The client usually does not say.
+//! Which enemies are in the player's lane. The client usually does not say.
 
-use crate::{catalog::Catalog, draft::Player, role::ADC, traits::Traits};
+use crate::{
+    catalog::Catalog,
+    draft::Player,
+    role::{Role, ADC, SUPPORT},
+    traits::Traits,
+};
 
 /// The player's own correction of the guess.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Correction {
     pub adc: Option<u32>,
     pub support: Option<u32>,
+    /// The opponent in a lane of one.
+    pub solo: Option<u32>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Lane {
+    /// Whose lane this is.
+    pub role: &'static Role,
+    pub solo: Option<u32>,
     pub adc: Option<u32>,
     pub support: Option<u32>,
     /// True when either came from guessing rather than labels or the player.
@@ -57,10 +67,65 @@ pub fn guess(theirs: &[Player], catalog: &Catalog, traits: &Traits, fix: &Correc
         lane.adc = best(true, fixed_support);
         lane.guessed |= lane.adc.is_some();
     }
-    lane.support = fixed_support.or_else(|| labelled(ADC.partner_position));
+    lane.support = fixed_support.or_else(|| labelled(SUPPORT.position));
     if lane.support.is_none() {
         lane.support = best(false, lane.adc);
         lane.guessed |= lane.support.is_some();
+    }
+    lane
+}
+
+impl Lane {
+    /// The enemy the player is matched against.
+    pub fn opponent(&self) -> Option<u32> {
+        match self.role.name {
+            "adc" => self.adc,
+            "support" => self.support,
+            _ => self.solo,
+        }
+    }
+}
+
+/// Below this share of its games in a position, a champion is not taken to be there.
+const RARE: f32 = 0.2;
+
+/// The enemy in a lane of one: labelled, named by the player, else the visible one that
+/// `shares` (champion, share of its games spent in this position) puts there most.
+pub fn solo(
+    theirs: &[Player],
+    catalog: &Catalog,
+    role: &'static Role,
+    shares: &[(String, f32)],
+    fix: &Correction,
+) -> Lane {
+    let visible = || theirs.iter().filter_map(|p| p.champion_id);
+    let mut lane = Lane {
+        role,
+        ..Lane::default()
+    };
+    lane.solo = fix
+        .solo
+        .filter(|&id| visible().any(|v| v == id))
+        .or_else(|| {
+            theirs
+                .iter()
+                .find(|p| p.position.as_deref() == Some(role.position))
+                .and_then(|p| p.champion_id)
+        });
+    if lane.solo.is_none() {
+        let share = |id: u32| {
+            let name = crate::name_key(&catalog.champion(id)?.name);
+            shares
+                .iter()
+                .find(|(c, _)| crate::name_key(c) == name)
+                .map(|s| s.1)
+                .filter(|&s| s >= RARE)
+        };
+        lane.solo = visible()
+            .filter_map(|id| Some((id, share(id)?)))
+            .max_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|(id, _)| id);
+        lane.guessed = lane.solo.is_some();
     }
     lane
 }

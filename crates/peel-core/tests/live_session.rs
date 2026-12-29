@@ -193,13 +193,8 @@ fn the_end_of_a_game_clears_everything() {
 }
 
 #[test]
-fn another_role_or_map_gets_no_advice() {
+fn another_map_gets_no_advice() {
     let mut session = session(ALL, false);
-    let mut g = game(300.0);
-    g["allPlayers"][ME]["position"] = json!("MIDDLE");
-    session.on_feed(Some(parsed(&g)));
-    assert!(session.advance().is_empty());
-    assert!(session.view().unwrap().message.unwrap().contains("ADC"));
     let mut g = game(300.0);
     g["gameData"]["mapNumber"] = json!(12);
     session.on_feed(Some(parsed(&g)));
@@ -261,15 +256,11 @@ fn no_review_of_a_game_peel_does_not_help_with() {
 
 #[test]
 fn a_champion_select_peel_stays_quiet_in_leaves_nothing_for_the_loading_screen() {
-    let mut jungle = draft(JINX, THRESH, &[CAITLYN, LUX]);
-    jungle.mine[0].position = Some("jungle".into());
     let aram = draft(JINX, THRESH, &[CAITLYN, LUX]);
-    for (draft, mode) in [(jungle, Mode::Rift), (aram, Mode::Other)] {
-        let mut s = session(ALL, false);
-        s.on_draft(&draft, &Correction::default(), mode);
-        assert!(s.advance().is_empty());
-        assert!(s.view().unwrap().plan.is_none());
-    }
+    let mut s = session(ALL, false);
+    s.on_draft(&aram, &Correction::default(), Mode::Other);
+    assert!(s.advance().is_empty());
+    assert!(s.view().unwrap().plan.is_none());
 }
 
 #[test]
@@ -366,4 +357,37 @@ fn claudes_order_is_followed_in_the_game() {
     assert!(items.steps[0].owned);
     assert!(items.next.unwrap().contains("Berserker's Greaves"));
     assert_eq!(items.steps.iter().filter(|s| s.owned).count(), 1);
+}
+
+#[test]
+fn a_jungler_gets_jungle_items_and_reminders_without_lane_talk() {
+    let mut s = session(ALL, false);
+    let mut g = game(190.0);
+    g["allPlayers"][ME]["position"] = json!("JUNGLE");
+    s.on_feed(Some(parsed(&g)));
+    let asked = s.advance();
+    assert!(asked.iter().any(
+        |e| matches!(e, Effect::Fetch(Query::Items { position, .. }) if position == "jungle")
+    ));
+    let view = s.view().unwrap();
+    assert!(view.message.is_none());
+    let said: Vec<&str> = view.alerts.iter().map(|a| a.text.as_str()).collect();
+    assert!(
+        said.contains(&"First clear done? Look for a gank"),
+        "{said:?}"
+    );
+    assert!(!said.iter().any(|t| t.contains("your support")), "{said:?}");
+}
+
+#[test]
+fn a_support_is_advised_as_a_support() {
+    let mut s = session(ALL, false);
+    let mut g = game(300.0);
+    g["allPlayers"][ME]["position"] = json!("UTILITY");
+    s.on_feed(Some(parsed(&g)));
+    let asked = s.advance();
+    assert!(asked.iter().any(
+        |e| matches!(e, Effect::Fetch(Query::Items { position, .. }) if position == "support")
+    ));
+    assert!(s.view().unwrap().message.is_none());
 }

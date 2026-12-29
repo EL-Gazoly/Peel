@@ -1,6 +1,9 @@
 //! A game plan from what the champions do, for before and early in the game.
 
-use crate::traits::{Style, Traits};
+use crate::{
+    role::{Role, JUNGLE},
+    traits::{Style, Traits},
+};
 
 /// Who is in the lane, by name, and how the statistics see the matchup.
 #[derive(Debug, Clone)]
@@ -124,4 +127,59 @@ pub fn lines(lane: &Lane, traits: &Traits) -> Vec<String> {
         None => "Their jungler is unknown: ward the river by 3:00.".to_owned(),
     });
     lines
+}
+
+/// The plan under its headings, for the player's position. In a lane of one, `adc` is
+/// the player's champion and `enemy_adc` their opponent.
+pub fn lines_for(role: &Role, lane: &Lane, traits: &Traits) -> Vec<(&'static str, String)> {
+    let mut all = lines(lane, traits);
+    let jungler = if lane.enemy_jungler.is_some() {
+        all.pop()
+    } else {
+        all.pop();
+        None
+    };
+    if role == &JUNGLE {
+        let dives = |name: &str| {
+            traits
+                .get(name)
+                .is_some_and(|t| t.dive >= 2 || t.engage >= 2)
+        };
+        let theirs = lane.enemy_jungler.map(|name| {
+            if dives(name) {
+                format!("{name} ganks hard: ward their way in and be ready to countergank.")
+            } else {
+                format!("{name} is a weaker ganker: contest their side of the river.")
+            }
+        });
+        let ganks = if dives(lane.adc) {
+            "Gank early and often: you reach your targets."
+        } else {
+            "Farm your camps and gank lanes that are pushed towards you."
+        };
+        return [
+            (
+                "Early",
+                Some("Finish your first clear, then look for a gank.".to_owned()),
+            ),
+            ("Ganks", Some(ganks.to_owned())),
+            (
+                "Objectives",
+                Some("Be on the objective's side of the map before it appears.".to_owned()),
+            ),
+            ("Their jungler", theirs),
+        ]
+        .into_iter()
+        .filter_map(|(title, text)| Some((title, text?)))
+        .collect();
+    }
+    if !role.duo() {
+        if let Some(power) = all.get_mut(3) {
+            *power = "Level 6 is the first big moment: know whose ultimate wins.".into();
+        }
+    }
+    let titles = ["Early", "Trading", "The wave", "Power spikes"];
+    let mut shown: Vec<_> = titles.into_iter().zip(all).collect();
+    shown.extend(jungler.map(|text| ("Their jungler", text)));
+    shown
 }

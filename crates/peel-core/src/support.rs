@@ -1,4 +1,5 @@
-//! "Tell your support": champions they already play that suit this game.
+//! "Tell your support" (or your ADC): champions the other half of the bot lane
+//! already plays that suit this game.
 
 use serde::Serialize;
 
@@ -7,7 +8,7 @@ use crate::{
     draft::Draft,
     lane::Lane,
     picks::{thousands, unavailable},
-    role::ADC,
+    role::Role,
     stats::{find, Facts, Row, ENOUGH_GAMES},
     traits::{Style, Trait, Traits},
 };
@@ -49,21 +50,26 @@ pub fn suggest(cx: &Context) -> Advice {
         message: Some(message.to_owned()),
         ..Advice::default()
     };
+    // Only the bot lane has a partner to tell.
+    let role = cx.lane.role;
+    let Some(partner) = role.partner() else {
+        return Advice::default();
+    };
     let locked = cx
         .draft
         .mine
         .iter()
-        .any(|p| p.position.as_deref() == Some(ADC.partner_position) && p.locked);
+        .any(|p| p.position.as_deref() == Some(partner.position) && p.locked);
     if locked {
-        return none("Your support has locked in.");
+        return none(&format!("Your {} has locked in.", partner.label));
     }
-    let plays_support = |c: &&Champion| cx.traits.get(&c.name).is_some_and(|t| t.support);
+    let plays_partner = |c: &&Champion| plays(cx.traits, partner, c);
     let profile: Vec<(&Champion, Option<&Row>)> = cx
         .pool
         .unwrap_or_default()
         .iter()
         .filter_map(|r| Some((cx.catalog.by_name(&r.champion)?, Some(r))))
-        .filter(|(c, _)| plays_support(c))
+        .filter(|(c, _)| plays_partner(c))
         .collect();
     let from_profile = !profile.is_empty();
     let pool = if from_profile {
@@ -75,9 +81,10 @@ pub fn suggest(cx: &Context) -> Advice {
             .collect()
     };
     if pool.is_empty() {
-        return none(
-            "No support champions known. Add your support's Riot ID or champions in Settings.",
-        );
+        return none(&format!(
+            "No {0} champions known. Add your {0}'s Riot ID or champions in Settings.",
+            partner.label
+        ));
     }
     let gone = unavailable(cx.draft);
     let mut suggestions: Vec<Suggestion> = pool
@@ -88,9 +95,12 @@ pub fn suggest(cx: &Context) -> Advice {
     suggestions.sort_by(|a, b| b.score.total_cmp(&a.score));
     suggestions.truncate(SHOWN);
     Advice {
-        message: suggestions
-            .is_empty()
-            .then(|| "All of your support's champions are banned or taken.".to_owned()),
+        message: suggestions.is_empty().then(|| {
+            format!(
+                "All of your {}'s champions are banned or taken.",
+                partner.label
+            )
+        }),
         suggestions,
         from_profile,
     }
@@ -112,10 +122,18 @@ fn judge(cx: &Context, me: &Champion, record: Option<&Row>) -> Suggestion {
             r.win_rate()
         ));
     }
-    if let Some(enemy) = cx.lane.support.and_then(|id| cx.catalog.champion(id)) {
+    let role = cx.lane.role;
+    let partner = role.partner().unwrap_or(role);
+    // The enemy in the partner's own place.
+    let enemy = if partner.name == "adc" {
+        cx.lane.adc
+    } else {
+        cx.lane.support
+    };
+    if let Some(enemy) = enemy.and_then(|id| cx.catalog.champion(id)) {
         let row = cx
             .facts
-            .matchups(&me.name, ADC.partner_stats_position)
+            .matchups(&me.name, partner.stats_position)
             .and_then(|rows| find(rows, &enemy.name))
             .filter(|r| r.games >= ENOUGH_GAMES);
         match row {
@@ -134,7 +152,7 @@ fn judge(cx: &Context, me: &Champion, record: Option<&Row>) -> Suggestion {
                 if let (Some(mine), Some(theirs)) =
                     (cx.traits.get(&me.name), cx.traits.get(&enemy.name))
                 {
-                    if let Some(why) = answers(mine, theirs) {
+                    if let Some(why) = answers(mine, theirs).filter(|_| partner.name == "support") {
                         s.score += 1.0;
                         s.reasons.push(format!("{why} {}.", enemy.name));
                     }
@@ -146,15 +164,18 @@ fn judge(cx: &Context, me: &Champion, record: Option<&Row>) -> Suggestion {
         .mains
         .iter()
         .filter_map(|&id| cx.catalog.champion(id))
-        .filter_map(|adc| {
-            let row = find(cx.facts.synergies(&me.name, ADC.stats_position)?, &adc.name)?;
-            (row.games >= ENOUGH_GAMES).then_some((adc, row.win_rate()))
+        .filter_map(|mine| {
+            let row = find(
+                cx.facts.synergies(&me.name, role.stats_position)?,
+                &mine.name,
+            )?;
+            (row.games >= ENOUGH_GAMES).then_some((mine, row.win_rate()))
         })
         .collect();
-    if let Some((adc, rate)) = pairs.iter().max_by(|a, b| a.1.total_cmp(&b.1)) {
+    if let Some((mine, rate)) = pairs.iter().max_by(|a, b| a.1.total_cmp(&b.1)) {
         s.score += (rate - 50.0) * 0.5;
         s.reasons
-            .push(format!("Wins {rate:.0}% with your {}.", adc.name));
+            .push(format!("Wins {rate:.0}% with your {}.", mine.name));
     }
     s
 }
@@ -168,4 +189,41 @@ fn answers(mine: &Trait, theirs: &Trait) -> Option<&'static str> {
         (Style::Sustain | Style::Utility, Style::Poke) => Some("Can wear down"),
         _ => None,
     }
+}
+
+/// Whether a champion is one the other half of the bot lane would play.
+pub fn plays(traits: &Traits, role: &Role, champion: &Champion) -> bool {
+    traits
+        .get(&champion.name)
+        .is_some_and(|t| if role.name == "adc" { t.adc } else { t.support })
+}
+
+/// What a team still lacks, for the roles that have nobody to name champions to.
+pub fn team_need(draft: &Draft, catalog: &Catalog, traits: &Traits) -> Option<String> {
+    let team: Vec<&Trait> = draft
+        .mine
+        .iter()
+        .filter_map(|p| {
+            let champion = catalog.champion(p.champion_id.or(p.hover)?)?;
+            traits.get(&champion.name)
+        })
+        .collect();
+    // One champion says little about a team.
+    if team.len() < 2 {
+        return None;
+    }
+    let mut needs = Vec::new();
+    if team.iter().all(|t| t.magic == 0) {
+        needs.push("magic damage");
+    }
+    if team.iter().all(|t| t.magic == 2) {
+        needs.push("physical damage");
+    }
+    if team.iter().all(|t| t.front < 2) {
+        needs.push("a frontline");
+    }
+    if team.iter().all(|t| t.engage < 2) {
+        needs.push("a way to start fights");
+    }
+    (!needs.is_empty()).then(|| format!("Ask your team for {}.", needs.join(" and ")))
 }

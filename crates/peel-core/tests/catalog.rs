@@ -45,6 +45,7 @@ fn the_player_can_correct_the_guess() {
     let fix = lane::Correction {
         adc: None,
         support: Some(LUX),
+        ..Default::default()
     };
     let l = lane::guess(&d.theirs, &catalog(), &Traits::builtin(), &fix);
     assert_eq!((l.adc, l.support), (Some(CAITLYN), Some(LUX)));

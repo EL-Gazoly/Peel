@@ -5,6 +5,7 @@ use crate::{
         feed,
         items::{ItemBook, ARMOUR_PENETRATION},
     },
+    role::{Role, ADC, SUPPORT},
     stats::ItemBuild,
     traits::{Style, Traits},
 };
@@ -14,23 +15,84 @@ const SLOTS: usize = 6;
 /// An item at or above this price counts as finished.
 const FINISHED: u32 = 2000;
 
-/// What the rules may bring in beyond the statistics' own lists.
-pub(crate) const COUNTERS: [u32; 5] = [
-    MORTAL_REMINDER,
-    LORD_DOMINIKS,
-    GUARDIAN_ANGEL,
-    MERCURIAL,
-    MAW,
-];
+/// What a champion is built as, which decides the items that answer an enemy.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Kit {
+    #[default]
+    Marksman,
+    Fighter,
+    Mage,
+    Tank,
+    Enchanter,
+    /// Not in the traits table: the statistics' items only.
+    Unknown,
+}
+
+impl Kit {
+    /// Every ADC is built as a marksman; elsewhere it goes by what the champion is.
+    pub fn of(role: &Role, traits: Option<&crate::traits::Trait>) -> Kit {
+        if role == &ADC {
+            return Kit::Marksman;
+        }
+        let Some(t) = traits else {
+            return Kit::Unknown;
+        };
+        let support = role == &SUPPORT;
+        if t.front >= 3 || (support && t.front >= 2) {
+            Kit::Tank
+        } else if t.magic == 2 {
+            if support && matches!(t.style, Style::Sustain | Style::Utility) {
+                Kit::Enchanter
+            } else {
+                Kit::Mage
+            }
+        } else if t.adc && t.magic == 0 {
+            Kit::Marksman
+        } else {
+            Kit::Fighter
+        }
+    }
+
+    /// Against: healing, divers, crowd control, magic burst.
+    fn answers(self) -> [Option<u32>; 4] {
+        match self {
+            Kit::Marksman => [MORTAL_REMINDER, GUARDIAN_ANGEL, MERCURIAL, MAW].map(Some),
+            Kit::Fighter => [Some(CHAINSWORD), Some(DEATHS_DANCE), None, Some(MAW)],
+            Kit::Mage => [Some(MORELLOS), Some(ZHONYAS), None, None],
+            Kit::Tank => [Some(THORNMAIL), Some(RANDUINS), None, Some(FORCE_OF_NATURE)],
+            Kit::Enchanter => [Some(MORELLOS), None, Some(MIKAELS), None],
+            Kit::Unknown => [None; 4],
+        }
+    }
+
+    /// What the rules may bring in beyond the statistics' own lists.
+    pub(crate) fn counters(self) -> Vec<u32> {
+        let mut ids: Vec<u32> = self.answers().into_iter().flatten().collect();
+        if self == Kit::Marksman {
+            ids.push(LORD_DOMINIKS);
+        }
+        ids
+    }
+}
 const MORTAL_REMINDER: u32 = 3033;
 const LORD_DOMINIKS: u32 = 3036;
 const MAW: u32 = 3156;
 const MERCURIAL: u32 = 3139;
 const GUARDIAN_ANGEL: u32 = 3026;
+const CHAINSWORD: u32 = 6609;
+const DEATHS_DANCE: u32 = 6333;
+const MORELLOS: u32 = 3165;
+const ZHONYAS: u32 = 3157;
+const THORNMAIL: u32 = 3075;
+const RANDUINS: u32 = 3143;
+const FORCE_OF_NATURE: u32 = 4401;
+const MIKAELS: u32 = 3222;
 
 /// Who in the enemy team calls for a change, by name.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Threats {
+    /// Whose items these threats call for.
+    pub kit: Kit,
     pub healer: Option<String>,
     /// Stacking armour.
     pub armoured: Option<String>,
@@ -91,6 +153,7 @@ pub fn team_threats(traits: &Traits, enemies: &[String]) -> Threats {
     let tanks = team.iter().filter(|(_, t)| t.front >= 2).count();
     let diver = first(&|t| t.dive == 3 && t.magic == 0);
     Threats {
+        kit: Kit::default(),
         // A tank that wins long lanes is not thereby a healer.
         healer: first(&|t| t.style == Style::Sustain && t.front < 3),
         armoured: first(&|t| t.front == 3).filter(|_| tanks >= 2),
@@ -213,7 +276,9 @@ fn adjust(
     held: &[u32],
     threats: &Threats,
 ) {
-    // A build whose statistics never pierce armour is not one to force it on.
+    let marksman = threats.kit == Kit::Marksman;
+    let [anti_heal, anti_dive, cleanse, anti_magic] = threats.kit.answers();
+    // A marksman build whose statistics never pierce armour is not one to force it on.
     let pierces = [&data.core, &data.fourth, &data.fifth, &data.sixth]
         .into_iter()
         .flatten()
@@ -225,15 +290,18 @@ fn adjust(
             .find(|&i| !steps[i].owned && steps[i].reason.is_none())
             .unwrap_or(steps.len())
     };
-    if let Some(who) = threats.healer.as_ref().filter(|_| pierces) {
+    let healer = threats.healer.as_ref().filter(|_| pierces || !marksman);
+    if let (Some(who), Some(item)) = (healer, anti_heal) {
         let at = free(steps);
         let why = format!("{who} heals a lot: this cuts healing.");
-        swap_in(book, steps, held, at, MORTAL_REMINDER, why);
+        swap_in(book, steps, held, at, item, why);
     } else if let Some(who) = threats
         .armoured
         .as_ref()
         // Terminus or the like in the plan already answers armour.
-        .filter(|_| pierces && !steps.iter().any(|s| book.conflicts(LORD_DOMINIKS, &[s.id])))
+        .filter(|_| {
+            marksman && pierces && !steps.iter().any(|s| book.conflicts(LORD_DOMINIKS, &[s.id]))
+        })
     {
         let at = free(steps);
         let why = format!("{who} brings armour.");
@@ -247,15 +315,11 @@ fn adjust(
         }
     }
     for (who, id, why) in [
-        (&threats.diver, GUARDIAN_ANGEL, "can reach you."),
-        (
-            &threats.control,
-            MERCURIAL,
-            "holds you down: this breaks it.",
-        ),
-        (&threats.magic, MAW, "can burst you with magic."),
+        (&threats.diver, anti_dive, "can reach you."),
+        (&threats.control, cleanse, "holds you down: this breaks it."),
+        (&threats.magic, anti_magic, "can burst you with magic."),
     ] {
-        if let Some(who) = who {
+        if let (Some(who), Some(id)) = (who, id) {
             let at = free(steps);
             swap_in(book, steps, held, at, id, format!("{who} {why}"));
         }

@@ -52,6 +52,9 @@ pub struct Settings {
     pub support_riot_id: String,
     /// Champions the support plays, used when their profile cannot be read.
     pub support_pool: Vec<u32>,
+    /// The same two for the ADC the player supports.
+    pub adc_riot_id: String,
+    pub adc_pool: Vec<u32>,
     pub screen_inches: f32,
     /// 0.75 to 2.
     pub strip_scale: f32,
@@ -79,6 +82,8 @@ impl Default for Settings {
             role_groups: HashMap::new(),
             support_riot_id: String::new(),
             support_pool: Vec::new(),
+            adc_riot_id: String::new(),
+            adc_pool: Vec::new(),
             screen_inches: 34.0,
             strip_scale: 1.0,
             text_scale: 100,
@@ -96,11 +101,22 @@ impl Default for Settings {
 }
 
 impl Settings {
+    /// The usual role's groups.
     pub fn groups(&self) -> Groups {
-        self.role_groups
-            .get(&self.role)
-            .cloned()
-            .unwrap_or_default()
+        self.groups_for(&self.role)
+    }
+
+    pub fn groups_for(&self, role: &str) -> Groups {
+        self.role_groups.get(role).cloned().unwrap_or_default()
+    }
+
+    /// The saved name and champions of the player in the other half of the bot lane.
+    pub fn partner(&self, role: &str) -> (&str, &[u32]) {
+        if role == "support" {
+            (&self.adc_riot_id, &self.adc_pool)
+        } else {
+            (&self.support_riot_id, &self.support_pool)
+        }
     }
 
     pub fn set_groups(&mut self, groups: Groups) {

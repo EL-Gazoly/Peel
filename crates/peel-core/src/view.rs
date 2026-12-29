@@ -119,6 +119,8 @@ pub struct LaneView {
     pub my_support: Option<Champ>,
     pub enemy_adc: Option<Champ>,
     pub enemy_support: Option<Champ>,
+    /// The opponent in a lane of one.
+    pub opponent: Option<Champ>,
     pub guessed: bool,
     /// How the lane is likely to be played, judged from what the enemies do.
     pub note: Option<String>,
@@ -166,6 +168,8 @@ pub struct View {
     pub status: String,
     /// "rift", "aram" or "mayhem", in champion select.
     pub mode: String,
+    /// "adc", "support", "mid", "top" or "jungle", in champion select.
+    pub role: String,
     /// Mayhem only, where there is no rune page to carry the spells.
     pub spells: Vec<Icon>,
     /// Mayhem only.

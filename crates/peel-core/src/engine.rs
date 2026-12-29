@@ -19,7 +19,7 @@ use crate::{
     },
     mode::{Mode, ARAM_POSITION},
     picks::{self, Ranked},
-    role::ADC,
+    role::{Role, ADC, JUNGLE},
     runes::{self, RunePage, SHARDS},
     settings::Settings,
     stats::{self, BuildPage, Data, Facts, ItemBuild, Query},
@@ -33,6 +33,8 @@ use crate::{
 
 /// After the last lock, Claude has this long before the data page is final.
 const RUNE_DEADLINE: Duration = Duration::from_secs(8);
+/// Smite: a jungle page without it is no page.
+const SMITE: u32 = 11;
 /// Support champions looked up in detail.
 const POOL_LOOKUPS: usize = 10;
 /// On the Howling Abyss champions are swapped from the bench: wait this long
@@ -230,7 +232,10 @@ impl Engine {
             || settings.role != old.role
             || settings.groups() != old.groups()
             || settings.support_riot_id != old.support_riot_id
-            || settings.support_pool != old.support_pool;
+            || settings.support_pool != old.support_pool
+            || settings.role_groups != old.role_groups
+            || settings.adc_riot_id != old.adc_riot_id
+            || settings.adc_pool != old.adc_pool;
         self.settings = settings;
         self.has_ai = has_ai;
         if new_question {
@@ -328,8 +333,10 @@ impl Engine {
         match advice {
             Ok(advice) => {
                 let allowed = self.allowed_pages();
-                let valid =
-                    runes::validate(&advice.page, advice.spells, &self.catalog, &allowed).is_ok();
+                let smite = self.role() != &JUNGLE || advice.spells.contains(&SMITE);
+                let valid = smite
+                    && runes::validate(&advice.page, advice.spells, &self.catalog, &allowed)
+                        .is_ok();
                 if valid {
                     self.rune.answer = Some(advice);
                     self.ai_error = None;
@@ -391,7 +398,7 @@ impl Engine {
             &data.fourth,
             &data.fifth,
             &data.sixth,
-            &order::COUNTERS,
+            &self.kit().counters(),
         ];
         let mut ids: Vec<u32> = lists
             .concat()
@@ -409,7 +416,16 @@ impl Engine {
             .into_iter()
             .filter_map(|id| self.name(id))
             .collect();
-        order::team_threats(&self.traits, &names)
+        order::Threats {
+            kit: self.kit(),
+            ..order::team_threats(&self.traits, &names)
+        }
+    }
+
+    fn kit(&self) -> order::Kit {
+        let champion = self.runes.champion.or_else(|| self.focus());
+        let known = champion.and_then(|id| self.traits.get(&self.champion(id)?.name));
+        order::Kit::of(self.role(), known)
     }
 
     /// One paid question, once everyone is in and the pick is locked.
@@ -503,18 +519,16 @@ Items you may use: {}.
         if self.mode == Mode::Other {
             return Some("Peel only helps on Summoner's Rift and the Howling Abyss.".into());
         }
+        None
+    }
+
+    /// The position the game gives the player; without one, their usual role.
+    fn role(&self) -> &'static Role {
         if self.mode.abyss() {
-            return None;
+            return &ADC;
         }
-        let position = self.my_player()?.position.clone()?;
-        (position != ADC.position).then(|| {
-            let shown = match position.as_str() {
-                "utility" => "support",
-                "middle" => "mid",
-                other => other,
-            };
-            format!("You are assigned {shown}, and Peel only advises the ADC for now.")
-        })
+        let position = self.my_player().and_then(|p| p.position.as_deref());
+        Role::of(position, &self.settings.role)
     }
 
     fn my_player(&self) -> Option<&Player> {
@@ -523,11 +537,12 @@ Items you may use: {}.
     }
 
     fn partner_player(&self) -> Option<&Player> {
+        let position = self.role().partner_position?;
         self.draft
             .as_ref()?
             .mine
             .iter()
-            .find(|p| p.position.as_deref() == Some(ADC.partner_position))
+            .find(|p| p.position.as_deref() == Some(position))
     }
 
     fn champion(&self, id: u32) -> Option<&Champion> {
@@ -543,7 +558,7 @@ Items you may use: {}.
         if self.mode.abyss() {
             ARAM_POSITION
         } else {
-            ADC.stats_position
+            self.role().stats_position
         }
     }
 
@@ -556,13 +571,26 @@ Items you may use: {}.
             .as_ref()
             .filter(|_| !self.mode.abyss())
             .map_or_else(Lane::default, |d| {
-                lane::guess(&d.theirs, &self.catalog, &self.traits, &self.fix)
+                let role = self.role();
+                if role.duo() {
+                    let mut lane = lane::guess(&d.theirs, &self.catalog, &self.traits, &self.fix);
+                    lane.role = role;
+                    lane
+                } else {
+                    let shares = self.facts.shares(role.stats_position);
+                    lane::solo(&d.theirs, &self.catalog, role, shares, &self.fix)
+                }
             })
     }
 
+    /// The other half of the bot lane, when the player is in it.
     fn support_id(&self) -> Option<String> {
+        let role = self.role();
+        if !role.duo() {
+            return None;
+        }
         self.partner.clone().or_else(|| {
-            let saved = self.settings.support_riot_id.trim();
+            let saved = self.settings.partner(role.name).0.trim();
             (!saved.is_empty()).then(|| saved.to_owned())
         })
     }
@@ -571,7 +599,7 @@ Items you may use: {}.
         let Some(draft) = &self.draft else {
             return Vec::new();
         };
-        let groups = self.settings.groups();
+        let groups = self.settings.groups_for(self.role().name);
         picks::rank(&picks::Context {
             catalog: &self.catalog,
             traits: &self.traits,
@@ -588,7 +616,8 @@ Items you may use: {}.
             return support::Advice::default();
         };
         let gone = picks::unavailable(draft);
-        let mains: Vec<u32> = self.settings.groups()[0]
+        let role = self.role();
+        let mains: Vec<u32> = self.settings.groups_for(role.name)[0]
             .iter()
             .copied()
             .filter(|id| !gone.contains(id))
@@ -600,7 +629,7 @@ Items you may use: {}.
             lane: self.lane(),
             facts: &self.facts,
             pool: self.support_id().and_then(|id| self.facts.pool(&id)),
-            saved: &self.settings.support_pool,
+            saved: self.settings.partner(role.name).1,
             mains: &mains,
         })
     }
@@ -617,40 +646,50 @@ Items you may use: {}.
                 region: self.region.clone(),
             });
         }
-        let groups = self.settings.groups();
+        let role = self.role();
+        let position = role.stats_position;
+        let groups = self.settings.groups_for(role.name);
         for name in groups.iter().flatten().filter_map(|&id| self.name(id)) {
-            wanted.push(matchups_query(&name, ADC.stats_position));
-            wanted.push(Query::Synergies {
-                champion: name,
-                position: ADC.stats_position.into(),
-                partner: ADC.partner_stats_position.into(),
+            wanted.push(matchups_query(&name, position));
+            for ally in role.allies.iter().filter_map(|at| Role::at(at)) {
+                wanted.push(Query::Synergies {
+                    champion: name.clone(),
+                    position: position.into(),
+                    partner: ally.stats_position.into(),
+                });
+            }
+        }
+        if let Some(partner) = role.partner() {
+            let mut pool: Vec<u32> = self
+                .support_id()
+                .and_then(|id| self.facts.pool(&id))
+                .unwrap_or_default()
+                .iter()
+                .filter_map(|r| self.catalog.by_name(&r.champion))
+                .filter(|c| support::plays(&self.traits, partner, c))
+                .map(|c| c.id)
+                .collect();
+            if pool.is_empty() {
+                pool.extend_from_slice(self.settings.partner(role.name).1);
+            }
+            for name in pool
+                .iter()
+                .take(POOL_LOOKUPS)
+                .filter_map(|&id| self.name(id))
+            {
+                wanted.push(matchups_query(&name, partner.stats_position));
+                wanted.push(Query::Synergies {
+                    champion: name,
+                    position: partner.stats_position.into(),
+                    partner: position.into(),
+                });
+            }
+        } else {
+            wanted.push(Query::LaneShares {
+                position: position.into(),
             });
         }
-        let mut pool: Vec<u32> = self
-            .support_id()
-            .and_then(|id| self.facts.pool(&id))
-            .unwrap_or_default()
-            .iter()
-            .filter_map(|r| self.catalog.by_name(&r.champion))
-            .filter(|c| self.traits.get(&c.name).is_some_and(|t| t.support))
-            .map(|c| c.id)
-            .collect();
-        if pool.is_empty() {
-            pool.clone_from(&self.settings.support_pool);
-        }
-        for name in pool
-            .iter()
-            .take(POOL_LOOKUPS)
-            .filter_map(|&id| self.name(id))
-        {
-            wanted.push(matchups_query(&name, ADC.partner_stats_position));
-            wanted.push(Query::Synergies {
-                champion: name,
-                position: ADC.partner_stats_position.into(),
-                partner: ADC.stats_position.into(),
-            });
-        }
-        let enemy = self.lane().adc.and_then(|id| self.name(id));
+        let enemy = self.lane().opponent().and_then(|id| self.name(id));
         let mine = self.my_player().and_then(|p| p.champion_id);
         let likely = self.ranked().first().map(|r| r.champion);
         for name in [mine, likely]
@@ -660,24 +699,24 @@ Items you may use: {}.
         {
             wanted.push(Query::Build {
                 champion: name.clone(),
-                position: ADC.stats_position.into(),
+                position: position.into(),
             });
             if let Some(enemy) = enemy.clone().filter(|e| *e != name) {
                 wanted.push(Query::MatchupBuild {
                     champion: name,
                     opponent: enemy,
-                    position: ADC.stats_position.into(),
+                    position: position.into(),
                 });
             }
         }
         if let Some(name) = self.focus().and_then(|id| self.name(id)) {
             wanted.push(Query::Items {
                 champion: name.clone(),
-                position: ADC.stats_position.into(),
+                position: position.into(),
             });
             wanted.push(Query::Skills {
                 champion: name,
-                position: ADC.stats_position.into(),
+                position: position.into(),
             });
         }
         for champion in self.enemies().into_iter().filter_map(|id| self.name(id)) {
@@ -744,10 +783,16 @@ Items you may use: {}.
     /// The bot lane's abilities to read, and the icons of the champion shown.
     fn wanted_abilities(&mut self) -> Vec<Effect> {
         let lane = self.lane();
-        let ids: Vec<u32> = [lane.support, lane.adc, self.enemy_jungler(), self.focus()]
-            .into_iter()
-            .flatten()
-            .collect();
+        let ids: Vec<u32> = [
+            lane.support,
+            lane.adc,
+            lane.solo,
+            self.enemy_jungler(),
+            self.focus(),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
         let mut effects = Vec::new();
         for id in ids {
             let Some(key) = self.champion(id).map(|c| c.key.clone()) else {
@@ -817,7 +862,7 @@ Items you may use: {}.
             champions,
             allies,
             enemies,
-            lane: (lane.adc, lane.support),
+            lane: (lane.adc.or(lane.solo), lane.support),
         });
         if waiting_for_numbers || self.pick.waiting || self.pick.answer.is_some() {
             return None;
@@ -829,7 +874,10 @@ Items you may use: {}.
         self.pick.waiting = true;
         self.asked_pick = self.pick.version;
         let mut context = self.describe_draft();
-        context.push_str("\nMy ADC choices, best first by fixed rules:\n");
+        context.push_str(&format!(
+            "\nMy {} choices, best first by fixed rules:\n",
+            self.role().label
+        ));
         for r in &ranked {
             let name = self.name(r.champion).unwrap_or_default();
             let group = ["main", "secondary", "third"][r.group.min(2)];
@@ -900,7 +948,7 @@ Items you may use: {}.
                 champions: vec![champion],
                 allies,
                 enemies,
-                lane: (lane.adc, lane.support),
+                lane: (lane.adc.or(lane.solo), lane.support),
             });
             let ready = !waiting_for_numbers && !pages.is_empty();
             if ready
@@ -965,13 +1013,13 @@ Items you may use: {}.
             .to_vec();
         let matchup = self
             .lane()
-            .adc
+            .opponent()
             .and_then(|id| self.name(id))
             .and_then(|opponent| {
                 self.facts.pages(&Query::MatchupBuild {
                     champion: name,
                     opponent,
-                    position: ADC.stats_position.into(),
+                    position: self.position().into(),
                 })
             })
             .unwrap_or_default()
@@ -1037,14 +1085,27 @@ Items you may use: {}.
         };
         let lane = self.lane();
         let named = |id: Option<u32>| id.and_then(|id| self.name(id)).unwrap_or("unknown".into());
+        let role = self.role();
+        let guessed = if lane.guessed { " (guessed)" } else { "" };
+        let against = if role.duo() {
+            format!(
+                "Enemy bot lane{guessed}: {} and {}",
+                named(lane.adc),
+                named(lane.support)
+            )
+        } else {
+            format!("Enemy {}{guessed}: {}", role.label, named(lane.solo))
+        };
+        let as_role = if role == &ADC {
+            String::new()
+        } else {
+            format!("I play {}.\n", role.label)
+        };
         format!(
-            "Patch {}.\nMy team: {}.\nEnemy team: {}.\nEnemy bot lane{}: {} and {}.\nBanned: {}.\n",
+            "Patch {}.\nMy team: {}.\nEnemy team: {}.\n{against}.\nBanned: {}.\n{as_role}",
             self.catalog.patch,
             list(&draft.mine),
             list(&draft.theirs),
-            if lane.guessed { " (guessed)" } else { "" },
-            named(lane.adc),
-            named(lane.support),
             draft
                 .banned
                 .iter()
@@ -1098,7 +1159,7 @@ Items you may use: {}.
             ));
         }
         if let Some((base, true)) = self.base_page(champion) {
-            let against = self.lane().adc.and_then(|id| self.name(id));
+            let against = self.lane().opponent().and_then(|id| self.name(id));
             context.push_str(&format!(
                 "\nStart from the page played against {}, the one with keystone {} and {} games, \
                  in place of the first.",
@@ -1188,6 +1249,7 @@ impl Engine {
         }
         view.status = "select".into();
         view.mode = self.mode.name().into();
+        view.role = self.role().name.into();
         view.art = self.skin_art();
         if self.mode.abyss() {
             // Claude is not asked here, so a missing key is nothing to report.
@@ -1260,6 +1322,7 @@ impl Engine {
                 .map(|id| self.champ(id)),
             enemy_adc: lane.adc.map(|id| self.champ(id)),
             enemy_support: lane.support.map(|id| self.champ(id)),
+            opponent: lane.solo.map(|id| self.champ(id)),
             guessed: lane.guessed,
             note: self.lane_note(lane),
             enemies: self
@@ -1273,7 +1336,7 @@ impl Engine {
     }
 
     fn lane_note(&self, lane: Lane) -> Option<String> {
-        let styles: Vec<Style> = [lane.support, lane.adc]
+        let styles: Vec<Style> = [lane.support, lane.adc, lane.solo]
             .into_iter()
             .flatten()
             .filter_map(|id| Some(self.traits.get(&self.champion(id)?.name)?.style))
@@ -1297,15 +1360,19 @@ impl Engine {
 
     fn card(&self, id: u32, group: &str, reasons: Vec<String>, thin: bool, games: u32) -> Card {
         let lane = self.lane();
-        let support = group.is_empty()
-            && self
-                .champion(id)
-                .and_then(|c| self.traits.get(&c.name))
-                .is_some_and(|t| t.support && !t.adc);
-        let (position, opponent) = if support {
-            (ADC.partner_stats_position, lane.support)
-        } else {
-            (ADC.stats_position, lane.adc)
+        let role = self.role();
+        // A card without a group for someone else's champion is the partner's suggestion.
+        let partner = role.partner().filter(|partner| {
+            group.is_empty()
+                && self.my_champion() != Some(id)
+                && self
+                    .champion(id)
+                    .is_some_and(|c| support::plays(&self.traits, partner, c))
+        });
+        let (position, opponent) = match partner {
+            Some(p) if p.name == "adc" => (p.stats_position, lane.adc),
+            Some(p) => (p.stats_position, lane.support),
+            None => (role.stats_position, lane.opponent()),
         };
         let against = opponent.and_then(|o| self.name(o));
         let win_rate = against
@@ -1347,8 +1414,10 @@ impl Engine {
                 }
                 .into(),
                 you: mine && p.cell_id == draft.my_cell,
-                support: mine && p.position.as_deref() == Some(ADC.partner_position),
-                lane: !mine && id.is_some() && (id == lane.adc || id == lane.support),
+                support: mine
+                    && p.position.is_some()
+                    && p.position.as_deref() == self.role().partner_position,
+                lane: !mine && id.is_some() && [lane.adc, lane.support, lane.solo].contains(&id),
             }
         };
         TeamView {
@@ -1360,7 +1429,11 @@ impl Engine {
     /// The fixed rules' view of this lane; nothing until an enemy in it shows.
     fn plan_view(&self) -> (Option<Verdict>, Vec<PlanLine>) {
         let lane = self.lane();
-        let Some(me) = self.focus().filter(|_| lane.adc.or(lane.support).is_some()) else {
+        let role = self.role();
+        let Some(me) = self
+            .focus()
+            .filter(|_| lane.adc.or(lane.support).or(lane.solo).is_some())
+        else {
             return (None, Vec::new());
         };
         let name = |id: Option<u32>| id.and_then(|id| self.name(id));
@@ -1373,7 +1446,12 @@ impl Engine {
         ) else {
             return (None, Vec::new());
         };
-        let (enemy_adc, enemy_support) = (name(lane.adc), name(lane.support));
+        // In a lane of one, the opponent stands where the enemy ADC would.
+        let (enemy_adc, enemy_support) = if role.duo() {
+            (name(lane.adc), name(lane.support))
+        } else {
+            (name(lane.solo), None)
+        };
         let jungler = name(self.enemy_jungler());
         let matchup = plan::Lane {
             adc: &adc,
@@ -1381,26 +1459,16 @@ impl Engine {
             enemy_adc: enemy_adc.as_deref(),
             enemy_support: enemy_support.as_deref(),
             enemy_jungler: jungler.as_deref(),
-            win_rate: enemy_adc
-                .as_deref()
-                .and_then(|o| self.win_rate(me, ADC.stats_position, o)),
+            win_rate: lane
+                .opponent()
+                .and_then(|o| self.name(o))
+                .and_then(|o| self.win_rate(me, role.stats_position, &o)),
         };
         let (title, why) = plan::verdict(&matchup, &self.traits);
-        let titles = [
-            "Early",
-            "Trading",
-            "The wave",
-            "Power spikes",
-            "Their jungler",
-        ];
-        // The last line is about a jungler; with none named it says nothing.
-        let shown = if jungler.is_some() { 5 } else { 4 };
-        let lines = titles
-            .iter()
-            .zip(plan::lines(&matchup, &self.traits))
-            .take(shown)
+        let lines = plan::lines_for(role, &matchup, &self.traits)
+            .into_iter()
             .map(|(title, text)| PlanLine {
-                title: (*title).into(),
+                title: title.into(),
                 text,
             })
             .collect();
@@ -1415,12 +1483,13 @@ impl Engine {
 
     fn watch_view(&self) -> Vec<WatchView> {
         let lane = self.lane();
-        let enemies: Vec<(u32, String, &[Ability])> =
-            [lane.support, lane.adc, self.enemy_jungler()]
-                .into_iter()
-                .flatten()
-                .filter_map(|id| Some((id, self.name(id)?, self.abilities.get(&id)?.as_slice())))
-                .collect();
+        // In the jungle the opponent is the enemy jungler: once is enough.
+        let jungler = self.enemy_jungler().filter(|&id| Some(id) != lane.solo);
+        let enemies: Vec<(u32, String, &[Ability])> = [lane.support, lane.adc, lane.solo, jungler]
+            .into_iter()
+            .flatten()
+            .filter_map(|id| Some((id, self.name(id)?, self.abilities.get(&id)?.as_slice())))
+            .collect();
         let named: Vec<(&str, &[Ability])> = enemies
             .iter()
             .map(|(_, name, found)| (name.as_str(), *found))
@@ -1462,7 +1531,7 @@ impl Engine {
         let threats = match chosen {
             // Claude has seen the enemy team already.
             Some(_) => order::Threats::default(),
-            // The counter items are an ADC's.
+            // The counter items are Summoner's Rift's.
             None if self.mode.abyss() => order::Threats::default(),
             None => self.draft_threats(),
         };
@@ -1566,8 +1635,10 @@ impl Engine {
             }
         }
         let message = cards.is_empty().then(|| {
-            if self.settings.groups().iter().all(Vec::is_empty) {
-                "Choose your ADC groups in Settings.".to_owned()
+            let label = self.role().label;
+            let groups = self.settings.groups_for(self.role().name);
+            if groups.iter().all(Vec::is_empty) {
+                format!("Choose your {label} groups in Settings.")
             } else {
                 "Every champion in your groups is banned or taken.".to_owned()
             }
@@ -1646,15 +1717,29 @@ impl Engine {
     }
 
     fn support_view(&self) -> SupportView {
+        let role = self.role();
+        let Some(partner) = role.partner() else {
+            let need = self
+                .draft
+                .as_ref()
+                .and_then(|d| support::team_need(d, &self.catalog, &self.traits));
+            return SupportView {
+                message: need,
+                ..SupportView::default()
+            };
+        };
+        let label = partner.label;
         let advice = self.support_advice();
         let note = if advice.suggestions.is_empty() {
             None
         } else if !advice.from_profile {
             Some("From the champions saved in Settings.".to_owned())
         } else if self.partner.is_some() {
-            Some("From your support's profile.".to_owned())
+            Some(format!("From your {label}'s profile."))
         } else {
-            Some("From your saved support's profile (their name is hidden here).".to_owned())
+            Some(format!(
+                "From your saved {label}'s profile (their name is hidden here)."
+            ))
         };
         SupportView {
             suggestions: advice

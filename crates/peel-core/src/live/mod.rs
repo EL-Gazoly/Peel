@@ -18,9 +18,10 @@ use serde::Serialize;
 use crate::{
     catalog::Catalog,
     draft::{Draft, Player},
+    engine::matchups_query,
     lane::{self, Correction},
     mode::{Mode, ARAM_POSITION},
-    role::ADC,
+    role::{Role, ADC},
     settings::Switches,
     stats::{self, Data, Facts, Query},
     traits::Traits,
@@ -139,6 +140,8 @@ struct Matchup {
     enemy_adc: Option<u32>,
     enemy_support: Option<u32>,
     enemy_jungler: Option<u32>,
+    /// The opponent in a lane of one.
+    solo: Option<u32>,
 }
 
 #[derive(Debug, Default)]
@@ -171,6 +174,9 @@ pub struct Session {
     chosen: Option<(u32, Vec<(u32, String)>)>,
     /// The kind of game champion select was for.
     drafted_mode: Mode,
+    drafted_role: &'static Role,
+    /// Played where the game gives no position.
+    usual_role: String,
     /// The player has been seen with boots in this game.
     seen_boots: bool,
 }
@@ -203,6 +209,22 @@ impl Session {
             seen_boots: false,
             chosen: None,
             drafted_mode: Mode::Rift,
+            drafted_role: &ADC,
+            usual_role: ADC.name.into(),
+        }
+    }
+
+    pub fn set_usual_role(&mut self, role: &str) {
+        self.usual_role = role.into();
+    }
+
+    pub fn role(&self) -> &'static Role {
+        if self.mode().abyss() {
+            return &ADC;
+        }
+        match &self.game {
+            Some(game) => Role::of(game.mine().position.as_deref(), &self.usual_role),
+            None => self.drafted_role,
         }
     }
 
@@ -218,6 +240,7 @@ impl Session {
         self.fix = Correction::default();
         self.drafted = None;
         self.drafted_mode = Mode::Rift;
+        self.drafted_role = &ADC;
         self.game = None;
         self.facts = Facts::default();
         self.requested.clear();
@@ -240,12 +263,12 @@ impl Session {
         self.fix = *fix;
         self.drafted_mode = mode;
         let mine = draft.mine.iter().find(|p| p.cell_id == draft.my_cell);
-        let helped = mode != Mode::Other
-            && (mode.abyss()
-                || mine
-                    .and_then(|p| p.position.as_deref())
-                    .is_none_or(|p| p == ADC.position));
-        let Some(me) = mine.and_then(|p| p.champion_id).filter(|_| helped) else {
+        let role = Role::of(mine.and_then(|p| p.position.as_deref()), &self.usual_role);
+        self.drafted_role = role;
+        let Some(me) = mine
+            .and_then(|p| p.champion_id)
+            .filter(|_| mode != Mode::Other)
+        else {
             self.drafted = None;
             return;
         };
@@ -256,20 +279,32 @@ impl Session {
             });
             return;
         }
-        let lane = lane::guess(&draft.theirs, &self.catalog, &self.traits, fix);
         let at = |players: &[Player], position: &str| {
             players
                 .iter()
                 .find(|p| p.position.as_deref() == Some(position))
                 .and_then(|p| p.champion_id)
         };
+        let lane = self.lane(&draft.theirs, role, fix);
         self.drafted = Some(Matchup {
             me,
-            support: at(&draft.mine, ADC.partner_position),
+            support: role.partner_position.and_then(|p| at(&draft.mine, p)),
             enemy_adc: lane.adc,
             enemy_support: lane.support,
             enemy_jungler: at(&draft.theirs, "jungle"),
+            solo: lane.solo,
         });
+    }
+
+    fn lane(&self, theirs: &[Player], role: &'static Role, fix: &Correction) -> lane::Lane {
+        if role.duo() {
+            let mut lane = lane::guess(theirs, &self.catalog, &self.traits, fix);
+            lane.role = role;
+            lane
+        } else {
+            let shares = self.facts.shares(role.stats_position);
+            lane::solo(theirs, &self.catalog, role, shares, fix)
+        }
     }
 
     /// `None` when the feed could not be read this time: keep what is known.
@@ -279,6 +314,7 @@ impl Session {
         };
         self.seen_boots |= self.wears_boots(&game);
         if self.switches.any() {
+            self.watcher.role = Role::of(game.mine().position.as_deref(), &self.usual_role);
             self.watcher.observe(&game, &self.book);
         }
         self.game = Some(game);
@@ -340,7 +376,7 @@ impl Session {
 
     /// Why this game gets no advice.
     fn quiet(&self) -> Option<&'static str> {
-        let game = self.game.as_ref()?;
+        self.game.as_ref()?;
         match self.mode() {
             Mode::Other => {
                 return Some("Peel only helps on Summoner's Rift and the Howling Abyss.")
@@ -348,11 +384,7 @@ impl Session {
             Mode::Aram | Mode::Mayhem => return None,
             Mode::Rift => {}
         }
-        game.mine()
-            .position
-            .as_deref()
-            .is_some_and(|p| p != ADC.position)
-            .then_some("You are not the ADC in this game, and Peel only advises the ADC for now.")
+        None
     }
 
     fn matchup(&self) -> Option<Matchup> {
@@ -378,12 +410,14 @@ impl Session {
                 puuid: None,
             })
             .collect();
-        let lane = lane::guess(&theirs, &self.catalog, &self.traits, &self.fix);
+        let role = self.role();
+        let lane = self.lane(&theirs, role, &self.fix);
         Some(Matchup {
             me: id(&game.mine().key)?,
             support: game
                 .allies()
-                .find(|p| p.position.as_deref() == Some(ADC.partner_position))
+                .filter(|_| role.partner_position.is_some())
+                .find(|p| p.position.as_deref() == role.partner_position)
                 .and_then(|p| id(&p.key)),
             enemy_adc: lane.adc,
             enemy_support: lane.support,
@@ -391,7 +425,16 @@ impl Session {
                 .enemies()
                 .find(|p| p.position.as_deref() == Some("jungle") || p.smite)
                 .and_then(|p| id(&p.key)),
+            solo: lane.solo,
         })
+    }
+
+    fn opponent(&self, matchup: &Matchup) -> Option<u32> {
+        match self.role().name {
+            "adc" => matchup.enemy_adc,
+            "support" => matchup.enemy_support,
+            _ => matchup.solo,
+        }
     }
 
     fn name(&self, id: Option<u32>) -> Option<&str> {
@@ -402,7 +445,7 @@ impl Session {
         let position = if self.mode().abyss() {
             ARAM_POSITION
         } else {
-            ADC.stats_position
+            self.role().stats_position
         };
         Some(Query::Items {
             champion: self.name(Some(matchup.me))?.to_owned(),
@@ -412,16 +455,7 @@ impl Session {
 
     fn matchups_query(&self, matchup: &Matchup) -> Option<Query> {
         let champion = self.name(Some(matchup.me))?;
-        let opponent = if champion == "Caitlyn" {
-            "Ezreal"
-        } else {
-            "Caitlyn"
-        };
-        Some(Query::Matchups {
-            champion: champion.to_owned(),
-            position: ADC.stats_position.into(),
-            opponent: opponent.into(),
-        })
+        Some(matchups_query(champion, self.role().stats_position))
     }
 
     pub fn advance(&mut self) -> Vec<Effect> {
@@ -445,7 +479,17 @@ impl Session {
             (self.mode() == Mode::Mayhem && switches.advises()).then_some(Query::Augments {
                 champion_id: matchup.me,
             });
-        for query in [items, lane.clone(), augments].into_iter().flatten() {
+        // In a lane of one, who the opponent is comes from where champions are played.
+        let role = self.role();
+        let shares = (!role.duo() && !self.mode().abyss() && switches.advises()).then(|| {
+            Query::LaneShares {
+                position: role.stats_position.into(),
+            }
+        });
+        for query in [shares, items, lane.clone(), augments]
+            .into_iter()
+            .flatten()
+        {
             if self.requested.insert(query.clone()) {
                 effects.push(Effect::Fetch(query));
             }
@@ -467,7 +511,12 @@ impl Session {
         let early = self.game.as_ref().is_some_and(|g| g.time < PLAN_UNTIL);
         // Wait for the numbers, so that the one request has them.
         let numbers = lane.as_ref().is_some_and(|q| self.facts.has(q));
-        if self.has_ai && !self.ai_plan.asked && early && numbers && matchup.enemy_adc.is_some() {
+        if self.has_ai
+            && !self.ai_plan.asked
+            && early
+            && numbers
+            && self.opponent(&matchup).is_some()
+        {
             self.ai_plan.asked = true;
             effects.push(Effect::AskPlan {
                 version: self.ai_plan.version,
@@ -481,8 +530,8 @@ impl Session {
     fn lane_record(&self, matchup: &Matchup) -> Option<&stats::Row> {
         let rows = self
             .facts
-            .matchups(self.name(Some(matchup.me))?, ADC.stats_position)?;
-        let row = stats::find(rows, self.name(matchup.enemy_adc)?)?;
+            .matchups(self.name(Some(matchup.me))?, self.role().stats_position)?;
+        let row = stats::find(rows, self.name(self.opponent(matchup))?)?;
         (row.games >= stats::ENOUGH_GAMES).then_some(row)
     }
 
@@ -492,22 +541,53 @@ impl Session {
 
     fn describe(&self, matchup: &Matchup) -> String {
         let name = |id| self.name(id).unwrap_or("unknown");
+        let role = self.role();
+        let against = if role.duo() {
+            "their ADC".to_owned()
+        } else {
+            format!("their {}", role.label)
+        };
+        let against = if role == &ADC || !role.duo() {
+            against
+        } else {
+            "their support".to_owned()
+        };
         let rate = self.win_rate(matchup).map_or_else(
             || "No reliable matchup numbers.".to_owned(),
-            |r| format!("My champion wins {r:.0}% against their ADC."),
+            |r| format!("My champion wins {r:.0}% against {against}."),
         );
-        format!(
-            "Patch {}. The game is starting. I play {} (ADC) with {} as support. \
-             Enemy bot lane: {} and {}. Enemy jungler: {}. {rate}\n\
-             Give up to five short lines, each under 90 characters: safe or aggressive, when to trade, \
-             wave goals (push, slow push, freeze), level spikes, and how their jungler threatens bot lane.",
-            self.catalog.patch,
-            name(Some(matchup.me)),
-            name(matchup.support),
-            name(matchup.enemy_adc),
-            name(matchup.enemy_support),
-            name(matchup.enemy_jungler),
-        )
+        let ask = "Give up to five short lines, each under 90 characters:";
+        let me = name(Some(matchup.me));
+        let jungler = name(matchup.enemy_jungler);
+        let lane = match role.name {
+            "adc" => format!(
+                "I play {me} (ADC) with {} as support. Enemy bot lane: {} and {}. Enemy jungler: {jungler}. {rate}\n\
+                 {ask} safe or aggressive, when to trade, wave goals (push, slow push, freeze), \
+                 level spikes, and how their jungler threatens bot lane.",
+                name(matchup.support),
+                name(matchup.enemy_adc),
+                name(matchup.enemy_support),
+            ),
+            "support" => format!(
+                "I play {me} (support) with {} as ADC. Enemy bot lane: {} and {}. Enemy jungler: {jungler}. {rate}\n\
+                 {ask} safe or aggressive, when to trade or engage, warding, when to roam, and level spikes.",
+                name(matchup.support),
+                name(matchup.enemy_adc),
+                name(matchup.enemy_support),
+            ),
+            "jungle" => format!(
+                "I play {me} (jungle). Enemy jungler: {jungler}. {rate}\n\
+                 {ask} first clear, which lanes to gank, objectives, invading and countering their jungler."
+            ),
+            _ => format!(
+                "I play {me} ({}). Enemy {}: {}. Enemy jungler: {jungler}. {rate}\n\
+                 {ask} safe or aggressive, when to trade, wave goals, level spikes, roaming and their jungler.",
+                role.label,
+                role.label,
+                name(matchup.solo),
+            ),
+        };
+        format!("Patch {}. The game is starting. {lane}", self.catalog.patch)
     }
 
     /// Whose abilities to warn of: the lane and its jungler, or with one lane, everyone.
@@ -517,20 +597,24 @@ impl Session {
                 .enemies()
                 .filter_map(|p| Some(self.catalog.by_key(&p.key)?.id))
                 .collect(),
-            _ => [
-                matchup.enemy_support,
-                matchup.enemy_adc,
-                matchup.enemy_jungler,
-            ]
-            .into_iter()
-            .flatten()
-            .collect(),
+            _ => {
+                let jungler = matchup.enemy_jungler.filter(|&id| Some(id) != matchup.solo);
+                [
+                    matchup.enemy_support,
+                    matchup.enemy_adc,
+                    matchup.solo,
+                    jungler,
+                ]
+                .into_iter()
+                .flatten()
+                .collect()
+            }
         }
     }
 
     /// Enemies that call for a different item.
     fn threats(&self, game: &Game, chosen: bool) -> Threats {
-        // The counter items are an ADC's; on the Howling Abyss anyone may be playing.
+        // The counter items are Summoner's Rift's: on the Howling Abyss anyone may be playing.
         if self.mode().abyss() {
             return Threats::default();
         }
@@ -572,6 +656,8 @@ impl Session {
                 }
             }
         }
+        let me = self.traits.get(&game.mine().key);
+        threats.kit = order::Kit::of(self.role(), me);
         threats
     }
 
@@ -600,7 +686,7 @@ impl Session {
             .game
             .as_ref()
             // The quest slot is Summoner's Rift's.
-            .filter(|_| !self.mode().abyss())
+            .filter(|_| !self.mode().abyss() && self.role() == &ADC)
             .is_some_and(|g| !self.wears_boots(g) && (self.seen_boots || g.time >= QUEST_DONE));
         Some(order::plan(
             &self.book,
@@ -718,17 +804,24 @@ impl Session {
                 source: "ai".into(),
             });
         }
-        let lines = plan::lines(
-            &plan::Lane {
-                adc: self.name(Some(matchup.me))?,
-                support: self.name(matchup.support),
-                enemy_adc: self.name(matchup.enemy_adc),
-                enemy_support: self.name(matchup.enemy_support),
-                enemy_jungler: self.name(matchup.enemy_jungler),
-                win_rate: self.win_rate(matchup),
-            },
-            &self.traits,
-        );
+        let role = self.role();
+        let duo = role.duo();
+        let lane = plan::Lane {
+            adc: self.name(Some(matchup.me))?,
+            support: self.name(matchup.support),
+            enemy_adc: self.name(if duo { matchup.enemy_adc } else { matchup.solo }),
+            enemy_support: self.name(matchup.enemy_support),
+            enemy_jungler: self.name(matchup.enemy_jungler),
+            win_rate: self.win_rate(matchup),
+        };
+        let lines = if role == &ADC {
+            plan::lines(&lane, &self.traits)
+        } else {
+            plan::lines_for(role, &lane, &self.traits)
+                .into_iter()
+                .map(|l| l.1)
+                .collect()
+        };
         Some(PlanView {
             lines,
             source: "rules".into(),

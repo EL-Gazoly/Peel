@@ -116,14 +116,7 @@ fn no_champion_select_is_waiting_and_a_dodge_clears_everything() {
 }
 
 #[test]
-fn another_role_or_mode_stays_quiet_and_says_why() {
-    let mut e = engine(true, true);
-    let mut d = draft(0, 0, &[DRAVEN]);
-    d.mine[0].position = Some("jungle".into());
-    assert!(drive(&mut e, &d, at(0)).is_empty());
-    let v = e.view();
-    assert!(v.status == "quiet" && v.message.unwrap().contains("jungle"));
-
+fn another_mode_stays_quiet_and_says_why() {
     let mut e = engine(true, true);
     e.set_game("ChampSelect", Mode::Other, at(0));
     assert!(drive(&mut e, &draft(0, 0, &[]), at(0)).is_empty());
@@ -765,6 +758,7 @@ fn correcting_the_lane_does_not_pay_for_the_build_again() {
     let fix = peel_core::lane::Correction {
         adc: Some(LEONA),
         support: Some(DRAVEN),
+        ..Default::default()
     };
     let effects = e.set_lane(fix, at(1));
     let rest = serve_matchup(&mut e, effects);

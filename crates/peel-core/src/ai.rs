@@ -59,7 +59,7 @@ pub struct BuildAdvice {
 
 const PLAN_LINES: usize = 5;
 
-const SYSTEM: &str = "You advise a League of Legends ADC player during champion select. \
+const SYSTEM: &str = "You advise a League of Legends player during champion select. \
 Use the numbers given; they are newer than what you remember. Where numbers are missing, reason from \
 what the champions do (range, poke, all-in, crowd control, escapes, power spikes) and say how the lane \
 would likely be played. Keep the reason to two short sentences in plain English.";

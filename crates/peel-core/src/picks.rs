@@ -1,4 +1,4 @@
-//! The fixed rules: which of the player's ADCs suit this game.
+//! The fixed rules: which of the player's champions suit this game.
 
 use std::collections::HashSet;
 
@@ -8,7 +8,7 @@ use crate::{
     catalog::{Catalog, Champion},
     draft::Draft,
     lane::Lane,
-    role::ADC,
+    role::Role,
     settings::Groups,
     stats::{find, Facts, Row, ENOUGH_GAMES},
     traits::{Style, Trait, Traits},
@@ -140,7 +140,8 @@ fn judge(cx: &Context, group: usize, me: &Champion) -> Ranked {
     };
     numbers(cx, me, &mut r);
     match cx.traits.get(&me.name) {
-        Some(mine) => shape(cx, me, mine, &mut r),
+        Some(mine) if cx.lane.role.name == "adc" => shape(cx, me, mine, &mut r),
+        Some(mine) => other_shape(cx, mine, &mut r),
         None => r.reasons.push(format!(
             "{} is too new to judge beyond the numbers.",
             me.name
@@ -151,10 +152,11 @@ fn judge(cx: &Context, group: usize, me: &Champion) -> Ranked {
 
 /// Lane and partner win rates.
 fn numbers(cx: &Context, me: &Champion, r: &mut Ranked) {
-    if let Some(enemy) = cx.lane.adc.and_then(|id| cx.catalog.champion(id)) {
+    let role = cx.lane.role;
+    if let Some(enemy) = cx.lane.opponent().and_then(|id| cx.catalog.champion(id)) {
         let row = cx
             .facts
-            .matchups(&me.name, ADC.stats_position)
+            .matchups(&me.name, role.stats_position)
             .and_then(|rows| find(rows, &enemy.name))
             .filter(|row| row.games >= ENOUGH_GAMES);
         match row {
@@ -172,28 +174,28 @@ fn numbers(cx: &Context, me: &Champion, r: &mut Ranked) {
             None => r.thin = true,
         }
     }
-    // Statistics have no ADC-against-support numbers at all.
-    r.thin |= cx.lane.support.is_some();
+    // Statistics only compare a champion with its own opposite number.
+    r.thin |= role.name == "adc" && cx.lane.support.is_some();
 
-    let partner = cx
-        .draft
-        .mine
-        .iter()
-        .find(|p| p.position.as_deref() == Some(ADC.partner_position))
-        .and_then(|p| cx.catalog.champion(p.champion_id?));
-    if let Some(support) = partner {
+    for partner in role.allies.iter().filter_map(|at| Role::at(at)) {
+        let Some(ally) = cx
+            .draft
+            .mine
+            .iter()
+            .find(|p| p.position.as_deref() == Some(partner.position))
+            .and_then(|p| cx.catalog.champion(p.champion_id?))
+        else {
+            continue;
+        };
         let row = cx
             .facts
-            .synergies(&me.name, ADC.partner_stats_position)
-            .and_then(|rows| find(rows, &support.name))
+            .synergies(&me.name, partner.stats_position)
+            .and_then(|rows| find(rows, &ally.name))
             .filter(|row| row.games >= ENOUGH_GAMES);
         if let Some(row) = row {
             r.score += (row.win_rate() - 50.0) * 0.5;
-            r.reasons.push(format!(
-                "Wins {:.0}% with {}.",
-                row.win_rate(),
-                support.name
-            ));
+            r.reasons
+                .push(format!("Wins {:.0}% with {}.", row.win_rate(), ally.name));
         }
     }
 }
@@ -291,6 +293,59 @@ fn shape(cx: &Context, me: &Champion, mine: &Trait, r: &mut Ranked) {
     if mine.magic >= 1 && allies.len() >= 3 && allies.iter().all(|(_, t)| t.magic == 0) {
         r.score += 1.0;
         r.reasons.push("Adds magic damage your team lacks.".into());
+    }
+}
+
+/// The same judgement for the other positions: the opponent and what the team lacks.
+fn other_shape(cx: &Context, mine: &Trait, r: &mut Ranked) {
+    let known = |id: u32| {
+        let champion = cx.catalog.champion(id)?;
+        Some((champion, cx.traits.get(&champion.name)?))
+    };
+    let support = cx.lane.role.name == "support";
+    if let Some((enemy, theirs)) = cx.lane.opponent().and_then(known) {
+        if theirs.style == Style::AllIn && mine.mobility == 0 && mine.front < 2 && mine.cc < 2 {
+            r.score -= 1.5;
+            r.reasons
+                .push(format!("Little to stop an all-in by {}.", enemy.name));
+        } else if support && theirs.style == Style::AllIn && mine.cc >= 2 {
+            r.score += 1.0;
+            r.reasons.push(format!("Can peel against {}.", enemy.name));
+        } else if theirs.style == Style::Poke && matches!(mine.style, Style::AllIn | Style::Sustain)
+        {
+            r.score += 1.0;
+            r.reasons.push(format!("Can answer {}'s poke.", enemy.name));
+        }
+    }
+    let allies: Vec<_> = cx
+        .draft
+        .mine
+        .iter()
+        .filter(|p| p.cell_id != cx.draft.my_cell)
+        .filter_map(|p| known(p.champion_id?))
+        .collect();
+    // Too few allies in to say what the team lacks.
+    if allies.len() < 2 {
+        return;
+    }
+    let none = |has: &dyn Fn(&Trait) -> bool| allies.iter().all(|(_, t)| !has(t));
+    if mine.front >= 2 && none(&|t| t.front >= 2) {
+        r.score += 2.0;
+        r.reasons.push("Gives your team a frontline.".into());
+    }
+    if mine.engage >= 2 && none(&|t| t.engage >= 2) {
+        r.score += 1.0;
+        r.reasons
+            .push("Your team needs a way to start fights.".into());
+    }
+    if mine.magic >= 1 && none(&|t| t.magic >= 1) {
+        r.score += 2.0;
+        r.reasons.push("Adds magic damage your team lacks.".into());
+    }
+    if mine.magic == 0 && none(&|t| t.magic < 2) {
+        r.score += 2.0;
+        r.reasons
+            .push("Adds physical damage your team lacks.".into());
     }
 }
 

@@ -12,6 +12,7 @@ use serde_json::{json, Map, Value};
 
 use crate::{
     mode::ARAM_POSITION,
+    role::SUPPORT,
     runes::RunePage,
     stats::{Augment, BuildPage, Data, ItemBuild, Query, Row},
 };
@@ -168,7 +169,7 @@ fn tool_call(query: &Query) -> Option<(&'static str, Value)> {
             ],
         ),
         // ARAM core sets are played too rarely to trust, so single items are asked for.
-        Query::Items { champion, position } if position == ARAM_POSITION => champion_analysis(
+        Query::Items { champion, position } if single(position) => champion_analysis(
             champion,
             position,
             &[
@@ -208,6 +209,11 @@ fn tool_call(query: &Query) -> Option<(&'static str, Value)> {
             "lol_list_aram_augments",
             json!({"champion_id": champion_id, "lang": "en_US",
                    "desired_output_fields": ["data.augments[].{name,desc,popular}"]}),
+        ),
+        Query::LaneShares { position } => (
+            "lol_list_lane_meta_champions",
+            json!({"position": position,
+                   "desired_output_fields": [format!("data.positions.{position}[].{{champion,role_rate}}")]}),
         ),
         Query::Pool { riot_id, region } => {
             let (name, tag) = riot_id.rsplit_once('#')?;
@@ -289,6 +295,29 @@ fn single_items(data: &Value) -> Option<ItemBuild> {
     })
 }
 
+/// Core sets played too rarely to trust: on the Howling Abyss and as support.
+fn single(position: &str) -> bool {
+    position == ARAM_POSITION || position == SUPPORT.stats_position
+}
+
+const WORLD_ATLAS: u32 = 3865;
+/// What the quest turns World Atlas into, for free: never something to buy.
+const QUEST_UPGRADES: std::ops::RangeInclusive<u32> = 3866..=3877;
+const POTION: u32 = 2003;
+
+fn support_items(mut build: ItemBuild) -> ItemBuild {
+    for list in [
+        &mut build.core,
+        &mut build.fourth,
+        &mut build.fifth,
+        &mut build.sixth,
+    ] {
+        list.retain(|&id| id != WORLD_ATLAS && !QUEST_UPGRADES.contains(&id));
+    }
+    build.starter = vec![WORLD_ATLAS, POTION, POTION];
+    build
+}
+
 /// Game markup to plain words. A text with a number missing is dropped.
 fn plain(markup: &str) -> String {
     let mut text = String::new();
@@ -347,15 +376,28 @@ fn interpret(query: &Query, text: &str) -> Option<Data> {
     };
     let data = &value["data"];
     Some(match query {
+        Query::LaneShares { position } => Data::Shares(
+            data["positions"][position.as_str()]
+                .as_array()?
+                .iter()
+                .filter_map(|c| {
+                    Some((
+                        c["champion"].as_str()?.to_owned(),
+                        c["role_rate"].as_f64()? as f32,
+                    ))
+                })
+                .collect(),
+        ),
         Query::Matchups { .. } => Data::Rows(rows(&data["counters"], "champion_name")?),
         Query::Synergies { .. } => Data::Rows(rows(&data["synergies"], "synergy_champion_name")?),
         Query::Pool { .. } => Data::Rows(rows(
             &data["summoner"]["most_champions"]["champion_stats"],
             "champion_name",
         )?),
-        Query::Items { position, .. } if position == ARAM_POSITION => {
-            Data::Items(single_items(data)?)
+        Query::Items { position, .. } if position == SUPPORT.stats_position => {
+            Data::Items(support_items(single_items(data)?))
         }
+        Query::Items { position, .. } if single(position) => Data::Items(single_items(data)?),
         Query::Items { .. } => Data::Items(items(data)?),
         Query::Augments { .. } => Data::Augments(augments(data)?),
         Query::AramRecord { champion } => {

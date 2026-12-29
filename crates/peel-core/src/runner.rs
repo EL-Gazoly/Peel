@@ -28,7 +28,7 @@ use crate::{
     mode::Mode,
     opgg::Opgg,
     review::{Book, Followed, Review},
-    role::ADC,
+    role::Role,
     settings::Settings,
     stats::{Data, Query, Row},
     traits::Traits,
@@ -332,9 +332,12 @@ impl Runner {
             None
         };
         let partner = match draft.as_ref().and_then(|d| {
+            let me = d.mine.iter().find(|p| p.cell_id == d.my_cell)?;
+            let role = Role::of(me.position.as_deref(), &self.settings.role);
+            let wanted = role.partner_position?;
             d.mine
                 .iter()
-                .find(|p| p.position.as_deref() == Some(ADC.partner_position))?
+                .find(|p| p.position.as_deref() == Some(wanted))?
                 .puuid
                 .clone()
         }) {
@@ -370,7 +373,7 @@ impl Runner {
             effects.extend(engine.on_draft(draft, now));
             self.perform(effects);
         }
-        // The review and the group helper are about ADC games only.
+        // The review and the group helper are about Summoner's Rift only.
         if !mode.abyss() {
             self.note_suggestion();
         }
@@ -451,7 +454,7 @@ impl Runner {
         let now = SystemTime::now()
             .duration_since(SystemTime::UNIX_EPOCH)
             .map_or(0, |d| d.as_secs());
-        let Some(review) = Review::of(game, &self.settings.role, champion, followed, now) else {
+        let Some(review) = Review::of(game, session.role().name, champion, followed, now) else {
             return;
         };
         self.book.add(review);
@@ -816,20 +819,24 @@ impl Runner {
             .collect();
         let book = cache.items().unwrap_or_default();
         let book = Arc::new(book);
-        self.lookup = Some(Lookup::new(
+        let mut lookup = Lookup::new(
             catalog.clone(),
             book.clone(),
             traits.clone(),
             self.key.is_some(),
-        ));
+        );
+        lookup.set_role(&self.settings.role);
+        self.lookup = Some(lookup);
         self.catalog = Some(catalog.clone());
-        self.session = Some(Session::new(
+        let mut session = Session::new(
             self.settings.live,
             catalog.clone(),
             book.clone(),
             traits.clone(),
             self.key.is_some(),
-        ));
+        );
+        session.set_usual_role(&self.settings.role);
+        self.session = Some(session);
         self.assets = Some(cache);
         let mut engine = Engine::new(
             self.settings.clone(),
@@ -921,8 +928,10 @@ impl Runner {
     fn tell_engine(&mut self, now: Duration) {
         if let Some(lookup) = &mut self.lookup {
             lookup.set_ai(self.key.is_some());
+            lookup.set_role(&self.settings.role);
         }
         if let Some(session) = &mut self.session {
+            session.set_usual_role(&self.settings.role);
             session.set_switches(self.settings.live, self.key.is_some());
             let effects = session.advance();
             self.perform_live(effects);

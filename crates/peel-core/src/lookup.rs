@@ -9,7 +9,7 @@ use crate::{
     catalog::Catalog,
     engine::matchups_query,
     live::{items::ItemBook, plan, ItemIcon},
-    role::ADC,
+    role::{Role, ADC, SUPPORT},
     runes::SHARDS,
     stats::{self, Data, Facts, Query, Row, ENOUGH_GAMES},
     traits::Traits,
@@ -43,7 +43,7 @@ pub struct Matchup {
 #[derive(Debug, Clone, Serialize)]
 pub struct LookupView {
     pub champion: Champ,
-    /// "adc" or "support".
+    /// "adc", "support", "mid", "top" or "jungle". In a lane of one, `enemy_adc` is the opponent.
     pub position: String,
     pub patch: String,
     pub enemy_adc: Option<u32>,
@@ -87,6 +87,8 @@ pub struct Lookup {
     version: u64,
     current: Option<Current>,
     stale: bool,
+    /// The usual position: a lane of one is looked up as such.
+    role: &'static Role,
 }
 
 impl Lookup {
@@ -100,7 +102,12 @@ impl Lookup {
             version: 0,
             current: None,
             stale: false,
+            role: &ADC,
         }
+    }
+
+    pub fn set_role(&mut self, usual: &str) {
+        self.role = Role::of(None, usual);
     }
 
     pub fn set_ai(&mut self, has_ai: bool) {
@@ -121,8 +128,10 @@ impl Lookup {
         };
         let name = champion.name.clone();
         let support = self.traits.get(&name).is_some_and(|t| t.support && !t.adc);
-        let position = if support {
-            ADC.partner_stats_position
+        let position = if !self.role.duo() {
+            self.role.stats_position
+        } else if support {
+            SUPPORT.stats_position
         } else {
             ADC.stats_position
         };
@@ -246,7 +255,7 @@ impl Lookup {
         let request = current.request;
         let champion = self.champ(request.champion);
         let loading = current.queries.iter().any(|q| !self.facts.has(q));
-        let support = current.position == ADC.partner_stats_position;
+        let support = current.position == SUPPORT.stats_position;
         // Only the same position has numbers: the other one is judged by what it does.
         let (opponent, other) = if support {
             (request.enemy_support, request.enemy_adc)
@@ -381,13 +390,18 @@ impl Lookup {
         let name = |id| self.name(id).unwrap_or("unknown");
         let mut context = format!(
             "Patch {}. The player is looking up a matchup, not in champion select.\n\
-             Champion: {} ({}).\nEnemy bot lane: {} and {}.\n",
-            view.patch,
-            view.champion.name,
-            view.position,
-            name(view.enemy_adc),
-            name(view.enemy_support),
+             Champion: {} ({}).\n",
+            view.patch, view.champion.name, view.position,
         );
+        if self.role.duo() {
+            context.push_str(&format!(
+                "Enemy bot lane: {} and {}.\n",
+                name(view.enemy_adc),
+                name(view.enemy_support),
+            ));
+        } else {
+            context.push_str(&format!("Enemy opponent: {}.\n", name(view.enemy_adc)));
+        }
         match &view.matchup {
             Some(m) => context.push_str(&format!(
                 "{} wins {:.0}% of {} games against {}.\n",

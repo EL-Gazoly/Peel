@@ -119,8 +119,17 @@ fn improve(game: &Game, team_kills: u32, items: Option<(u32, u32)>) -> String {
         );
     }
     let farm = f64::from(me.creeps) / minutes;
-    if minutes >= 10.0 && farm < 6.0 {
-        return format!("Farm more: {farm:.1} minions a minute. Aim for 7.");
+    // A support does not farm, and a jungler's camps count for less than waves.
+    let enough = match me.position.as_deref() {
+        Some("utility") => 0.0,
+        Some("jungle") => 5.0,
+        _ => 6.0,
+    };
+    if minutes >= 10.0 && farm < enough {
+        return format!(
+            "Farm more: {farm:.1} minions a minute. Aim for {:.0}.",
+            enough + 1.0
+        );
     }
     let share = f64::from(me.kills + me.assists) / f64::from(team_kills.max(1));
     if team_kills >= 10 && share < 0.4 {
