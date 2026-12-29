@@ -158,3 +158,12 @@ the in-game reminders are untested against League. Owner check 15. No paid reque
 
 **Note:** personal win rates count every role; outside the ADC they say so. The layout tests ran on the
 cached Chromium 1260 (`CHROMIUM=<path> npm run test:layout`).
+
+## Builds and runes, stage 1: threats judged from the game (2026-12-29)
+
+**Done:** in the game, damage threats are enemies who are ahead, by what they bought (Data Dragon tags), then by
+what the champion usually deals. Rakan without damage items calls for nothing; a fed Tristana brings the armour
+item. Champion select suggests Exhaust in words when someone dives and the statistics list it.
+
+**Not verified:** no real game. Nobody is ahead in champion select, so Exhaust goes by who can reach you, not by
+a fed carry.

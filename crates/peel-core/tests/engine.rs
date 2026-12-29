@@ -764,3 +764,30 @@ fn correcting_the_lane_does_not_pay_for_the_build_again() {
     let rest = serve_matchup(&mut e, effects);
     assert!(build_ask(&rest).is_none());
 }
+
+#[test]
+fn exhaust_is_suggested_against_someone_who_dives_when_the_statistics_list_it() {
+    let note = |theirs: &[u32], spells: &[[u32; 2]]| {
+        let mut e = engine(false, true);
+        let mut d = draft(JINX, LULU, theirs);
+        d.mine[0].locked = true;
+        d.phase = "FINALIZATION".into();
+        drive(&mut e, &d, at(0));
+        let query = Query::Build {
+            champion: "Jinx".into(),
+            position: "adc".into(),
+        };
+        let pages = spells.iter().map(|&s| build(8008, s, 40_000)).collect();
+        e.on_data(query, Data::Pages(pages), false, at(1));
+        let runes = e.view().runes.unwrap();
+        assert!(runes
+            .spells
+            .iter()
+            .all(|s| s.id == 4 || s.id == spells[0][0].max(spells[0][1])));
+        runes.spell_note
+    };
+    let listed = [[4, 21], [4, 3]];
+    assert!(note(&[ZED, LEONA], &listed).unwrap().contains("Zed"));
+    assert_eq!(note(&[DRAVEN, LEONA], &listed), None, "nobody dives");
+    assert_eq!(note(&[ZED, LEONA], &[[4, 21]]), None, "not listed");
+}

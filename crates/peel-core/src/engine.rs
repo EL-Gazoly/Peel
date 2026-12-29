@@ -40,7 +40,7 @@ const POOL_LOOKUPS: usize = 10;
 /// On the Howling Abyss champions are swapped from the bench: wait this long
 /// before writing runes, so that a swap is not followed by two writes.
 const SETTLE: Duration = Duration::from_secs(3);
-/// Never offered in Mayhem.
+/// Never offered in Mayhem, nor suggested on the Howling Abyss.
 const EXHAUST: u32 = 3;
 /// Items shown in the build order.
 const SHOWN_ITEMS: usize = 6;
@@ -1062,6 +1062,19 @@ Items you may use: {}.
         })
     }
 
+    /// Exhaust against someone who can reach you, if the champion's statistics list it.
+    fn spell_note(&self, shown: [u32; 2]) -> Option<String> {
+        if self.mode.abyss() || self.role() == &JUNGLE || shown.contains(&EXHAUST) {
+            return None;
+        }
+        let threats = self.draft_threats();
+        let who = threats.diver.or(threats.magic)?;
+        let listed = |p: &BuildPage| p.spells.contains(&EXHAUST);
+        self.allowed_pages().iter().any(listed).then(|| {
+            format!("Consider Exhaust: {who} can reach you, and it cuts the damage they deal.")
+        })
+    }
+
     fn describe_draft(&self) -> String {
         let Some(draft) = &self.draft else {
             return String::new();
@@ -1869,6 +1882,7 @@ impl Engine {
                     let against = against.filter(|_| matchup)?;
                     Some(format!("The page most played against {against}."))
                 }),
+            spell_note: self.spell_note(spells),
             games: if from_ai { data.games } else { base.games },
             frozen: self.runes.frozen,
             applied,

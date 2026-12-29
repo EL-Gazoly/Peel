@@ -168,6 +168,23 @@ impl ItemBook {
         })
     }
 
+    /// Gold spent on physical and on magic damage. An item that gives both counts for both.
+    pub fn damage(&self, ids: &[u32]) -> (u32, u32) {
+        let spent = |counts: &dyn Fn(&Item) -> bool| {
+            ids.iter()
+                .filter_map(|&id| self.get(id))
+                .filter(|i| counts(i))
+                .map(|i| i.total)
+                .sum()
+        };
+        // Enchanter items carry ability power too, but restore mana rather than add to it.
+        let enchanter = |i: &Item| i.has_tag("ManaRegen") && !i.has_tag("Mana");
+        (
+            spent(&|i| i.has_tag("Damage") || i.has_tag("CriticalStrike")),
+            spent(&|i| i.has_tag("SpellDamage") && !enchanter(i)),
+        )
+    }
+
     /// What the listed items cost to buy.
     pub fn value(&self, ids: &[u32]) -> u32 {
         ids.iter()

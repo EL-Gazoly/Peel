@@ -100,3 +100,8 @@ Every stage adds the gaps it finds here, before fixing them.
 | 93 | A settings file from before the other roles | Load it as before (`tests/roles.rs`) |
 | 94 | A support item's quest upgrade appears in the statistics | Never suggest it; start with World Atlas (`tests/opgg.rs`) |
 | 95 | A personal win rate outside the ADC | Say it counts all roles (`tests/roles.rs`) |
+| 96 | An engage support (Rakan) reaches you but has bought no damage, ahead or not | Change nothing for them (`tests/live_order.rs`, `tests/live_session.rs`) |
+| 97 | A physical carry who does not dive (Tristana) is ahead | Answer with the armour item, over Claude's order too (`tests/live_session.rs`) |
+| 98 | A champion deals mixed damage | Go by what they bought; until that says, change nothing (`tests/live_session.rs`) |
+| 99 | The draft warned of someone who is not ahead in the game | In the game only those ahead count as damage threats (`tests/live_session.rs`) |
+| 100 | Someone can reach you and Exhaust is listed for your champion | Suggest it in words; Apply never sets it (`tests/engine.rs`) |

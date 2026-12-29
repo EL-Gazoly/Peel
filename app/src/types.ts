@@ -37,6 +37,7 @@ export type Runes = {
   primary_rows: Icon[][];
   secondary_rows: Icon[][];
   reason: string | null;
+  spell_note: string | null;
   games: number;
   frozen: boolean;
   applied: boolean;

@@ -187,6 +187,12 @@ fn the_enemy_team_shapes_the_order_before_a_blow_is_struck() {
     assert_eq!(team(&["Ornn"]).healer, None, "a tank, not a healer");
     assert_eq!(team(&["Zed", "Vi"]).diver.as_deref(), Some("Zed"));
     assert_eq!(team(&["Caitlyn", "Lux"]), Threats::default());
+    assert_eq!(
+        team(&["Rakan"]),
+        Threats::default(),
+        "an engage support brings no burst"
+    );
+    assert_eq!(team(&["Ahri"]).magic.as_deref(), Some("Ahri"));
 }
 
 #[test]
@@ -226,4 +232,40 @@ fn armour_penetration_is_not_forced_on_a_build_without_it() {
         &[],
     );
     assert!(!ids(&build).contains(&3036));
+}
+
+#[test]
+fn a_fed_physical_carry_brings_armour_once() {
+    let carry = Threats {
+        physical: Some("Tristana".into()),
+        ..Threats::default()
+    };
+    let build = run(&[], 0.0, carry.clone());
+    let step = build.steps.iter().find(|s| s.id == 3026).unwrap();
+    assert!(step.reason.as_ref().unwrap().contains("Tristana"));
+    let both = Threats {
+        diver: Some("Zed".into()),
+        ..carry
+    };
+    let build = run(&[], 0.0, both);
+    let why: Vec<_> = build
+        .steps
+        .iter()
+        .filter_map(|s| s.reason.as_ref())
+        .collect();
+    assert_eq!(why.len(), 1, "one item answers both");
+    assert!(why[0].contains("Zed"));
+}
+
+#[test]
+fn what_an_enemy_bought_says_what_damage_they_deal() {
+    let book = book();
+    assert_eq!(book.damage(&[6672, 1038]), (4300, 0));
+    assert_eq!(book.damage(&[6655]), (0, 2750));
+    assert_eq!(book.damage(&[3085]), (2650, 0), "attack speed and crit");
+    assert_eq!(
+        book.damage(&[3107, 2065, 1001]),
+        (0, 0),
+        "a healer's items are not for damage"
+    );
 }

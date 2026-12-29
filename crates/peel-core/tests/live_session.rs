@@ -5,7 +5,7 @@ mod live;
 use std::sync::Arc;
 
 use common::*;
-use live::{game, give, parsed, score, ME, THEIR_ADC};
+use live::{game, give, parsed, score, ME, THEIR_ADC, THEIR_SUPPORT};
 use peel_core::{
     lane::Correction,
     live::{abilities::parse, items::ItemBook, Effect, Session},
@@ -410,4 +410,111 @@ fn the_coachs_goal_needs_the_review_switch_and_stays_off_the_abyss() {
     assert!(said(true, false));
     assert!(!said(false, false));
     assert!(!said(true, true));
+}
+
+/// Puts `key` in an enemy's place with a score and items, and reads the build's reasons.
+fn reasons_against(
+    index: usize,
+    key: &str,
+    kills: u32,
+    items: &[u32],
+    chosen: &[(u32, String)],
+) -> Vec<(u32, String)> {
+    let mut session = session(ALL, false);
+    let mut g = game(900.0);
+    // Nobody else in the enemy team calls for anything.
+    for (i, calm) in [(5, "Darius"), (6, "Nidalee"), (7, "Orianna")] {
+        rename(&mut g, i, calm);
+    }
+    rename(&mut g, index, key);
+    score(&mut g, index, kills, 0, 0);
+    give(&mut g, index, items);
+    session.on_feed(Some(parsed(&g)));
+    serve(&mut session);
+    session.set_chosen(JINX, chosen.to_vec());
+    let steps = session.view().unwrap().items.unwrap().steps;
+    steps
+        .into_iter()
+        // Boots carry a note of their own about the quest slot.
+        .filter(|s| s.item.id != 3006)
+        .filter_map(|s| Some((s.item.id, s.reason?)))
+        .collect()
+}
+
+fn rename(g: &mut serde_json::Value, index: usize, key: &str) {
+    g["allPlayers"][index]["championName"] = json!(key);
+    g["allPlayers"][index]["rawChampionName"] = json!(format!("game_character_displayname_{key}"));
+}
+
+#[test]
+fn an_engage_support_on_no_damage_calls_for_nothing() {
+    for (kills, items) in [
+        (0, &[][..]),
+        (0, &[3107]),
+        (3, &[3107]),
+        (3, &[3107, 2065]),
+        (4, &[3145]),
+    ] {
+        assert_eq!(
+            reasons_against(THEIR_SUPPORT, "Rakan", kills, items, &[]),
+            [],
+            "{kills} kills with {items:?}"
+        );
+    }
+    // The same champion who did buy damage is another matter.
+    let built = reasons_against(THEIR_SUPPORT, "Rakan", 5, &[6655], &[]);
+    assert!(built.iter().any(|(id, _)| *id == 3156));
+}
+
+#[test]
+fn a_fed_physical_carry_is_answered() {
+    let is_answer = |reasons: Vec<(u32, String)>| {
+        reasons
+            .iter()
+            .any(|(id, why)| *id == 3026 && why.contains("Tristana"))
+    };
+    let against = |kills, chosen: &[(u32, String)]| {
+        reasons_against(THEIR_ADC, "Tristana", kills, &[6672, 3031], chosen)
+    };
+    assert!(is_answer(against(7, &[])));
+    let chosen = [(6672, String::new()), (3006, String::new())];
+    assert!(is_answer(against(7, &chosen)), "over Claude's order too");
+    assert_eq!(against(0, &[]), [], "not ahead: the usual build");
+}
+
+#[test]
+fn purchases_decide_what_a_mixed_champion_deals() {
+    let ids = |items: &[u32]| -> Vec<u32> {
+        reasons_against(THEIR_ADC, "Kaisa", 6, items, &[])
+            .into_iter()
+            .map(|(id, _)| id)
+            .collect()
+    };
+    assert_eq!(ids(&[6655]), [3156]);
+    assert_eq!(ids(&[6672]), [3026]);
+    assert_eq!(ids(&[1001]), [0; 0], "nothing bought says which");
+}
+
+#[test]
+fn a_tank_ahead_without_damage_is_no_burst_threat() {
+    let ids: Vec<u32> = reasons_against(5, "Malphite", 5, &[1029], &[])
+        .into_iter()
+        .map(|(id, _)| id)
+        .collect();
+    assert!(!ids.contains(&3156) && !ids.contains(&3026));
+}
+
+#[test]
+fn a_fed_enemy_comes_before_one_the_draft_warned_of() {
+    let reasons = reasons_against(THEIR_ADC, "Tristana", 7, &[6672], &[]);
+    assert!(reasons.iter().all(|(_, why)| !why.contains("Ahri")));
+    // Ahri is in the usual enemy team here, and has done nothing.
+    let mut session = session(ALL, false);
+    session.on_feed(Some(parsed(&game(900.0))));
+    serve(&mut session);
+    let steps = session.view().unwrap().items.unwrap().steps;
+    assert!(
+        steps.iter().all(|s| s.item.id != 3156),
+        "judged from the game"
+    );
 }

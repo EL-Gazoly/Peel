@@ -102,6 +102,8 @@ pub struct Threats {
     pub control: Option<String>,
     /// Fed, and reaches the back line.
     pub diver: Option<String>,
+    /// Fed, and deals physical damage from where they stand.
+    pub physical: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -158,10 +160,14 @@ pub fn team_threats(traits: &Traits, enemies: &[String]) -> Threats {
         healer: first(&|t| t.style == Style::Sustain && t.front < 3),
         armoured: first(&|t| t.front == 3).filter(|_| tanks >= 2),
         // One defensive item from the draft is enough.
-        // A tank that reaches you is no burst threat.
-        magic: first(&|t| t.dive >= 2 && t.magic == 2 && t.front < 2).filter(|_| diver.is_none()),
+        // A tank or an engage support that reaches you is no burst threat.
+        magic: first(&|t| {
+            t.dive >= 2 && t.magic == 2 && t.front < 2 && !(t.support && t.engage == 3)
+        })
+        .filter(|_| diver.is_none()),
         diver,
         control: None,
+        physical: None,
     }
 }
 
@@ -314,8 +320,11 @@ fn adjust(
             }
         }
     }
+    // The same item answers both.
+    let carry = threats.physical.clone().filter(|_| threats.diver.is_none());
     for (who, id, why) in [
         (&threats.diver, anti_dive, "can reach you."),
+        (&carry, anti_dive, "is ahead and deals physical damage."),
         (&threats.control, cleanse, "holds you down: this breaks it."),
         (&threats.magic, anti_magic, "can burst you with magic."),
     ] {

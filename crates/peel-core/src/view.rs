@@ -153,6 +153,8 @@ pub struct RunesView {
     pub secondary_rows: Vec<Vec<Icon>>,
     pub source: String,
     pub reason: Option<String>,
+    /// A summoner spell worth thinking about; Apply does not set it.
+    pub spell_note: Option<String>,
     pub games: u32,
     pub frozen: bool,
     pub applied: bool,

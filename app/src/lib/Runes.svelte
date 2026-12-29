@@ -88,6 +88,7 @@
       {/if}
       {#if changed.length}<p>Changed for this game, glowing white: {changed.map((i) => i.name).join(", ")}.</p>{/if}
       {#if runes.reason}<p>{runes.reason}</p>{/if}
+      {#if runes.spell_note}<p>{runes.spell_note}</p>{/if}
       <p class={["caption", { low: fresh.low }]}>
         {runes.source === "ai" ? "Claude's page" : runes.source === "matchup" ? "Matchup page" : "Most played page"} for {runes.champion.name}{runes.frozen
           ? ""

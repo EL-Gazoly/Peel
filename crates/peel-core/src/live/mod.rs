@@ -10,6 +10,7 @@ pub mod plan;
 pub mod whereabouts;
 
 use std::{
+    cmp::Ordering,
     collections::{HashMap, HashSet},
     sync::Arc,
 };
@@ -626,22 +627,28 @@ impl Session {
             return Threats::default();
         }
         let fed = self.watcher.fed(game, &self.book, &self.traits);
+        // By the English name: the traits and the reasons both use it.
+        let english = |p: &feed::Player| {
+            self.catalog
+                .by_key(&p.key)
+                .map_or_else(|| p.champion.clone(), |c| c.name.clone())
+        };
         // Claude's order already answers the draft; only the game changes it then.
         let mut threats = if chosen {
             Threats::default()
         } else {
-            // By the English name: the traits and the reasons both use it.
-            self.draft_threats(game.enemies().map(|p| {
-                self.catalog
-                    .by_key(&p.key)
-                    .map_or_else(|| p.champion.clone(), |c| c.name.clone())
-            }))
+            Threats {
+                // Who can hurt you is judged from the game, not from the draft.
+                magic: None,
+                diver: None,
+                ..self.draft_threats(game.enemies().map(english))
+            }
         };
         for enemy in game.enemies() {
-            let Some(t) = self.traits.get(&enemy.key) else {
+            let name = english(enemy);
+            let Some(t) = self.traits.get(&name) else {
                 continue;
             };
-            let name = enemy.champion.clone();
             let armour = enemy
                 .items
                 .iter()
@@ -651,19 +658,33 @@ impl Session {
             if t.front >= 2 && armour >= 2 {
                 threats.armoured.get_or_insert_with(|| name.clone());
             }
-            if fed.iter().any(|f| f.enemy && enemy.names.contains(&f.name)) {
-                if t.magic == 2 {
-                    threats.magic.get_or_insert_with(|| name.clone());
-                }
-                if t.cc == 3 {
-                    threats.control.get_or_insert_with(|| name.clone());
-                }
-                if t.dive >= 2 && t.magic == 0 {
-                    threats.diver.get_or_insert(name);
-                }
+            if !fed.iter().any(|f| f.enemy && enemy.names.contains(&f.name)) {
+                continue;
             }
+            let bought: Vec<u32> = enemy.items.iter().map(|i| i.id).collect();
+            let (physical, magic) = self.book.damage(&bought);
+            let support = enemy
+                .position
+                .as_deref()
+                .map_or(t.support && !t.adc, |p| p == "utility");
+            // Kills alone do not make a support or a tank hit hard: they have to buy for it.
+            let harmless = (support || t.front >= 2) && physical.max(magic) < order::FINISHED;
+            if t.cc == 3 && !(support && harmless) {
+                threats.control.get_or_insert_with(|| name.clone());
+            }
+            if harmless {
+                continue;
+            }
+            // What they bought first, then what the champion usually deals.
+            match physical.cmp(&magic).then(1.cmp(&t.magic)) {
+                Ordering::Less => threats.magic.get_or_insert(name),
+                Ordering::Greater if t.dive >= 2 => threats.diver.get_or_insert(name),
+                Ordering::Greater => threats.physical.get_or_insert(name),
+                // Mixed, and nothing bought says which.
+                Ordering::Equal => continue,
+            };
         }
-        let me = self.traits.get(&game.mine().key);
+        let me = self.traits.get(&english(game.mine()));
         threats.kit = order::Kit::of(self.role(), me);
         threats
     }
