@@ -148,3 +148,13 @@ untested against the real client; `runner.rs` passes the mode on untested. Owner
 
 **Note:** the layout tests were run with the cached Chromium 1260, not Playwright's own build 1243.
 
+## The other four roles (2026-12-29)
+
+**Done:** support, mid, jungle and top are advised as well as ADC
+(`docs/superpowers/specs/2026-12-29-roles-design.md`).
+
+**Not verified:** no real champion select or game in any role. Position strings, the team need wording and
+the in-game reminders are untested against League. Owner check 15. No paid request was made.
+
+**Note:** personal win rates count every role; outside the ADC they say so. The layout tests ran on the
+cached Chromium 1260 (`CHROMIUM=<path> npm run test:layout`).

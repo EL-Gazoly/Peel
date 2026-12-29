@@ -59,7 +59,7 @@ Screens ──commands──► runner                  runner ──► League 
 | `lockfile`, `lcu`, `client` | Find the League client; read game phase, draft and names; write rune page and spells |
 | `draft` | Parse champion select; hidden allies lose their id here |
 | `lane` | Guess which enemies are in the bot lane, with the player's correction |
-| `picks` | Rank grouped ADCs; the group, personal-record and bad-matchup rules |
+| `picks` | Rank the role's grouped champions; the group, personal-record and bad-matchup rules |
 | `support` | Suggest the support's champions |
 | `runes` | Rune page type, validation, what changed, Flash key order |
 | `ai` | Claude requests with a fixed JSON answer shape |
@@ -73,7 +73,7 @@ Screens ──commands──► runner                  runner ──► League 
 | `lookup` | Any matchup on request |
 | `review`, `helper` | After-game review and its file; the group helper |
 | `presence` | When the window appears and whether closing it quits |
-| `settings`, `role` | The settings file; what differs between roles (only ADC exists) |
+| `settings`, `role` | The settings file; what differs between the five roles |
 
 ### `app/src-tauri/src`
 `lib.rs` (commands, the task that opens the strip and window), `window.rs` (window, tray, login item),

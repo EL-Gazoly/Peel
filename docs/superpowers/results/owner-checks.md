@@ -13,7 +13,7 @@ before. Tick what passes. For anything that fails, tell a session the number, wh
 
 **2. First start.**
 - [ ] After a few seconds, Settings offers champion names (it downloads their data first).
-- [ ] Settings: add your three ADC groups, your support's Riot ID (`name#tag`) and champions, your screen size
+- [ ] Settings: add three champion groups for each role you play, your support's Riot ID (`name#tag`) and champions, your screen size
       in inches, and which key Flash is on.
 - [ ] Close the app and open it again: your settings are still there.
 
@@ -32,9 +32,9 @@ Start with a custom game (it has champion select), then a normal draft.
 - [ ] It changes within a second as people ban and pick.
 - [ ] Only champions from your groups are suggested; a banned or picked one drops out.
 - [ ] Your teammates, enemies, "Ask for …", splash art and pictures match the game.
-- [ ] The enemy bot lane is right, or you can correct it. Setting one to the other swaps them.
+- [ ] Your enemy lane is right, or you can correct it. In the bot lane, setting one to the other swaps them.
 - [ ] "Comfort: …" numbers appear for your support. If never, your server's name may be wrong for OP.GG.
-- [ ] If you are not assigned ADC, Peel says so and suggests nothing.
+- [ ] Peel shows the position you were assigned, and follows a position swap.
 - [ ] Leave a lobby: the screen goes back to waiting, with nothing left over.
 
 **5. Runes and spells.**
@@ -114,6 +114,15 @@ and strip open. In Activity Monitor add up "Peel" and its web content processes.
 - [ ] Mayhem shows spells and augments and no runes; no rune page of yours is touched.
 - [ ] In game, with item or fed switches on: the next item is right, augments are listed, no dragon or recall lines.
 - [ ] Neither game appears in your reviews.
+
+## H. The other roles
+
+**15.** Play one champion select, and if you use live help one game, in each role you play.
+- [ ] Support: enemy support named, "Tell your ADC" fits your ADC, the item order starts with World Atlas and
+      never names a quest upgrade.
+- [ ] Mid and top: "Their mid" or "Their top" is right, and the team need line makes sense.
+- [ ] Jungle: the rune page sets Smite; the Early, Ganks and Objectives lines make sense.
+- [ ] In game: the reminders fit the role. Say which are useless or wrong.
 
 ## For a developer setup (optional)
 

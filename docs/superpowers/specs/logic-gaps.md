@@ -11,7 +11,7 @@ Every stage adds the gaps it finds here, before fixing them.
 | 4 | Enemy positions are not labelled in champion select | Guess the bot lane, mark it as a guess, let the player correct it |
 | 5 | Support has already locked | Stop suggesting supports; judge ADCs with that support |
 | 6 | Support profile hidden, not found or no champions | Say so; still suggest the ADC |
-| 7 | Player is not assigned ADC, or the mode is not Summoner's Rift | Stay quiet and say why |
+| 7 | The mode is neither Summoner's Rift nor the Howling Abyss | Stay quiet and say why |
 | 8 | An AI answer arrives for an older draft | Discard it (every request carries a draft version) |
 | 9 | AI names a banned, taken or ungrouped champion, or an invalid rune page | Reject it and keep the data answer |
 | 10 | Champion trade after runes were applied | Recompute and apply once for the new champion |
@@ -55,7 +55,7 @@ Every stage adds the gaps it finds here, before fixing them.
 | 48 | The game client is in another language | Match champions and items by id, never by display name (`tests/live_feed.rs`) |
 | 49 | The League client is closed during the game | Keep reading the game itself (`tests/runner.rs`) |
 | 50 | One look at the feed goes unanswered | Keep what is known (`runner.rs`) |
-| 51 | The player is not the ADC, or the map is not Summoner's Rift, in game | Stay quiet and say why (`tests/live_session.rs`) |
+| 51 | The map is neither Summoner's Rift nor the Howling Abyss, in game | Stay quiet and say why (`tests/live_session.rs`) |
 | 52 | The player buys a different item than suggested | Never suggest one that clashes with it, and do not list more than six (`tests/live_order.rs`) |
 | 53 | A suggested item is owned in a grown or upgraded form (Muramana, upgraded boots) | Count it as owned (`tests/live_items.rs`) |
 | 54 | Health or mana hovers at the recall line | Two thresholds, so the advice does not flicker (`tests/live_alerts.rs`) |
@@ -93,3 +93,10 @@ Every stage adds the gaps it finds here, before fixing them.
 | 86 | ARAM: the player swaps with the bench again and again | Write runes only once the champion has stayed 3 s (`tests/aram.rs`) |
 | 87 | The image cache was made before Peel kept Howling Abyss items | Fetch it again on the same patch (`tests/ddragon.rs`) |
 | 88 | An ARAM or Mayhem game ends | No review, and nothing for the group helper (`tests/aram.rs`; the runner is not tested) |
+| 89 | League assigns no position, or one Peel does not know | Use the usual role from Settings (`tests/roles.rs`) |
+| 90 | Positions are swapped in champion select | Change role at once (`tests/roles.rs`) |
+| 91 | A role has no champion groups | Say which to choose; still show runes and items (`tests/roles.rs`) |
+| 92 | A jungler's rune advice leaves out Smite | Refuse it (`tests/roles.rs`) |
+| 93 | A settings file from before the other roles | Load it as before (`tests/roles.rs`) |
+| 94 | A support item's quest upgrade appears in the statistics | Never suggest it; start with World Atlas (`tests/opgg.rs`) |
+| 95 | A personal win rate outside the ADC | Say it counts all roles (`tests/roles.rs`) |

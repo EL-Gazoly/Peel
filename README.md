@@ -1,6 +1,7 @@
 # Peel
 
-A desktop app for a League of Legends ADC player, on macOS and Windows. It reads champion select and,
+A desktop app for a League of Legends player, on macOS and Windows. It was built for the ADC and their
+support and also advises support, mid, jungle and top. It reads champion select and,
 if you turn it on, the running game, and puts picks, runes, builds and advice on your second screen.
 For personal use by one player. Peel isn't endorsed by Riot Games and doesn't reflect the views or
 opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties.
@@ -19,14 +20,14 @@ Riot Games, and all associated properties are trademarks or registered trademark
 
 | | |
 |---|---|
-| **Pick** | Suggests only ADCs from your three groups (main, secondary, third), with the reason |
-| **Support** | Suggests champions your support already plays, to tell them |
+| **Pick** | Suggests only champions from your three groups for your role (main, secondary, third), with the reason |
+| **Team** | Bot lane: champions your partner already plays, to tell them. Mid, jungle and top: what your team lacks |
 | **Runes and spells** | A full page with icons; apply it with one button or automatically |
 | **Build** | Starting items, item order, skill order, the enemy abilities to watch out for |
 | **Live help** (off until you switch it on) | Item order that follows the game, game plan, fed players, recall advice, objective timers, jungle reminders, a strip over the game |
-| **Look up** | Any champion against any bot lane, outside a game too |
+| **Look up** | Any champion against your lane, outside a game too |
 | **Review** (off until you switch it on) | After a game: what you followed and one thing to improve |
-| **Group helper** | Offers to move an ADC up or down when your own record says so |
+| **Group helper** | Offers to move a champion up or down when your own record says so |
 | **ARAM and ARAM: Mayhem** | Your champion against the bench, the ARAM build, and in Mayhem the augments often taken (no win rates) |
 | **Waits for League** | Starts at login with no window and appears at champion select |
 
@@ -256,6 +257,5 @@ The ordered list of what to check, in plain words:
 
 ## Not built
 
-Spoken alerts (only needed if the strip cannot show over your game), ban suggestions, roles other than ADC,
-and the final logo: three proposals wait for your choice in [`docs/design/`](docs/design/README.md), and the
+Spoken alerts (only needed if the strip cannot show over your game), ban suggestions, and the final logo: three proposals wait for your choice in [`docs/design/`](docs/design/README.md), and the
 app still has a placeholder icon.
