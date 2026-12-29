@@ -708,3 +708,36 @@ fn a_full_list_keeps_what_answers_a_threat() {
     assert!(ids(&build).contains(&3026), "and so does the answer to Zed");
     assert!(build.steps.len() <= 6);
 }
+
+#[test]
+fn a_full_list_never_cuts_what_is_being_built() {
+    let mut data = data();
+    let mut shieldbow = data.slots[0][0].clone();
+    shieldbow.id = 6673;
+    data.slots[1].push(shieldbow);
+    let threats = Threats {
+        healer: Some("Aatrox".into()),
+        diver: Some("Zed".into()),
+        ..Threats::default()
+    };
+    let owned = held(&[6672, 3006, 3085, 3031, 1037, 1018]);
+    let build = plan(&book(), &data, &owned, 0.0, &threats, false, &[]);
+    assert_eq!(build.next.unwrap().id, 6673);
+    assert!(build.notes[0].starts_with("Immortal Shieldbow is next"));
+    assert!(build.steps.len() <= 6);
+}
+
+#[test]
+fn a_full_list_keeps_boots_that_are_still_to_buy() {
+    let chosen: Vec<(u32, String)> = [6672, 3006, 3085, 3031, 3036, 3072]
+        .map(|id| {
+            let why = if id == 6672 || id == 3006 { "" } else { "Why." };
+            (id, why.to_owned())
+        })
+        .to_vec();
+    let owned = held(&[6672, 3139]);
+    let none = Threats::default();
+    let build = plan(&book(), &data(), &owned, 0.0, &none, false, &chosen);
+    assert!(ids(&build).contains(&3006), "boots stay");
+    assert_eq!(build.steps.len(), 5);
+}

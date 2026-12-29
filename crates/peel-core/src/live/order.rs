@@ -684,11 +684,15 @@ pub fn plan(
                 && !steps.iter().any(|s| book.owns(s.id, &[id]))
         })
         .count();
-    // What has a reason against this game goes last.
+    // What is next to buy, boots, and what has a reason against this game go last.
     while steps.len() > slots.saturating_sub(others) {
-        let spare = steps
-            .iter()
-            .rposition(|s| !s.owned && s.reason.is_none())
+        let next = steps.iter().position(|s| !s.owned);
+        let spare = (0..steps.len())
+            .rev()
+            .find(|&i| {
+                let s = &steps[i];
+                !s.owned && s.reason.is_none() && Some(i) != next && !boots(s.id)
+            })
             .or_else(|| steps.iter().rposition(|s| !s.owned));
         let Some(spare) = spare else {
             break;

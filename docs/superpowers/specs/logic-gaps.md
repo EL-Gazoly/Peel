@@ -127,4 +127,4 @@ Every stage adds the gaps it finds here, before fixing them.
 | 120 | A rule wants an item for a job that is already done | It is not added (`tests/live_order.rs`) |
 | 121 | The best part of the next item is almost affordable | Within 300 gold: "Stay for 1,000 gold: Serrated Dirk before Pickaxe". Further away, the next best part is worth the trip (`tests/live_alerts.rs`) |
 | 122 | A preferred part nobody has confirmed | It is left out of `data/components.csv`; the general rule applies |
-| 123 | The list is full and an item is added for a threat | The last item with no reason attached is cut first (`tests/live_order.rs`) |
+| 123 | The list is full and an item is added for a threat | The last item with no reason attached is cut first, never the next to buy or boots while another can go (`tests/live_order.rs`) |
