@@ -117,8 +117,15 @@ It sets the style for champion select, the game screen, settings, lookup and rev
   16 px radius.
 - Fixed meanings: enemy red `#fb7185`, your support teal `#5eead4` with a dashed border while not picked,
   runes and spells changed for this game glow white.
-- Two colours per champion, OKLCH hues. Main (name, verdict, your slot, headings, Apply) at
+- Two colours, OKLCH hues. Main (name, verdict, your slot, headings, Apply) at
   `oklch(.82 .16 h)`; second (runes, skill keys, end of the Apply gradient) at `oklch(.82 .14 h)`.
+- They come from the splash art of the skin worn (changed 2026-12-29), in the window and on the strip.
+  The panels, the strip and the backing behind bare text take the first hue at their navy lightness and
+  strength. Only hues are read, so contrast holds: the tests check all 360.
+- The table below stands while the art loads, when it has hardly any colour, and for the default skin.
+  A champion with no row has its default art read. A chroma takes its parent skin's art.
+- Approaches: read the hues in Rust from the cached art (picked); read them in the webview on a canvas
+  (needs cross-origin setup and a second decode); a hand-written table per skin (too many skins).
 
 | Champion | Main hue | Second hue |
 |---|---|---|
