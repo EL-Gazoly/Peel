@@ -113,3 +113,8 @@ Every stage adds the gaps it finds here, before fixing them.
 | 106 | The best players' games are few, or all on other opponents | Show the count and "Any opponent"; under 30 games show nothing (`tests/engine.rs`) |
 | 107 | One of the best players' match lists fails | Count the others; no game at all is no data (`tests/opgg.rs`) |
 | 108 | A match list carries player names and match ids | Only counts leave the reader; nothing else is kept or cached (`tests/opgg.rs`) |
+| 109 | A site forbids a page, or its rules cannot be read | The page is never asked for; no rules at all is a yes (`tests/sites.rs`) |
+| 110 | A site refuses, asks for a login or shows a bot check | It is left alone for the rest of the session; the other sources answer (`tests/sites.rs`) |
+| 111 | A page is about another champion, role or patch, or its layout changed | It is not used (`tests/sites.rs`) |
+| 112 | A site counts boots or the support quest item in the core | Its lists are shifted so that places match (`tests/live_order.rs`) |
+| 113 | Two sources disagree on an item | The largest sample gives the number; one two points or more away is shown with its games (`tests/live_order.rs`) |

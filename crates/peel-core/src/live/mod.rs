@@ -25,6 +25,7 @@ use crate::{
     mode::{Mode, ARAM_POSITION},
     role::{Role, ADC},
     settings::Switches,
+    sites,
     stats::{self, Data, Facts, Query},
     traits::Traits,
     view::{Champ, Slot},
@@ -510,9 +511,15 @@ impl Session {
                 position: role.stats_position.into(),
             }
         });
+        let sites = if switches.items && !self.mode().abyss() {
+            sites::queries(&self.catalog, matchup.me, role.stats_position)
+        } else {
+            Vec::new()
+        };
         for query in [shares, items, first, lane.clone(), augments]
             .into_iter()
             .flatten()
+            .chain(sites)
         {
             if self.requested.insert(query.clone()) {
                 effects.push(Effect::Fetch(query));
@@ -805,7 +812,11 @@ impl Session {
                 let listed = self.facts.choices(&query);
                 order::first_item(&self.book, listed, data, &build.steps, opponent)
             });
-            let later = order::options(&self.book, data, &build.steps, &held);
+            let sites = self
+                .name(Some(matchup.me))
+                .map(|me| self.facts.sites(me, self.role().stats_position))
+                .unwrap_or_default();
+            let later = order::options(&self.book, data, &sites, &build.steps, &held);
             first.into_iter().chain(later).collect()
         };
         let starting = self

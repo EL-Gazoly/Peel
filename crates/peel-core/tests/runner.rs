@@ -100,6 +100,7 @@ async fn champion_select_to_applied_runes() {
     let config = Config {
         data_dir: dir.clone(),
         opgg_url: internet.url.clone(),
+        sites: vec![],
         ddragon_url: internet.url.clone(),
         anthropic_url: None,
         live_url: "http://127.0.0.1:1".into(),
@@ -181,6 +182,7 @@ fn config(dir: &std::path::Path, internet: &Server, league: &Server, feed: &Serv
     Config {
         data_dir: dir.to_owned(),
         opgg_url: internet.url.clone(),
+        sites: vec![],
         ddragon_url: internet.url.clone(),
         anthropic_url: None,
         league: LeagueSource::Fixed {

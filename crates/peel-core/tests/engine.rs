@@ -9,7 +9,7 @@ use peel_core::{
     live::{abilities, items::ItemBook},
     mode::Mode,
     settings::Settings,
-    stats::{BuildPage, Choice, Data, ItemBuild, Query, TopBuilds},
+    stats::{BuildPage, Choice, Data, ItemBuild, Query, SiteBuild, SitePage, TopBuilds},
     traits::Traits,
 };
 
@@ -902,4 +902,76 @@ fn serve_items(e: &mut Engine) {
         ..ItemBuild::default()
     };
     e.on_data(query, Data::Items(build), false, at(1));
+}
+
+#[test]
+fn other_sites_are_asked_for_once_the_pick_is_locked_and_their_page_is_compared() {
+    let mut e = engine(false, true);
+    let mut early = final_draft(JINX);
+    early.mine[0].locked = false;
+    let site = |q: &Query| matches!(q, Query::SiteBuild { .. });
+    let asked = |effects: Vec<Effect>| -> Vec<Query> {
+        effects
+            .into_iter()
+            .filter_map(|e| match e {
+                Effect::Fetch(q) if site(&q) => Some(q),
+                _ => None,
+            })
+            .collect()
+    };
+    assert!(asked(e.on_draft(Some(early), at(0))).is_empty());
+    let queries = asked(e.on_draft(Some(final_draft(JINX)), at(1)));
+    assert_eq!(queries.len(), 2);
+    let Query::SiteBuild { wanted, .. } = &queries[0] else {
+        unreachable!()
+    };
+    assert_eq!(
+        (
+            wanted.key.as_str(),
+            wanted.champion_id,
+            wanted.patch.as_str()
+        ),
+        ("jinx", JINX, "16.24")
+    );
+    serve_items(&mut e);
+    let query = Query::Build {
+        champion: "Jinx".into(),
+        position: "adc".into(),
+    };
+    e.on_data(
+        query,
+        Data::Pages(vec![build(8008, [4, 21], 40_000)]),
+        false,
+        at(2),
+    );
+    let page = SitePage {
+        trees: [8000, 8300],
+        // Sorted, as the site lists them.
+        runes: vec![8009, 8017, 8021, 8313, 8321, 9103],
+        shards: [5005, 5008, 5011],
+        spells: [4, 21],
+        games: 97_000,
+        wins: 49_000,
+    };
+    let data = SiteBuild {
+        page: Some(page),
+        core: vec![6672, 3006, 3085],
+        lists: vec![],
+    };
+    e.on_data(queries[0].clone(), Data::Site(data), false, at(3));
+    let shown: Vec<_> = e
+        .view()
+        .runes
+        .unwrap()
+        .candidates
+        .into_iter()
+        .map(|c| (c.keystone.id, c.label))
+        .collect();
+    assert_eq!(
+        shown,
+        [
+            (8008, "Most played overall".to_owned()),
+            (8021, "Recommended by U.GG".to_owned()),
+        ]
+    );
 }

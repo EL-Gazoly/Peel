@@ -141,6 +141,7 @@ fn start(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     let config = Config {
         data_dir: app.path().app_data_dir()?,
         opgg_url: opgg::URL.into(),
+        sites: peel_core::sites::public(),
         ddragon_url: ddragon::URL.into(),
         anthropic_url: None,
         league: LeagueSource::Lockfile(default_lockfile_path()),

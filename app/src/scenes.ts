@@ -56,8 +56,8 @@ const seat = (champion: Champ | null, role: string, extra: Partial<Seat> = {}): 
 });
 const bought = (id: number, name: string, cost: number) => ({ id, name, image: `item/${id}`, cost });
 
-const option = (id: number, name: string, cost: number, win_rate: number | null, pick_rate: number | null, games: number, when: string | null, here = false) => ({
-  item: bought(id, name, cost), win_rate, pick_rate, games, here, when,
+const option = (id: number, name: string, cost: number, win_rate: number | null, pick_rate: number | null, games: number, when: string | null, here = false, source = "OP.GG", notes: string[] = []) => ({
+  item: bought(id, name, cost), win_rate, pick_rate, games, here, when, source, notes,
 });
 const share = (id: number, name: string, share: number) => ({ icon: { id, name, image: `item/${id}`, changed: false }, share });
 // The widest case: four options, long names, and an answer the statistics do not list.
@@ -67,15 +67,15 @@ const slots = [
     option(2523, "Hexoptics C44", 2800, 53, 68, 10461, "Most played in this matchup, wins this matchup most."),
   ] },
   { label: "Fourth item", options: [
-    option(3036, "Lord Dominik's Regards", 3300, 62, 47, 40898, "Ornn brings armour.", true),
+    option(3036, "Lord Dominik's Regards", 3300, 62, 47, 49635, "Ornn brings armour.", true, "U.GG", ["Skill Capped: 55% won, 30,274 games"]),
     option(3031, "Infinity Edge", 3500, 57, 23, 19941, null),
-    option(3033, "Mortal Reminder", 3000, 58, 13, 11757, "Against healing."),
+    option(3033, "Mortal Reminder", 3000, 58, 13, 14195, "Against healing.", false, "U.GG", ["OP.GG: 55% won, 11,757 games", "Picked by hand on Skill Capped"]),
   ] },
   { label: "Fifth item", options: [
     option(3026, "Guardian Angel", 3200, null, null, 0, "Zed can reach you.", true),
     option(3072, "Bloodthirster", 3400, 59, 26, 8967, "To heal in long fights."),
     option(3139, "Mercurial Scimitar", 3200, 60, 9, 2948, "Against heavy crowd control."),
-    option(6673, "Immortal Shieldbow", 3000, 57, 6, 1904, null),
+    option(6673, "Immortal Shieldbow", 3000, 57, null, 1904, null, false, "Skill Capped"),
   ] },
 ];
 
@@ -143,6 +143,8 @@ const select: View = {
         other: ["Cut Down", "Triple Tonic", "Cash Back"], numbers: "49% won, 1,209 games against Caitlyn", here: false },
       { label: "Wins this matchup most", keystone: rune(8008, "Lethal Tempo"), secondary_tree: rune(8300, "Inspiration"),
         other: [], numbers: "56% won, 301 games against Caitlyn", here: true },
+      { label: "Recommended by U.GG", keystone: rune(9923, "Hail of Blades"), secondary_tree: rune(8300, "Inspiration"),
+        other: ["Hail of Blades"], numbers: "51% won, 97,223 games against everyone", here: false },
     ],
     games: 42642,
     frozen: true,

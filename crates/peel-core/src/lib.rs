@@ -19,6 +19,7 @@ pub mod role;
 pub mod runes;
 pub mod runner;
 pub mod settings;
+pub mod sites;
 pub mod stats;
 pub mod support;
 pub mod traits;
@@ -47,9 +48,13 @@ pub fn write_atomic(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()>
 
 /// For the public internet services. The League client has its own (`lcu`).
 pub fn https_client(timeout: std::time::Duration) -> reqwest::Client {
+    https_builder(timeout)
+        .build()
+        .expect("the TLS backend is built in")
+}
+
+fn https_builder(timeout: std::time::Duration) -> reqwest::ClientBuilder {
     reqwest::Client::builder()
         .timeout(timeout)
         .user_agent(concat!("Peel/", env!("CARGO_PKG_VERSION")))
-        .build()
-        .expect("the TLS backend is built in")
 }

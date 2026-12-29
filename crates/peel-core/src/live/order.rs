@@ -5,8 +5,9 @@ use crate::{
         feed,
         items::{ItemBook, ARMOUR_PENETRATION},
     },
+    opgg::QUEST_UPGRADES,
     role::{Role, ADC, SUPPORT},
-    stats::{cautious, percent, Choice, ItemBuild, ENOUGH_GAMES},
+    stats::{cautious, percent, Choice, ItemBuild, SiteBuild, ENOUGH_GAMES},
     traits::{Style, Traits},
     view::{Item, Slot, SlotOption},
 };
@@ -207,7 +208,7 @@ fn purpose(book: &ItemBook, id: u32) -> Option<&'static str> {
 fn option(
     book: &ItemBook,
     id: u32,
-    known: Option<&Choice>,
+    known: Option<(&str, &Choice)>,
     here: bool,
     when: Option<String>,
 ) -> Option<SlotOption> {
@@ -219,9 +220,13 @@ fn option(
             image: format!("item/{id}"),
             cost: item.total,
         },
-        win_rate: known.map(|c| percent(c.wins, c.games)),
-        pick_rate: known.map(|c| (c.picked * 100.0).round() as u32),
-        games: known.map_or(0, |c| c.games),
+        win_rate: known.map(|(_, c)| percent(c.wins, c.games)),
+        pick_rate: known
+            .filter(|(_, c)| c.picked > 0.0)
+            .map(|(_, c)| (c.picked * 100.0).round() as u32),
+        games: known.map_or(0, |(_, c)| c.games),
+        source: known.map_or_else(String::new, |(source, _)| source.to_owned()),
+        notes: Vec::new(),
         here,
         when,
     })
@@ -231,14 +236,18 @@ fn option(
 pub const OVERALL: &str = "Most played overall";
 pub const PLAYED: &str = "Most played in this matchup";
 pub const WINS: &str = "Wins this matchup most";
+pub const RECOMMENDED: &str = "Recommended by U.GG";
 
 /// "Most played overall, wins this matchup most".
 pub fn labels(all: &[&str]) -> String {
-    let joined = all.join(", ").to_lowercase();
-    let mut letters = joined.chars();
-    letters.next().map_or_else(String::new, |first| {
-        first.to_uppercase().chain(letters).collect()
-    })
+    let joined = all.join(", ");
+    [OVERALL, PLAYED, WINS, RECOMMENDED]
+        .iter()
+        .fold(joined, |text, label| {
+            let (first, rest) = label.split_at(1);
+            let inside = format!(", {}{rest}", first.to_lowercase());
+            text.replace(&format!(", {label}"), &inside)
+        })
 }
 
 /// The first item until it is bought: the usual one, the one most played against this
@@ -288,7 +297,7 @@ pub fn first_item(
             } else {
                 Some(format!("{}.", self::labels(&labels)))
             };
-            let known = trusted.iter().find(|c| c.id == id).copied();
+            let known = trusted.iter().find(|c| c.id == id).map(|&c| (OPGG, c));
             option(book, id, known, id == here.id, when)
         })
         .collect();
@@ -300,17 +309,42 @@ pub fn first_item(
 
 /// Options shown for one slot.
 const SHOWN_OPTIONS: usize = 4;
+const OPGG: &str = "OP.GG";
+/// Win rates this many points apart are a disagreement worth showing.
+const APART: u32 = 2;
+
+/// A site's list for the `place`th item after three finished ones. Sites count boots and the
+/// support quest's item in the core, and OP.GG does not.
+fn listed_at<'a>(book: &ItemBook, build: &'a SiteBuild, place: usize) -> &'a [Choice] {
+    let finished = build
+        .core
+        .iter()
+        .filter(|&&id| !book.is_boots(id) && !QUEST_UPGRADES.contains(&id))
+        .count();
+    let skipped = 3_usize.saturating_sub(finished);
+    build.lists.get(skipped + place).map_or(&[], Vec::as_slice)
+}
 
 /// The slots after the core that are still to buy, each with this game's item first
 /// and the others the statistics have enough games for.
-pub fn options(book: &ItemBook, data: &ItemBuild, steps: &[Step], held: &[u32]) -> Vec<Slot> {
+pub fn options(
+    book: &ItemBook,
+    data: &ItemBuild,
+    sites: &[(&str, &SiteBuild)],
+    steps: &[Step],
+    held: &[u32],
+) -> Vec<Slot> {
     let flexible: Vec<&Step> = steps
         .iter()
         .filter(|s| !data.core.contains(&s.id) && !book.is_boots(s.id))
         .collect();
     let labels = ["Fourth item", "Fifth item", "Sixth item"];
     let mut slots = Vec::new();
-    for (i, (label, listed)) in labels.iter().zip(&data.slots).enumerate() {
+    for (i, label) in labels.iter().enumerate() {
+        let sources: Vec<(&str, &[Choice])> =
+            std::iter::once((OPGG, data.slots.get(i).map_or(&[][..], Vec::as_slice)))
+                .chain(sites.iter().map(|(name, s)| (*name, listed_at(book, s, i))))
+                .collect();
         let here = flexible.get(i);
         if here.is_some_and(|s| s.owned) {
             continue;
@@ -323,20 +357,59 @@ pub fn options(book: &ItemBook, data: &ItemBuild, steps: &[Step], held: &[u32]) 
             .chain(held.iter().copied())
             .collect();
         let condition = |id: u32| purpose(book, id).map(str::to_owned);
+        // Every source's numbers for an item, the largest sample first.
         let numbers = |id: u32| {
-            listed
+            let mut found: Vec<(&str, &Choice)> = sources
                 .iter()
-                .find(|c| c.id == id && c.games >= ENOUGH_GAMES)
+                .flat_map(|(name, list)| list.iter().map(move |c| (*name, c)))
+                .filter(|(_, c)| c.id == id && c.games >= ENOUGH_GAMES)
+                .collect();
+            found.sort_by_key(|(_, c)| std::cmp::Reverse(c.games));
+            found
+        };
+        let build = |id: u32, here: bool, when: Option<String>| {
+            let known = numbers(id);
+            let best = known.first().copied();
+            let mut made = option(book, id, best, here, when)?;
+            // Only OP.GG says how often it is built.
+            made.pick_rate = known
+                .iter()
+                .find(|(_, c)| c.picked > 0.0)
+                .map(|(_, c)| (c.picked * 100.0).round() as u32);
+            let rate = |c: &Choice| percent(c.wins, c.games);
+            let differs =
+                |c: &Choice| best.is_some_and(|(_, b)| rate(b).abs_diff(rate(c)) >= APART);
+            made.notes = known
+                .iter()
+                .skip(1)
+                .filter(|(_, c)| differs(c))
+                .map(|(name, c)| {
+                    let games = crate::picks::thousands(c.games);
+                    format!("{name}: {}% won, {games} games", rate(c))
+                })
+                .collect();
+            let by_hand = sources
+                .iter()
+                .filter(|(_, list)| list.iter().any(|c| c.id == id && c.games == 0));
+            made.notes
+                .extend(by_hand.map(|(name, _)| format!("Picked by hand on {name}")));
+            Some(made)
         };
         let first = here.and_then(|s| {
             let when = s.reason.clone().or_else(|| condition(s.id));
-            option(book, s.id, numbers(s.id), true, when)
+            build(s.id, true, when)
         });
-        let rest = listed
-            .iter()
-            .filter(|c| c.games >= ENOUGH_GAMES && here.is_none_or(|h| h.id != c.id))
-            .filter(|c| !book.owns(c.id, &others) && !book.conflicts(c.id, &others))
-            .filter_map(|c| option(book, c.id, Some(c), false, condition(c.id)));
+        let mut ids: Vec<u32> = Vec::new();
+        for c in sources.iter().flat_map(|(_, list)| list.iter()) {
+            if c.games >= ENOUGH_GAMES && !ids.contains(&c.id) {
+                ids.push(c.id);
+            }
+        }
+        let rest = ids
+            .into_iter()
+            .filter(|id| here.is_none_or(|h| h.id != *id))
+            .filter(|&id| !book.owns(id, &others) && !book.conflicts(id, &others))
+            .filter_map(|id| build(id, false, condition(id)));
         let options: Vec<SlotOption> = first.into_iter().chain(rest).take(SHOWN_OPTIONS).collect();
         // This game's item alone, without a number, says nothing the order does not.
         if options.iter().any(|o| o.win_rate.is_some()) {

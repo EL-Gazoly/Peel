@@ -22,6 +22,7 @@ use crate::{
     role::{Role, ADC, JUNGLE},
     runes::{self, RunePage, SHARDS},
     settings::Settings,
+    sites,
     stats::{self, BuildPage, Data, Facts, ItemBuild, Query},
     support,
     traits::{Style, Traits},
@@ -727,9 +728,13 @@ Items you may use: {}.
                 position: position.into(),
             });
         }
-        // A dozen requests, so not for a champion who may still change.
+        // A dozen requests and two large pages, so not for a champion who may still change.
         if self.my_player().is_some_and(|p| p.locked) {
             wanted.extend(mine.and_then(|id| self.top_query(id)));
+            wanted.extend(
+                mine.into_iter()
+                    .flat_map(|id| sites::queries(&self.catalog, id, position)),
+            );
         }
         for champion in self.enemies().into_iter().filter_map(|id| self.name(id)) {
             wanted.push(Query::Damage { champion });
@@ -844,6 +849,7 @@ Items you may use: {}.
                     | Query::Damage { .. }
                     | Query::MatchupItems { .. }
                     | Query::TopBuilds { .. }
+                    | Query::SiteBuild { .. }
             ) && !self.facts.has(q)
         });
         effects.extend(self.ask_pick(waiting_for_numbers));
@@ -1078,6 +1084,7 @@ Items you may use: {}.
         let score = |p: &BuildPage| stats::cautious(p.wins, p.games);
         let best_at = [
             (wide.into_iter().next(), order::OVERALL),
+            (self.site_page(champion), order::RECOMMENDED),
             (
                 trusted.iter().max_by_key(|p| p.games).cloned(),
                 order::PLAYED,
@@ -1093,12 +1100,14 @@ Items you may use: {}.
         let mut found: Vec<(Vec<&str>, BuildPage, bool)> = Vec::new();
         for (page, label) in best_at {
             let Some(page) = page else { continue };
-            let wide = label == order::OVERALL;
-            match found.iter_mut().find(|(_, p, _)| p.page == page.page) {
+            let wide = [order::OVERALL, order::RECOMMENDED].contains(&label);
+            match found.iter_mut().find(|(_, p, _)| p.page.same(&page.page)) {
                 Some((labels, known, was_wide)) => {
                     labels.push(label);
-                    // The matchup's own numbers say more here.
-                    (*known, *was_wide) = (page, wide);
+                    // The matchup's own numbers say more here, then the larger sample.
+                    if !wide || page.games > known.games {
+                        (*known, *was_wide) = (page, wide);
+                    }
                 }
                 None => found.push((vec![label], page, wide)),
             }
@@ -1110,6 +1119,20 @@ Items you may use: {}.
             .into_iter()
             .map(|(labels, page, wide)| (order::labels(&labels), page, wide))
             .collect()
+    }
+
+    /// The page another site recommends for the champion, against everyone.
+    fn site_page(&self, champion: u32) -> Option<BuildPage> {
+        let sites = self.facts.sites(&self.name(champion)?, self.position());
+        let listed = sites.iter().find_map(|(_, s)| s.page.as_ref())?;
+        let page = runes::arrange(listed.trees, &listed.runes, listed.shards, &self.catalog)?;
+        Some(BuildPage {
+            page,
+            spells: listed.spells,
+            games: listed.games,
+            wins: listed.wins,
+        })
+        .filter(|p| p.games >= stats::ENOUGH_GAMES)
     }
 
     /// The page on screen: Claude's if it holds, else the base one.
@@ -1674,7 +1697,8 @@ impl Engine {
                     });
                     order::first_item(&self.items, listed, data, &steps, &opponent)
                 });
-                let later = order::options(&self.items, data, &steps, &[]);
+                let sites = self.facts.sites(&name, &position);
+                let later = order::options(&self.items, data, &sites, &steps, &[]);
                 first.into_iter().chain(later).collect()
             });
         let starter: Vec<Item> = items.map_or_else(Vec::new, |data| {
@@ -2036,7 +2060,7 @@ impl Engine {
                             None => "against everyone".into(),
                         }
                     ),
-                    here: c.page == page,
+                    here: c.page.same(&page),
                 })
                 .collect(),
             games: if from_ai { data.games } else { base.games },

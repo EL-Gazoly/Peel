@@ -50,6 +50,8 @@ pub struct Config {
     /// Settings, champion data and statistics live here.
     pub data_dir: PathBuf,
     pub opgg_url: String,
+    /// Other sites to read (`sites::public`).
+    pub sites: Vec<(&'static str, String)>,
     pub ddragon_url: String,
     pub anthropic_url: Option<String>,
     pub league: LeagueSource,
@@ -205,7 +207,8 @@ pub async fn run(
     let (book, book_notice) = Book::load(&config.data_dir.join("reviews.json"));
     let notice = notice.or(book_notice);
     let mut runner = Runner {
-        stats: Opgg::new(&config.opgg_url, Some(config.data_dir.join("stats"))),
+        stats: Opgg::new(&config.opgg_url, Some(config.data_dir.join("stats")))
+            .reading(&config.sites),
         config,
         settings,
         notice,

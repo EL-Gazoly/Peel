@@ -77,6 +77,10 @@ pub struct SlotOption {
     pub win_rate: Option<u32>,
     pub pick_rate: Option<u32>,
     pub games: u32,
+    /// Whose numbers these are: the largest sample.
+    pub source: String,
+    /// Sources that say something else, and who picked it by hand.
+    pub notes: Vec<String>,
     /// The one in this game's order.
     pub here: bool,
     /// When to take it, or for this game's item, why.

@@ -3,6 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 pub use crate::runes::BuildPage;
+use crate::sites::{Wanted, READERS};
 
 /// Fewer games than this are not trusted on their own.
 pub const ENOUGH_GAMES: u32 = 200;
@@ -59,13 +60,35 @@ pub struct TopBuilds {
     pub keystones: Vec<(u32, u32)>,
 }
 
+/// A champion's build as another site lists it.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct SiteBuild {
+    pub page: Option<SitePage>,
+    /// With boots and a support's quest item, which other sources leave out.
+    pub core: Vec<u32>,
+    /// What follows the core, one list for each place. No games means picked by hand.
+    pub lists: Vec<Vec<Choice>>,
+}
+
+/// Runes in no order: only the champion data knows where each one goes.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SitePage {
+    /// Primary, then secondary.
+    pub trees: [u32; 2],
+    pub runes: Vec<u32>,
+    pub shards: [u32; 3],
+    pub spells: [u32; 2],
+    pub games: u32,
+    pub wins: u32,
+}
+
 /// One item in one slot of the build.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Choice {
     pub id: u32,
     pub games: u32,
     pub wins: u32,
-    /// The share of builds that have it in this slot, 0 to 1.
+    /// The share of builds that have it in this slot, 0 to 1. Zero if the source leaves it out.
     pub picked: f32,
 }
 
@@ -100,6 +123,12 @@ pub enum Query {
     Items { champion: String, position: String },
     /// What the best players of a champion built in their recent ranked games.
     TopBuilds { champion: String, position: String },
+    /// The build page of another site (`sites::READERS`).
+    SiteBuild {
+        site: String,
+        champion: String,
+        wanted: Wanted,
+    },
     /// The order the basic abilities are maxed in.
     Skills { champion: String, position: String },
     /// Whether a champion deals physical or magic damage.
@@ -122,6 +151,7 @@ pub enum Data {
     /// Items for one slot, most played first.
     Choices(Vec<Choice>),
     Top(TopBuilds),
+    Site(SiteBuild),
     /// "Q", "W" and "E", first maxed first.
     Skills(Vec<String>),
     /// "AD", "AP" or "BOTH".
@@ -198,6 +228,26 @@ impl Facts {
             Some(Data::Top(top)) => Some(top),
             _ => None,
         }
+    }
+
+    /// What other sites list for a champion, in the order of `sites::READERS`.
+    pub fn sites(&self, champion: &str, position: &str) -> Vec<(&'static str, &SiteBuild)> {
+        let read = |name: &'static str| {
+            self.data.iter().find_map(|(q, d)| match (q, d) {
+                (
+                    Query::SiteBuild {
+                        site,
+                        champion: c,
+                        wanted,
+                    },
+                    Data::Site(build),
+                ) if site == name && c == champion && wanted.position == position => {
+                    Some((name, build))
+                }
+                _ => None,
+            })
+        };
+        READERS.iter().filter_map(|r| read(r.name)).collect()
     }
 
     pub fn skills(&self, query: &Query) -> Option<&[String]> {

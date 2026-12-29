@@ -199,3 +199,17 @@ Only counts are kept, no names. Checked live for Jinx (88 games), Leona (167) an
 12 to 45 games, so it is champion-wide and says so.
 
 **Not verified:** no real game.
+
+## Builds and runes, stage 5: other sites (2026-12-29)
+
+**Done:** Peel reads U.GG's and Skill Capped's build page for the locked champion: two pages, kept 72 hours, under
+the name `Peel/<version>`, after asking `robots.txt`. Only item ids, rune ids and counts are taken. Item options say
+whose numbers they are, show a source that disagrees, and say what Skill Capped picked by hand. U.GG's rune page
+joins the comparison. Each site is one line in `sites::READERS`. Read live for Jinx, Leona, Wukong, Nunu and Renata.
+
+**Differs from the plan:** U.GG's `robots.txt` forbids every address with a `?`, which is where its pages against one
+opponent are, so Peel does not read them. Its duo and matchup pages are allowed but weigh 14 and 16 MB for what
+OP.GG already gives, so they are left out. Skill Capped's conditions are written prose, so they are not taken:
+the "when" lines stay Peel's own.
+
+**Not verified:** neither site's terms of use were read. No real game.

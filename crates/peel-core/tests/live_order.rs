@@ -4,7 +4,7 @@ use peel_core::{
         items::ItemBook,
         order::{first_item, options, plan, team_threats, Build, Threats},
     },
-    stats::{Choice, ItemBuild},
+    stats::{Choice, ItemBuild, SiteBuild},
     traits::Traits,
 };
 
@@ -298,7 +298,7 @@ type Listed = (u32, bool, Option<String>);
 /// Each slot's name and options.
 fn listed(owned: &[u32], threats: Threats) -> Vec<(String, Vec<Listed>)> {
     let build = run(owned, 0.0, threats);
-    options(&book(), &data(), &build.steps, owned)
+    options(&book(), &data(), &[], &build.steps, owned)
         .into_iter()
         .map(|slot| {
             let options = slot.options.into_iter();
@@ -341,7 +341,7 @@ fn the_answer_to_this_game_is_marked_with_its_reason() {
         ..Threats::default()
     };
     let build = run(&[], 0.0, threats);
-    let slots = options(&book(), &data(), &build.steps, &[]);
+    let slots = options(&book(), &data(), &[], &build.steps, &[]);
     let here: Vec<_> = slots
         .iter()
         .flat_map(|s| s.options.iter().filter(|o| o.here))
@@ -409,4 +409,75 @@ fn one_item_that_is_everything_is_listed_once_and_a_lucky_few_games_do_not_win()
     assert!(first_item(&book, &[], &data(), &build.steps, "Ashe").is_none());
     let bought = run(&[6672], 0.0, Threats::default());
     assert!(first_item(&book, &listed, &data(), &bought.steps, "Ashe").is_none());
+}
+
+/// A core with boots and two finished items, so its first list is the third item.
+fn site(mut lists: Vec<Vec<Choice>>) -> SiteBuild {
+    lists.iter_mut().flatten().for_each(|c| c.picked = 0.0);
+    SiteBuild {
+        core: vec![6672, 3006, 3085],
+        lists,
+        ..SiteBuild::default()
+    }
+}
+
+#[test]
+fn other_sites_add_options_and_the_largest_sample_gives_the_numbers() {
+    let one = site(vec![
+        vec![choice(3031, 90_000, 58)],
+        vec![
+            choice(3036, 50_000, 62),
+            choice(3033, 12_000, 52),
+            choice(3156, 3000, 60),
+            choice(3139, 90, 99),
+        ],
+    ]);
+    let two = site(vec![
+        vec![],
+        vec![choice(3036, 30_000, 55), choice(3033, 0, 0)],
+    ]);
+    let build = run(&[], 0.0, Threats::default());
+    let slots = options(
+        &book(),
+        &data(),
+        &[("U.GG", &one), ("Skill Capped", &two)],
+        &build.steps,
+        &[],
+    );
+    let shown: Vec<_> = slots[0]
+        .options
+        .iter()
+        .map(|o| (o.item.id, o.games, o.source.as_str(), o.notes.join("; ")))
+        .collect();
+    assert_eq!(
+        shown,
+        [
+            (
+                3036,
+                50_000,
+                "U.GG",
+                "Skill Capped: 55% won, 30,000 games".to_owned()
+            ),
+            (
+                3033,
+                12_000,
+                "U.GG",
+                "OP.GG: 57% won, 11,000 games; Picked by hand on Skill Capped".to_owned()
+            ),
+            (3156, 3000, "U.GG", String::new()),
+        ]
+    );
+    assert_eq!(slots[0].options[2].pick_rate, None, "only OP.GG gives one");
+}
+
+#[test]
+fn a_support_quest_item_in_a_sites_core_is_not_counted() {
+    let mut quest = site(vec![vec![], vec![], vec![choice(3036, 50_000, 62)]]);
+    quest.core = vec![3876, 3006, 3085];
+    let build = run(&[], 0.0, Threats::default());
+    let slots = options(&book(), &data(), &[("U.GG", &quest)], &build.steps, &[]);
+    assert_eq!(
+        slots[0].options[0].source, "U.GG",
+        "the third list is the fourth item"
+    );
 }

@@ -16,6 +16,41 @@ pub struct RunePage {
     pub shards: [u32; 3],
 }
 
+impl RunePage {
+    /// The order of the two secondary runes means nothing.
+    pub fn same(&self, other: &RunePage) -> bool {
+        let sorted = |page: &RunePage| {
+            let mut page = *page;
+            page.secondary.sort_unstable();
+            page
+        };
+        sorted(self) == sorted(other)
+    }
+}
+
+/// Puts runes listed in no order where they go. `None` if they do not make a page.
+pub fn arrange(
+    trees: [u32; 2],
+    runes: &[u32],
+    shards: [u32; 3],
+    catalog: &Catalog,
+) -> Option<RunePage> {
+    let [primary, secondary] = trees.map(|id| catalog.runes.iter().find(|t| t.id == id));
+    let picked = |tree: &crate::catalog::RuneTree| -> Vec<u32> {
+        tree.slots
+            .iter()
+            .filter_map(|s| s.runes.iter().map(|r| r.id).find(|id| runes.contains(id)))
+            .collect()
+    };
+    Some(RunePage {
+        primary_tree: trees[0],
+        primary: picked(primary?).try_into().ok()?,
+        secondary_tree: trees[1],
+        secondary: picked(secondary?).try_into().ok()?,
+        shards,
+    })
+}
+
 pub struct Shard {
     pub id: u32,
     pub name: &'static str,

@@ -4,6 +4,15 @@
   import Picture from "./Picture.svelte";
 
   let { slots }: { slots: Slot[] } = $props();
+
+  type Option = Slot["options"][number];
+  // Only OP.GG says how often an item is built, whoever has the most games.
+  const numbers = (o: Option) => {
+    const games = `${o.games.toLocaleString("en-US")} games`;
+    if (o.pick_rate === null) return [`${o.source}: ${o.win_rate}% won, ${games}`];
+    if (o.source === "OP.GG") return [`OP.GG: ${o.win_rate}% won, ${o.pick_rate}% build it, ${games}`];
+    return [`${o.source}: ${o.win_rate}% won, ${games}`, `OP.GG: ${o.pick_rate}% build it`];
+  };
 </script>
 
 <div class="slots">
@@ -17,11 +26,10 @@
             <div>
               <p class="name">{option.item.name}{option.here ? " (this game)" : ""}</p>
               {#if option.when}<p>{option.when}</p>{/if}
-              <p class="caption">
-                {option.win_rate === null
-                  ? "Too few games in this place to give numbers."
-                  : `${option.win_rate}% won, ${option.pick_rate}% build it here, ${option.games.toLocaleString("en-US")} games`}
-              </p>
+              {#each option.win_rate === null ? ["Too few games in this place to give numbers."] : numbers(option) as line (line)}
+                <p class="caption">{line}</p>
+              {/each}
+              {#each option.notes as note (note)}<p class="caption">{note}</p>{/each}
             </div>
           </li>
         {/each}

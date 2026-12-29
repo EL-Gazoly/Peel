@@ -19,6 +19,8 @@ export type Slot = {
     win_rate: number | null;
     pick_rate: number | null;
     games: number;
+    source: string;
+    notes: string[];
     here: boolean;
     when: string | null;
   }[];

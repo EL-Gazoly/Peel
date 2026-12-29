@@ -14,6 +14,7 @@ use crate::{
     mode::ARAM_POSITION,
     role::SUPPORT,
     runes::RunePage,
+    sites::{Site, Wanted, READERS},
     stats::{Augment, BuildPage, Choice, Data, ItemBuild, Query, Row, TopBuilds},
 };
 
@@ -136,6 +137,7 @@ fn reply_text(body: &str) -> Result<String, String> {
 
 fn tool_call(query: &Query) -> Option<(&'static str, Value)> {
     Some(match query {
+        Query::SiteBuild { .. } => return None,
         // Only the list of players: `top_builds` asks for each one's games.
         Query::TopBuilds { champion, .. } => (
             "lol_list_champion_leaderboard",
@@ -399,7 +401,7 @@ fn single(position: &str) -> bool {
 
 const WORLD_ATLAS: u32 = 3865;
 /// What the quest turns World Atlas into, for free: never something to buy.
-const QUEST_UPGRADES: std::ops::RangeInclusive<u32> = 3866..=3877;
+pub(crate) const QUEST_UPGRADES: std::ops::RangeInclusive<u32> = 3866..=3877;
 const POTION: u32 = 2003;
 
 fn support_items(mut build: ItemBuild) -> ItemBuild {
@@ -479,7 +481,7 @@ fn interpret(query: &Query, text: &str) -> Option<Data> {
     };
     let data = &value["data"];
     Some(match query {
-        Query::TopBuilds { .. } => return None,
+        Query::TopBuilds { .. } | Query::SiteBuild { .. } => return None,
         Query::LaneShares { position } => Data::Shares(
             data["positions"][position.as_str()]
                 .as_array()?
@@ -573,6 +575,8 @@ pub struct Opgg {
     http: reqwest::Client,
     cache: Option<PathBuf>,
     max_age: Duration,
+    /// Other sites that may be read, by name.
+    sites: Vec<(&'static str, Site)>,
 }
 
 fn now() -> u64 {
@@ -588,7 +592,17 @@ impl Opgg {
             http: crate::https_client(Duration::from_secs(8)),
             cache,
             max_age: Duration::from_secs(12 * 60 * 60),
+            sites: Vec::new(),
         }
+    }
+
+    /// Also reads these sites, each a name from `sites::READERS` and an address.
+    pub fn reading(mut self, sites: &[(&'static str, String)]) -> Self {
+        self.sites = sites
+            .iter()
+            .map(|(name, url)| (*name, Site::new(url)))
+            .collect();
+        self
     }
 
     pub fn max_age(mut self, age: Duration) -> Self {
@@ -613,9 +627,9 @@ impl Opgg {
             .and_then(|f| std::fs::read(f).ok())
             .and_then(|bytes| serde_json::from_slice(&bytes).ok())
             .filter(|c: &Cached| c.query == *query);
-        // A dozen requests, for something that changes with the patch.
+        // A dozen requests or a large page, for something that changes with the patch.
         let max_age = match query {
-            Query::TopBuilds { .. } => self.max_age * 6,
+            Query::TopBuilds { .. } | Query::SiteBuild { .. } => self.max_age * 6,
             _ => self.max_age,
         };
         let fresh = cached
@@ -645,7 +659,8 @@ impl Opgg {
             Err(why) => match cached {
                 Some(c) => Fetched {
                     data: c.data,
-                    stale: true,
+                    // The note is about OP.GG.
+                    stale: !matches!(query, Query::SiteBuild { .. }),
                 },
                 None => Fetched {
                     data: Data::Missing(why),
@@ -655,7 +670,22 @@ impl Opgg {
         }
     }
 
+    async fn read_site(&self, name: &str, wanted: &Wanted) -> Result<Data, String> {
+        let reader = READERS.iter().find(|r| r.name == name);
+        let site = self.sites.iter().find(|(n, _)| *n == name);
+        let (Some(reader), Some((_, site))) = (reader, site) else {
+            return Err(format!("{name} is not read"));
+        };
+        let page = site.page(&(reader.path)(wanted)).await?;
+        (reader.read)(&page, wanted)
+            .map(Data::Site)
+            .ok_or(format!("{name} has nothing for this champion yet"))
+    }
+
     async fn ask(&self, query: &Query) -> Result<Data, String> {
+        if let Query::SiteBuild { site, wanted, .. } = query {
+            return self.read_site(site, wanted).await;
+        }
         let (name, arguments) = tool_call(query).ok_or("the Riot ID needs a #tag")?;
         let text = self.call(name, arguments).await?;
         let data = match query {
