@@ -58,6 +58,7 @@ The owner has decided to build them anyway, each behind its own switch, off by d
 | Objective timers | Risk. Built only from the game's own objective events; no hidden information |
 | Jungle reminders | Low to medium: clock and public events only, never a position |
 | Recall advice | Not approved (dictates decisions) |
+| Death and shopping tips | Not approved, as recall advice; under the same switch |
 | Strip (overlay) | Carries the above onto the game screen; no overlay may show what is listed as unapproved |
 
 Not built, whatever the switches: enemy ability, ultimate or summoner spell cooldown tracking (the policy's own example), reading game memory, capturing the screen, hiding from anti-cheat, sending input to the game. Peel reads only the League client's local interface and the Live Client Data API on 127.0.0.1.

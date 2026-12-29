@@ -331,3 +331,50 @@ fn a_support_is_never_told_to_stay_with_their_support() {
         assert!(shown.iter().all(|a| !a.text.contains("your support")));
     }
 }
+
+#[test]
+fn dying_gives_one_plan_with_the_respawn_time_the_buy_and_where_to_go() {
+    let mut g = game(270.0);
+    kill(&mut g, ME, 20.0);
+    let alerts = once(&g, rich());
+    assert_eq!(alerts[0].kind, "death");
+    assert_eq!(alerts[0].text, "Back 4:50: buy Infinity Edge, then Dragon");
+    // Nothing to buy and no objective near.
+    let mut g = game(600.0);
+    kill(&mut g, ME, 20.0);
+    event(&mut g, "DragonKill", 500.0, "Enemy 1", "Fire");
+    event(&mut g, "HordeKill", 500.0, "Enemy 1", "");
+    assert_eq!(
+        of(&once(&g, None), "death").unwrap(),
+        "Back 10:20: then your lane"
+    );
+    // Alive, or with recall tips off, there is none.
+    assert!(of(&once(&game(270.0), rich()), "death").is_none());
+    let off = Switches {
+        recall: false,
+        ..ALL
+    };
+    assert!(of(&watch(&mut Watcher::default(), &g, None, off), "death").is_none());
+}
+
+#[test]
+fn habit_tips_stop_while_you_are_dead() {
+    // 180 s is inside a habit's turn.
+    assert!(of(&once(&game(181.0), None), "macro").is_some());
+    let mut g = game(181.0);
+    kill(&mut g, ME, 10.0);
+    assert!(of(&once(&g, None), "macro").is_none());
+}
+
+#[test]
+fn shopping_says_where_to_go_next() {
+    let mut watcher = Watcher::default();
+    watch(&mut watcher, &game(600.0), None, ALL);
+    let mut g = game(601.0);
+    give(&mut g, ME, &[1038]);
+    let text = of(&watch(&mut watcher, &g, None, ALL), "back").unwrap();
+    assert_eq!(text, "Shopped: ward, then catch your wave");
+    let mut later = game(630.0);
+    give(&mut later, ME, &[1038]);
+    assert!(of(&watch(&mut watcher, &later, None, ALL), "back").is_none());
+}

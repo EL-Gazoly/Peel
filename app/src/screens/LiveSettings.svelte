@@ -18,7 +18,7 @@
     ["plan", "Game plan, level warnings and macro reminders"],
     ["watch_out", "Enemy abilities to watch out for"],
     ["fed", "Who is fed"],
-    ["recall", "Recall advice"],
+    ["recall", "Recall and death tips"],
     ["timers", "Dragon, grubs, herald and baron timers"],
     ["jungle", "Jungle reminders"],
     ["strip", "Strip over the game"],

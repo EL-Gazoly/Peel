@@ -62,6 +62,7 @@ Everything in this part is off until you switch it on, and **using it could get 
 - [ ] The next item and its price match the shop, and bought items are ticked off.
 - [ ] The strip shows only when there is something to say, and closes after the game.
 - [ ] Recall advice never shows while you are dead or in base, and does not nag.
+- [ ] While dead, one line says when you are back, what to buy and where to go; after shopping, one says where next.
 - [ ] Timers: dragon 5:00 then every 5:00, grubs 8:00, herald 15:00, baron 20:00 then 6:00, elder 6:00.
       Say which are wrong; they were checked against guides only.
 - [ ] After killing grubs, the timer stops mentioning them.

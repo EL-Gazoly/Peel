@@ -9,7 +9,7 @@ use serde::Serialize;
 use crate::{
     live::{
         feed::{Event, Game, Player},
-        items::ItemBook,
+        items::{Item, ItemBook},
         order::Next,
     },
     role::{Role, ADC, JUNGLE, SUPPORT, TOP},
@@ -70,7 +70,7 @@ const LATE_TIPS: [&str; 4] = [
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Alert {
-    /// "objective", "recall", "threat", "jungle", "level" or "macro".
+    /// "death", "back", "objective", "recall", "threat", "jungle", "level" or "macro".
     pub kind: &'static str,
     pub text: String,
 }
@@ -318,15 +318,39 @@ impl Watcher {
         if next.affordable && next.cost_left >= WORTH_A_TRIP {
             return Some(format!("gold for {}", item.name));
         }
-        let held: Vec<u32> = game.mine().items.iter().map(|i| i.id).collect();
-        item.from
-            .iter()
-            .filter(|&&part| !held.contains(&part))
-            .filter_map(|&part| book.get(part))
-            .find(|part| {
-                part.total >= WORTH_A_TRIP && game.me.gold >= book.cost_left(part.id, &held) as f32
-            })
-            .map(|part| format!("gold for {}", part.name))
+        worth_a_part(game, item, book).map(|part| format!("gold for {part}"))
+    }
+
+    /// One plan to read while waiting: when you are back, what to buy, where to go.
+    fn death_plan(&self, game: &Game, next: Option<&Next>, book: &ItemBook) -> String {
+        let back = game.time + f64::from(game.mine().respawn);
+        let buy = next.and_then(|next| {
+            let item = book.get(next.id)?;
+            if next.affordable {
+                Some(item.name.clone())
+            } else {
+                worth_a_part(game, item, book)
+            }
+        });
+        let go = match next_objective(game).filter(|o| o.at - back <= EARLY) {
+            Some(o) => o.name,
+            None if game.time < MID_GAME && self.role != &JUNGLE => "your lane",
+            None if self.role == &JUNGLE => "your camps",
+            None => "your team",
+        };
+        let start = format!("Back {}", clock(back.round()));
+        match buy {
+            Some(item) => {
+                let full = format!("{start}: buy {item}, then {go}");
+                // The buy matters more than the walk on a narrow strip.
+                if full.chars().count() > LINE {
+                    format!("{start}: buy {item}")
+                } else {
+                    full
+                }
+            }
+            None => format!("{start}: then {go}"),
+        }
     }
 
     /// Most urgent first.
@@ -345,6 +369,19 @@ impl Watcher {
                 text: line(text),
             });
         };
+        if switches.recall {
+            let bought = self.last_buy.is_some_and(|t| game.time - t < 15.0);
+            if game.mine().dead {
+                say("death", self.death_plan(game, next, book));
+            } else if bought && game.time >= 120.0 {
+                let go = match self.role.name {
+                    "jungle" => "clear toward the next objective",
+                    _ if game.time < MID_GAME => "ward, then catch your wave",
+                    _ => "rejoin your team",
+                };
+                say("back", format!("Shopped: {go}"));
+            }
+        }
         let recall_time = if self.has_baron(game) {
             RECALL_WITH_BARON
         } else {
@@ -477,7 +514,10 @@ impl Watcher {
                 opposite.label
             ));
         }
-        if game.time < TIP_EVERY || (game.time + TIP_EVERY / 2.0) % TIP_EVERY >= TIP_SHOWN {
+        if game.mine().dead
+            || game.time < TIP_EVERY
+            || (game.time + TIP_EVERY / 2.0) % TIP_EVERY >= TIP_SHOWN
+        {
             return None;
         }
         let tips: &[&str] = match game.time {
@@ -498,6 +538,19 @@ impl Watcher {
         let turn = (game.time / TIP_EVERY) as usize;
         Some(tips[turn % tips.len()].to_owned())
     }
+}
+
+/// A component of `item` worth a trip home that the gold in hand buys.
+fn worth_a_part(game: &Game, item: &Item, book: &ItemBook) -> Option<String> {
+    let held: Vec<u32> = game.mine().items.iter().map(|i| i.id).collect();
+    item.from
+        .iter()
+        .filter(|&&part| !held.contains(&part))
+        .filter_map(|&part| book.get(part))
+        .find(|part| {
+            part.total >= WORTH_A_TRIP && game.me.gold >= book.cost_left(part.id, &held) as f32
+        })
+        .map(|part| part.name.clone())
 }
 
 fn in_lane(p: &Player, role: &Role) -> bool {
