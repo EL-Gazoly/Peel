@@ -24,3 +24,7 @@ test("correcting one lane role to the champion in the other swaps them", () => {
   assert.deepEqual(correction("adc", 25, lane), { adc: 25, support: 99 });
   assert.deepEqual(correction("support", 25, { enemy_adc: null, enemy_support: null }), { adc: null, support: 25 });
 });
+
+test("a lane of one takes just the opponent named", () => {
+  assert.deepEqual(correction("solo", 238, { enemy_adc: null, enemy_support: null }), { solo: 238 });
+});

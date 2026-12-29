@@ -1,12 +1,18 @@
 <script lang="ts">
   import { send } from "../bridge";
+  import { ROLES } from "../names.js";
   import type { Settings, Snapshot } from "../types";
   import ChampionList from "./ChampionList.svelte";
   import LiveSettings from "./LiveSettings.svelte";
 
   let { snapshot }: { snapshot: Snapshot } = $props();
   const settings = $derived(snapshot.settings);
-  const groups = $derived([0, 1, 2].map((i) => settings.role_groups[settings.role]?.[i] ?? []));
+  // The role whose champions are on screen: the usual one until another is chosen.
+  let chosen = $state("");
+  const role = $derived(chosen || settings.role);
+  const groups = $derived([0, 1, 2].map((i) => settings.role_groups[role]?.[i] ?? []));
+  // Only the bot lane has a partner: the support's ADC, or else the ADC's support.
+  const duo = $derived(role === "support" ? "ADC" : role === "adc" ? "support" : null);
   let failure = $state("");
   let key = $state("");
 
@@ -18,7 +24,7 @@
 
   function saveGroup(index: number, ids: number[]) {
     const next = groups.map((g, i) => (i === index ? ids : g.filter((id) => !ids.includes(id))));
-    save({ role_groups: { ...settings.role_groups, [settings.role]: next } });
+    save({ role_groups: { ...settings.role_groups, [role]: next } });
   }
 
   async function saveKey() {
@@ -31,9 +37,17 @@
   {#if failure}<p class="warning legal" role="alert">{failure}</p>{/if}
 
   <div class="stack">
-  <section class="panel stack" aria-label="Your ADCs">
-    <h2>Your ADCs</h2>
+  <section class="panel stack" aria-label="Your champions">
+    <h2>Your champions</h2>
     <p>Only these are ever suggested. When it is close, main beats secondary and secondary beats third.</p>
+    <div class="row" role="radiogroup" aria-label="Role">
+      {#each ROLES as [name, label] (name)}
+        <label class="check">
+          <input type="radio" name="role" checked={role === name} onchange={() => (chosen = name)} />
+          {label}
+        </label>
+      {/each}
+    </div>
     {#if !snapshot.champions.length}
       <p class="warning">Champion data is still downloading.</p>
     {/if}
@@ -42,14 +56,40 @@
     {/each}
   </section>
 
-  <section class="panel stack" aria-label="Your support">
-    <h2>Your support</h2>
+  {#if duo}
+    {const id = $derived(role === "support" ? settings.adc_riot_id : settings.support_riot_id)}
+    {const pool = $derived(role === "support" ? settings.adc_pool : settings.support_pool)}
+    <section class="panel stack" aria-label={`Your ${duo}`}>
+      <h2>Your {duo}</h2>
+      <label class="tight">
+        Riot ID, as name#tag
+        <input
+          value={id}
+          placeholder="Name#EUW"
+          onchange={(e) => {
+            const value = e.currentTarget.value.trim();
+            save(role === "support" ? { adc_riot_id: value } : { support_riot_id: value });
+          }}
+        />
+      </label>
+      <ChampionList
+        title="Champions they play"
+        ids={pool}
+        champions={snapshot.champions}
+        change={(ids) => save(role === "support" ? { adc_pool: ids } : { support_pool: ids })}
+      />
+      <p class="caption">The list is used when their profile cannot be read.</p>
+    </section>
+  {/if}
+
+  <section class="panel stack" aria-label="Position">
+    <h2>Usual position</h2>
     <label class="tight">
-      Riot ID, as name#tag
-      <input value={settings.support_riot_id} placeholder="Name#EUW" onchange={(e) => save({ support_riot_id: e.currentTarget.value.trim() })} />
+      Used when League assigns none, as in custom games
+      <select value={settings.role} onchange={(e) => save({ role: e.currentTarget.value })}>
+        {#each ROLES as [name, label] (name)}<option value={name}>{label}</option>{/each}
+      </select>
     </label>
-    <ChampionList title="Champions they play" ids={settings.support_pool} champions={snapshot.champions} change={(ids) => save({ support_pool: ids })} />
-    <p class="caption">The list is used when their profile cannot be read.</p>
   </section>
 
   <section class="panel stack" aria-label="Runes">

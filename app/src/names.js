@@ -11,3 +11,12 @@ export function matching(champions, typed, taken = []) {
     .sort((a, b) => later(a) - later(b) || a.name.localeCompare(b.name))
     .slice(0, 5);
 }
+
+/** The five positions, as settings keys and as they are said. */
+export const ROLES = [
+  ["adc", "ADC"],
+  ["support", "Support"],
+  ["mid", "Mid"],
+  ["jungle", "Jungle"],
+  ["top", "Top"],
+];

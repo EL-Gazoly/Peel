@@ -13,10 +13,10 @@
   <section class="panel stack" {@attach appear}>
     <h2>{view.message ?? "Waiting for champion select."}</h2>
     {#if noGroups}
-      <p>Peel only suggests ADCs from your own three groups, and you have not chosen any yet.</p>
-      <p><button class="primary wide" onclick={openSettings}>Choose your ADCs</button></p>
+      <p>Peel only suggests champions from your own three groups, and you have not chosen any yet.</p>
+      <p><button class="primary wide" onclick={openSettings}>Choose your champions</button></p>
     {:else if view.status === "waiting"}
-      <p>Picks, runes and the support suggestion appear here on their own.</p>
+      <p>Picks, runes and advice appear here on their own.</p>
     {/if}
     {#if !snapshot.has_key}
       <p>Without an Anthropic key, advice comes from statistics and fixed rules. You can add one in Settings.</p>

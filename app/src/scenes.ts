@@ -21,6 +21,8 @@ const settings: Settings = {
   role_groups: { adc: [[222, 145], [21], [81]] },
   support_riot_id: "Duo Partner#EUW",
   support_pool: [117, 412, 111],
+  adc_riot_id: "",
+  adc_pool: [222, 81],
   screen_inches: 34,
   strip_scale: 1,
   text_scale: 100,
@@ -56,6 +58,7 @@ const bought = (id: number, name: string, cost: number) => ({ id, name, image: `
 
 const select: View = {
   mode: "rift",
+  role: "adc",
   spells: [],
   augments: [],
   art: "splash/Kaisa_14",
@@ -95,7 +98,7 @@ const select: View = {
     message: null,
     note: "From your saved support's profile (their name is hidden here).",
   },
-  lane: { my_support: null, enemy_adc: caitlyn, enemy_support: lux, guessed: true,
+  lane: { my_support: null, enemy_adc: caitlyn, enemy_support: lux, opponent: null, guessed: true,
     note: "Expect poke from range: take short trades when their spells are down and do not stand behind minions.",
     enemies: [caitlyn, lux] },
   live: null,
@@ -340,7 +343,7 @@ const aram: View = {
     thinking: false,
   },
   support: { suggestions: [], message: null, note: null },
-  lane: { my_support: null, enemy_adc: null, enemy_support: null, guessed: false, note: null, enemies: [] },
+  lane: { my_support: null, enemy_adc: null, enemy_support: null, opponent: null, guessed: false, note: null, enemies: [] },
   verdict: { title: "Swap for Caitlyn", why: "It wins 53% of ARAM games, yours 48%." },
   build: select.build && { ...select.build, notes: [] },
   runes: select.runes && {
@@ -361,8 +364,67 @@ const mayhem: View = {
   augments,
 };
 
+const zed = champ(238, "Zed");
+const card = (champion: Champ, group: string, reason: string, rate: number, into: string, games: number) => ({
+  champion,
+  group,
+  reasons: [reason],
+  thin: false,
+  games,
+  win_rate: rate,
+  against: into,
+});
+
+// Playing support: the bot lane again, with the ADC to ask.
+const supportSelect: View = {
+  ...select,
+  role: "support",
+  pick: {
+    best: card(thresh, "main", "Can peel against Lux.", 52, "Lux", 9877),
+    others: [card(lulu, "main", "Wins 54% with Jinx.", 49, "Lux", 6320), card(nautilus, "secondary", "Can jump on Lux.", 51, "Lux", 4410)],
+    source: "data",
+    message: null,
+    thinking: false,
+  },
+  support: {
+    suggestions: [
+      { champion: jinx, group: "", reasons: ["Wins 51% of 19,241 games against Caitlyn."], thin: false, games: 19241, win_rate: 51, against: "Caitlyn" },
+      { champion: ezreal, group: "", reasons: ["Wins 54% with your Thresh."], thin: false, games: 15230, win_rate: 50, against: "Caitlyn" },
+    ],
+    message: null,
+    note: "From the champions saved in Settings.",
+  },
+  team: {
+    mine: [seat(champ(516, "Ornn"), "Top"), seat(champ(254, "Vi"), "Jungle"), seat(champ(103, "Ahri"), "Mid"), seat(null, "Bot", { support: true }), seat(thresh, "Support", { you: true })],
+    theirs: select.team.theirs,
+  },
+};
+
+// A lane of one: one opponent, and a team need in place of names.
+const midSelect: View = {
+  ...select,
+  role: "mid",
+  pick: {
+    best: card(lux, "main", "Adds magic damage your team lacks.", 53, "Zed", 12480),
+    others: [card(champ(103, "Ahri"), "secondary", "Can answer Zed.", 49, "Zed", 8011)],
+    source: "data",
+    message: null,
+    thinking: false,
+  },
+  support: { suggestions: [], message: "Ask your team for a frontline and a way to start fights.", note: null },
+  lane: { my_support: null, enemy_adc: null, enemy_support: null, opponent: zed, guessed: true, note: "Expect them to look for an all-in: stay back until their engage is used, then hit back.", enemies: [zed, lux, champ(122, "Darius")] },
+  team: {
+    mine: [seat(champ(122, "Darius"), "Top"), seat(champ(254, "Vi"), "Jungle"), seat(lux, "Mid", { you: true }), seat(kaisa, "Bot"), seat(null, "Support")],
+    theirs: [seat(champ(516, "Ornn"), ""), seat(champ(64, "Lee Sin", "LeeSin"), ""), seat(zed, "", { lane: true }), seat(caitlyn, ""), seat(thresh, "")],
+  },
+};
+
 export function scene(name: string | null): Snapshot {
   switch (name) {
+    case "support":
+      return { ...base, view: supportSelect };
+    case "mid":
+      return { ...base, view: midSelect };
     case "select":
       return base;
     case "problems":
@@ -387,7 +449,7 @@ export function scene(name: string | null): Snapshot {
           ],
           pick: { best: null, others: [], source: "data", message: "Every champion in your groups is banned or taken.", thinking: false },
           support: { suggestions: [], message: "Your support has locked in.", note: null },
-          lane: { my_support: null, enemy_adc: null, enemy_support: null, guessed: false, note: null, enemies: [] },
+          lane: { my_support: null, enemy_adc: null, enemy_support: null, opponent: null, guessed: false, note: null, enemies: [] },
           runes: select.runes && { ...select.runes, applied: false, source: "data", reason: null, error: "All rune pages are in use. Choose one for Peel." },
         },
       };
@@ -414,7 +476,7 @@ export function scene(name: string | null): Snapshot {
     case "settings":
       return base;
     case "quiet":
-      return { ...base, view: idle("quiet", "You are assigned jungle, and Peel only advises the ADC for now.") };
+      return { ...base, view: idle("quiet", "Peel only helps on Summoner's Rift and the Howling Abyss.") };
     case "game":
       return { ...base, view: { ...idle("in_game", ""), message: null, live } };
     case "lookup":

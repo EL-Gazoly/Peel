@@ -3,6 +3,7 @@
   import { send } from "../bridge";
   import { freshness } from "../freshness.js";
   import { correction } from "../matchup.js";
+  import { ROLES } from "../names.js";
   import type { View } from "../types";
 
   let { view }: { view: View } = $props();
@@ -23,13 +24,18 @@
     !damage ? null : damage.physical >= 3 ? "Mostly physical damage" : damage.magic >= 3 ? "Mostly magic damage" : null,
   );
 
-  function correct(role: "adc" | "support", id: string) {
+  function correct(role: "adc" | "support" | "solo", id: string) {
     send("set_lane", correction(role, Number(id), view.lane));
   }
-  const roles = $derived([
-    ["adc", "Their ADC", view.lane.enemy_adc],
-    ["support", "Their support", view.lane.enemy_support],
-  ] as const);
+  const label = $derived(ROLES.find((r) => r[0] === view.role)?.[1] ?? "");
+  const roles = $derived(
+    view.role === "adc" || view.role === "support"
+      ? ([
+          ["adc", "Their ADC", view.lane.enemy_adc],
+          ["support", "Their support", view.lane.enemy_support],
+        ] as const)
+      : ([["solo", `Their ${label.toLowerCase()}`, view.lane.opponent]] as const),
+  );
 </script>
 
 <section class="panel info" aria-label="Their team">

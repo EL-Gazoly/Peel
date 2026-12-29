@@ -1,9 +1,9 @@
 <script lang="ts">
-  // Any champion and bot-lane matchup, in a game or not.
+  // Any champion and lane matchup, in a game or not.
   import { send } from "../bridge";
   import Freshness from "../lib/Freshness.svelte";
   import Picture from "../lib/Picture.svelte";
-  import { plain } from "../names.js";
+  import { plain, ROLES } from "../names.js";
   import type { Lookup, Matchup, Snapshot } from "../types";
   import ChampionInput from "./ChampionInput.svelte";
 
@@ -15,6 +15,14 @@
   let adc = $derived(nameOf(snapshot.lookup?.enemy_adc));
   let support = $derived(nameOf(snapshot.lookup?.enemy_support));
   let failure = $state("");
+  // Outside the bot lane there is one opponent, sent in the first box.
+  const usual = $derived(snapshot.settings.role);
+  const duo = $derived(usual === "adc" || usual === "support");
+  const label = (role: string) => {
+    const name = ROLES.find((r) => r[0] === role)?.[1] ?? role;
+    return role === "adc" ? name : name.toLowerCase();
+  };
+  const theirs = $derived(duo ? "Their ADC" : `Their ${label(usual)}`);
 
   async function lookUp(event: SubmitEvent) {
     event.preventDefault();
@@ -26,7 +34,7 @@
       if (!match) wrong.push(typed.trim());
       return match?.id ?? null;
     };
-    const request = { champion: id(champion), enemy_adc: id(adc), enemy_support: id(support) };
+    const request = { champion: id(champion), enemy_adc: id(adc), enemy_support: duo ? id(support) : null };
     if (wrong.length) failure = `No champion is called "${wrong[0]}".`;
     else if (!request.champion) failure = "Choose a champion to look up.";
     else failure = await send("look_up", { request });
@@ -54,8 +62,10 @@
     <h2>Look up a matchup</h2>
     <form class="row" onsubmit={lookUp}>
       <ChampionInput bind:value={champion} champions={snapshot.champions} label="Champion" placeholder="Champion" pick={(c) => (champion = c.name)} />
-      <ChampionInput bind:value={adc} champions={snapshot.champions} label="Their ADC" placeholder="Their ADC" pick={(c) => (adc = c.name)} />
-      <ChampionInput bind:value={support} champions={snapshot.champions} label="Their support" placeholder="Their support" pick={(c) => (support = c.name)} />
+      <ChampionInput bind:value={adc} champions={snapshot.champions} label={theirs} placeholder={theirs} pick={(c) => (adc = c.name)} />
+      {#if duo}
+        <ChampionInput bind:value={support} champions={snapshot.champions} label="Their support" placeholder="Their support" pick={(c) => (support = c.name)} />
+      {/if}
       <button class="primary" type="submit" disabled={!snapshot.champions.length}>Look up</button>
     </form>
     {#if !snapshot.champions.length}<p class="warning">Champion data is still downloading.</p>{/if}
@@ -69,7 +79,7 @@
           <Picture image={found.champion.image} name={found.champion.name} size="large" round />
           <div>
             <h2 class="name">{found.champion.name}</h2>
-            <p class="caption">As {found.position === "support" ? "support" : "ADC"}.</p>
+            <p class="caption">As {label(found.position)}.</p>
           </div>
         </div>
         {#if found.loading}<p>Looking up.</p>{/if}

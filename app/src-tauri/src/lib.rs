@@ -67,9 +67,10 @@ async fn set_lane(
     engine: State<'_, Engine>,
     adc: Option<u32>,
     support: Option<u32>,
+    solo: Option<u32>,
 ) -> Result<(), String> {
     engine
-        .send(Command::SetLane(Correction { adc, support }))
+        .send(Command::SetLane(Correction { adc, support, solo }))
         .await
 }
 

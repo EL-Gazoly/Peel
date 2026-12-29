@@ -48,6 +48,7 @@ export type Augment = { name: string; text: string };
 
 export type View = {
   mode: string;
+  role: string;
   spells: Icon[];
   augments: Augment[];
   art?: string | null;
@@ -57,7 +58,7 @@ export type View = {
   patch: string;
   pick: { best: Card | null; others: Card[]; source: string; message: string | null; thinking: boolean };
   support: { suggestions: Card[]; message: string | null; note: string | null };
-  lane: { my_support: Champ | null; enemy_adc: Champ | null; enemy_support: Champ | null; guessed: boolean; note: string | null; enemies: Champ[] };
+  lane: { my_support: Champ | null; enemy_adc: Champ | null; enemy_support: Champ | null; opponent: Champ | null; guessed: boolean; note: string | null; enemies: Champ[] };
   runes: Runes | null;
   team: { mine: Seat[]; theirs: Seat[] };
   verdict: { title: string; why: string | null } | null;
@@ -101,6 +102,8 @@ export type Settings = {
   role_groups: Record<string, number[][]>;
   support_riot_id: string;
   support_pool: number[];
+  adc_riot_id: string;
+  adc_pool: number[];
   screen_inches: number;
   strip_scale: number;
   text_scale: number;
@@ -131,7 +134,7 @@ export type Matchup = { champion: Champ; win_rate: number; games: number };
 
 export type Lookup = {
   champion: Champ;
-  position: "adc" | "support";
+  position: string;
   patch: string;
   enemy_adc: number | null;
   enemy_support: number | null;

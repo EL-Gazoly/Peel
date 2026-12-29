@@ -4,10 +4,14 @@
 
   let { view }: { view: View } = $props();
   const support = $derived(view.support);
+  // Bot lane has a partner to name champions to; the others can only tell the team.
+  const title = $derived(
+    view.role === "support" ? "Tell your ADC" : view.role === "adc" ? "Tell your support" : "Tell your team",
+  );
 </script>
 
 {#if support.suggestions.length}
-  <Cards title="Tell your support" cards={support.suggestions} support />
+  <Cards {title} cards={support.suggestions} support />
 {:else if support.message}
-  <section class="panel" aria-label="Tell your support"><p>{support.message}</p></section>
+  <section class="panel" aria-label={title}><p>{support.message}</p></section>
 {/if}
