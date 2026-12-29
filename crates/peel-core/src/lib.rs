@@ -12,6 +12,7 @@ pub mod lockfile;
 pub mod lookup;
 pub mod mode;
 pub mod opgg;
+pub mod palette;
 pub mod picks;
 pub mod presence;
 pub mod review;
