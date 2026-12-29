@@ -21,4 +21,4 @@ code names a position.
 | `live/alerts.rs` | Recall window looks at the enemy bot lane; walk time to bot | Per role |
 | Screens | Headings name the ADC and support | Words from the snapshot |
 
-Nothing was built for other roles.
+Nothing was built for other roles. (Since built: see `../specs/2026-12-29-roles-design.md`.)

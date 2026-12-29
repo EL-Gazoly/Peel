@@ -30,3 +30,6 @@ The owner asked for `pbakaus/impeccable` in the polish stage.
 **Done in stage 4b**, pinned to commit `4216d6b1d942f86182a098b63badabaff4019138`, text only: the playbooks are
 in `.claude/skills/impeccable/`. Its launcher (downloads and runs a binary), hooks and browser scripts were not
 installed; its binary checks for updates daily and can send telemetry. Say if you want the full tool anyway.
+
+After stage 5: ARAM and ARAM: Mayhem (`../specs/2026-12-29-aram-design.md`), then support, mid, jungle and top
+(`2026-12-29-peel-roles.md`).
