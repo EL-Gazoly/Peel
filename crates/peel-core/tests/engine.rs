@@ -9,7 +9,7 @@ use peel_core::{
     live::{abilities, items::ItemBook},
     mode::Mode,
     settings::Settings,
-    stats::{Choice, Data, ItemBuild, Query},
+    stats::{BuildPage, Choice, Data, ItemBuild, Query},
     traits::Traits,
 };
 
@@ -619,6 +619,15 @@ fn applied_is_only_said_of_the_page_on_screen() {
     assert!(e.view().runes.unwrap().applied);
 }
 
+/// Played less than the page of 900 games, and won more often.
+fn wins_more() -> BuildPage {
+    BuildPage {
+        games: 400,
+        wins: 240,
+        ..build(8010, [4, 7], 400)
+    }
+}
+
 /// Champion select against Draven and Leona with a matchup page of 900 games.
 fn serve_matchup(engine: &mut Engine, effects: Vec<Effect>) -> Vec<Effect> {
     let mut rest = Vec::new();
@@ -629,7 +638,13 @@ fn serve_matchup(engine: &mut Engine, effects: Vec<Effect>) -> Vec<Effect> {
         };
         let data = match &query {
             Query::Build { .. } => Data::Pages(vec![build(8008, [4, 21], 40_000)]),
-            Query::MatchupBuild { .. } => Data::Pages(vec![build(8021, [4, 7], 900)]),
+            Query::MatchupBuild { .. } => Data::Pages(vec![build(8021, [4, 7], 900), wins_more()]),
+            Query::MatchupItems { .. } => Data::Choices(vec![Choice {
+                id: 3085,
+                games: 1000,
+                wins: 560,
+                picked: 0.4,
+            }]),
             Query::Items { .. } => Data::Items(ItemBuild {
                 starter: vec![1055],
                 core: vec![6672, 3085, 3031],
@@ -799,4 +814,37 @@ fn exhaust_is_suggested_against_someone_who_dives_when_the_statistics_list_it() 
     assert!(note(&[ZED, LEONA], &listed).unwrap().contains("Zed"));
     assert_eq!(note(&[DRAVEN, LEONA], &listed), None, "nobody dives");
     assert_eq!(note(&[ZED, LEONA], &[[4, 21]]), None, "not listed");
+}
+
+#[test]
+fn rune_candidates_say_what_is_played_and_what_wins_with_the_games_behind_each() {
+    let (e, _) = with_items(false);
+    let view = e.view();
+    let runes = view.runes.unwrap();
+    let shown: Vec<_> = runes
+        .candidates
+        .iter()
+        .map(|c| (c.keystone.id, c.here, c.label.as_str()))
+        .collect();
+    assert_eq!(
+        shown,
+        [
+            (8008, false, "Most played overall"),
+            (8021, true, "Most played in this matchup"),
+            (8010, false, "Wins this matchup most"),
+        ]
+    );
+    assert!(runes.candidates[2].numbers.contains("60% won, 400 games"));
+    assert!(runes.candidates[2].numbers.contains("against Draven"));
+    let first = &view.build.unwrap().slots[0];
+    assert_eq!(first.label, "First item against Draven");
+    assert!(first.options.iter().any(|o| o.item.id == 3085));
+}
+
+#[test]
+fn one_rune_page_is_no_choice() {
+    let mut e = engine(false, true);
+    drive(&mut e, &final_draft(JINX), at(0));
+    let runes = e.view().runes.unwrap();
+    assert!(runes.candidates.is_empty(), "30 games are not a candidate");
 }

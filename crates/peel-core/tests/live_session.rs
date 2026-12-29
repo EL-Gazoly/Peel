@@ -67,6 +67,12 @@ fn serve(session: &mut Session) -> Vec<Effect> {
             Effect::Fetch(query) => {
                 let data = match query {
                     Query::Items { .. } => Data::Items(build()),
+                    Query::MatchupItems { .. } => Data::Choices(vec![Choice {
+                        id: 3085,
+                        games: 1000,
+                        wins: 560,
+                        picked: 0.4,
+                    }]),
                     _ => Data::Rows(vec![row("Caitlyn", 5000, 47.0)]),
                 };
                 session.on_data(query, data);
@@ -113,7 +119,8 @@ fn loading_shows_the_plan_and_what_to_watch_for_from_the_draft() {
     assert_eq!((view.patch.as_str(), plan.games), ("16.24.1", Some(5000)));
     assert!(view.watch_out.iter().any(|w| w.champion.name == "Lux"));
     let items = view.items.unwrap();
-    let option = &items.slots[0].options[0];
+    assert_eq!(items.slots[0].label, "First item against Caitlyn");
+    let option = &items.slots[1].options[0];
     assert_eq!((option.win_rate, option.pick_rate), (Some(60), Some(50)));
     assert!(items.next.unwrap().contains("Doran's Blade"));
     assert!(view.alerts.is_empty() && view.strip.lines.is_empty());

@@ -33,7 +33,7 @@
 <style>
   .slots {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 256px), 1fr));
+    grid-template-columns: repeat(auto-fill, min(100%, 272px));
     gap: var(--space-2) var(--space-3);
   }
   h3 {

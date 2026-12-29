@@ -145,6 +145,11 @@ fn tool_call(query: &Query) -> Option<(&'static str, Value)> {
             champion,
             opponent,
             position,
+        }
+        | Query::MatchupItems {
+            champion,
+            opponent,
+            position,
         } => (
             "lol_get_lane_matchup_guide",
             json!({"position": position, "my_champion": champion_key(champion),
@@ -268,25 +273,26 @@ fn choices(v: &Value) -> Vec<u32> {
         .collect()
 }
 
+fn counted(list: &Value) -> Vec<Choice> {
+    list.as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|c| {
+            Some(Choice {
+                id: *ids(c).first()?,
+                games: number(&c["play"]).filter(|&n| n > 0)?,
+                wins: number(&c["win"])?,
+                picked: c["pick_rate"].as_f64().unwrap_or(0.0) as f32,
+            })
+        })
+        .collect()
+}
+
 /// The later slots, each choice with the numbers behind it.
 fn slots(data: &Value) -> Vec<Vec<Choice>> {
     ["fourth_items", "fifth_items", "sixth_items"]
         .iter()
-        .map(|slot| {
-            data[*slot]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter_map(|c| {
-                    Some(Choice {
-                        id: *ids(c).first()?,
-                        games: number(&c["play"]).filter(|&n| n > 0)?,
-                        wins: number(&c["win"])?,
-                        picked: c["pick_rate"].as_f64().unwrap_or(0.0) as f32,
-                    })
-                })
-                .collect()
-        })
+        .map(|slot| counted(&data[*slot]))
         .collect()
 }
 
@@ -399,7 +405,9 @@ fn page(runes: &Value, spells: &Value) -> Option<BuildPage> {
 
 fn interpret(query: &Query, text: &str) -> Option<Data> {
     let value = match query {
-        Query::Matchups { .. } | Query::MatchupBuild { .. } => serde_json::from_str(text).ok()?,
+        Query::Matchups { .. } | Query::MatchupBuild { .. } | Query::MatchupItems { .. } => {
+            serde_json::from_str(text).ok()?
+        }
         _ => parse_compact(text)?,
     };
     let data = &value["data"];
@@ -454,6 +462,11 @@ fn interpret(query: &Query, text: &str) -> Option<Data> {
                 .then(|| Data::Damage(kind.to_owned()))?
         }
         Query::Build { .. } => Data::Pages(vec![page(&data["runes"], &data["summoner_spells"])?]),
+        Query::MatchupItems { .. } => {
+            let slots = data["single_items"].as_array()?;
+            let first = slots.iter().find(|s| s["depth"].as_u64() == Some(1))?;
+            Data::Choices(counted(&first["items"]))
+        }
         Query::MatchupBuild { .. } => {
             // Runes and spells are listed separately; pair them so that every one of each appears.
             let runes = data["runes"].as_array()?;

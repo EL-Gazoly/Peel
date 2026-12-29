@@ -463,6 +463,16 @@ impl Session {
         })
     }
 
+    fn first_items_query(&self, matchup: &Matchup) -> Option<Query> {
+        let me = self.name(Some(matchup.me))?;
+        let opponent = self.name(self.opponent(matchup))?;
+        (!self.mode().abyss() && me != opponent).then(|| Query::MatchupItems {
+            champion: me.to_owned(),
+            opponent: opponent.to_owned(),
+            position: self.role().stats_position.into(),
+        })
+    }
+
     fn matchups_query(&self, matchup: &Matchup) -> Option<Query> {
         let champion = self.name(Some(matchup.me))?;
         Some(matchups_query(champion, self.role().stats_position))
@@ -481,6 +491,10 @@ impl Session {
         let items = (switches.items || switches.recall || switches.review)
             .then(|| self.items_query(&matchup))
             .flatten();
+        let first = switches
+            .items
+            .then(|| self.first_items_query(&matchup))
+            .flatten();
         let lane = switches
             .plan
             .then(|| self.matchups_query(&matchup))
@@ -496,7 +510,7 @@ impl Session {
                 position: role.stats_position.into(),
             }
         });
-        for query in [shares, items, lane.clone(), augments]
+        for query in [shares, items, first, lane.clone(), augments]
             .into_iter()
             .flatten()
         {
@@ -786,7 +800,13 @@ impl Session {
         let slots = if self.mode().abyss() {
             Vec::new()
         } else {
-            order::options(&self.book, data, &build.steps, &held)
+            let first = self.first_items_query(&matchup).and_then(|query| {
+                let opponent = self.name(self.opponent(&matchup))?;
+                let listed = self.facts.choices(&query);
+                order::first_item(&self.book, listed, data, &build.steps, opponent)
+            });
+            let later = order::options(&self.book, data, &build.steps, &held);
+            first.into_iter().chain(later).collect()
         };
         let starting = self
             .game

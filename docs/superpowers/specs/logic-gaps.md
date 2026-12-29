@@ -108,3 +108,5 @@ Every stage adds the gaps it finds here, before fixing them.
 | 101 | An item option has under 200 games in its slot (support fifth items) | Hide it; a slot with no numbers at all is not shown (`tests/live_order.rs`) |
 | 102 | The item for this game is not in the slot's statistics | List it first with its reason and say there are too few games (`tests/live_order.rs`) |
 | 103 | An option clashes with the rest of the order or the bag, or its slot is bought | Leave it out (`tests/live_order.rs`) |
+| 104 | A page or item won often against this opponent, over few games | Under 200 games it is no candidate, and luck counts against a small sample (`tests/live_order.rs`) |
+| 105 | One page or item is both the most played and the best | List it once and say both; one page alone is no comparison (`tests/live_order.rs`, `tests/engine.rs`) |

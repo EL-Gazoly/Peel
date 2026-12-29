@@ -61,6 +61,10 @@ const option = (id: number, name: string, cost: number, win_rate: number | null,
 });
 // The widest case: four options, long names, and an answer the statistics do not list.
 const slots = [
+  { label: "First item against Caitlyn", options: [
+    option(6672, "Kraken Slayer", 3000, 48, 13, 2070, "Most played overall.", true),
+    option(2523, "Hexoptics C44", 2800, 53, 68, 10461, "Most played in this matchup, wins this matchup most."),
+  ] },
   { label: "Fourth item", options: [
     option(3036, "Lord Dominik's Regards", 3300, 62, 47, 40898, "Ornn brings armour.", true),
     option(3031, "Infinity Edge", 3500, 57, 23, 19941, null),
@@ -133,6 +137,12 @@ const select: View = {
     source: "ai",
     reason: "Caitlyn and Lux trade from range, so take Biscuits and Heal to last the lane.",
     spell_note: "Consider Exhaust: Zed can reach you, and it cuts the damage they deal.",
+    candidates: [
+      { label: "Most played overall, most played in this matchup", keystone: rune(8008, "Lethal Tempo"), secondary_tree: rune(8300, "Inspiration"),
+        other: ["Cut Down", "Triple Tonic", "Cash Back"], numbers: "49% won, 1,209 games against Caitlyn", here: false },
+      { label: "Wins this matchup most", keystone: rune(8008, "Lethal Tempo"), secondary_tree: rune(8300, "Inspiration"),
+        other: [], numbers: "56% won, 301 games against Caitlyn", here: true },
+    ],
     games: 42642,
     frozen: true,
     applied: true,
@@ -379,6 +389,7 @@ const aram: View = {
     source: "data",
     reason: null,
     spell_note: null,
+    candidates: [],
     primary: select.runes.primary.map((i) => ({ ...i, changed: false })),
     secondary: select.runes.secondary.map((i) => ({ ...i, changed: false })),
     spells: [spell(32, "Mark"), spell(4, "Flash")],
@@ -413,6 +424,7 @@ function playing(champion: Champ, second: Icon, items: [number, string, number][
       source: "data",
       reason: null,
       spell_note: null,
+      candidates: [],
       spells: [second, spell(4, "Flash")],
       primary: select.runes.primary.map((i) => ({ ...i, changed: false })),
       secondary: select.runes.secondary.map((i) => ({ ...i, changed: false })),

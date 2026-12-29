@@ -159,6 +159,19 @@ pub struct Icon {
     pub changed: bool,
 }
 
+/// A rune page worth choosing, and what it is best at.
+#[derive(Debug, Clone, Serialize)]
+pub struct RuneCandidate {
+    pub label: String,
+    pub keystone: Icon,
+    pub secondary_tree: Icon,
+    /// Runes the page on screen does not have.
+    pub other: Vec<String>,
+    pub numbers: String,
+    /// The page on screen.
+    pub here: bool,
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct RunesView {
     pub champion: Champ,
@@ -177,6 +190,8 @@ pub struct RunesView {
     pub reason: Option<String>,
     /// A summoner spell worth thinking about; Apply does not set it.
     pub spell_note: Option<String>,
+    /// Empty unless there is more than one.
+    pub candidates: Vec<RuneCandidate>,
     pub games: u32,
     pub frozen: bool,
     pub applied: bool,

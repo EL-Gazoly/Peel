@@ -74,6 +74,25 @@
         Auto-apply
       </label>
     </div>
+    {#if runes.candidates.length}
+      <div class="notes">
+        <h3>How the pages compare</h3>
+        <ul class="pages">
+          {#each runes.candidates as page (page.label)}
+            <li class={["candidate", { here: page.here }]}>
+              <Picture image={page.keystone.image} name={page.keystone.name} size="face" round />
+              <div>
+                <p class="label">{page.label}{page.here ? " (on screen)" : ""}</p>
+                <p>
+                  {page.keystone.name} and {page.secondary_tree.name}{page.other.length ? `, with ${page.other.join(", ")}` : ""}
+                </p>
+                <p class="caption">{page.numbers}</p>
+              </div>
+            </li>
+          {/each}
+        </ul>
+      </div>
+    {/if}
     <div class="notes" role="status">
       {#if runes.applied}<p>Applied to League.</p>{/if}
       {#if runes.error}<p class="error">{runes.error}</p>{/if}
@@ -179,6 +198,25 @@
   }
   .notes {
     flex-basis: 100%;
+  }
+  .notes h3 {
+    color: var(--accent);
+    margin-bottom: var(--space-1);
+  }
+  .pages {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, min(100%, 272px));
+    gap: var(--space-1) var(--space-3);
+  }
+  .candidate {
+    display: flex;
+    gap: var(--space-1);
+  }
+  .here :global(.picture) {
+    box-shadow: 0 0 0 2px var(--accent2);
+  }
+  .here .label {
+    font: var(--type-strong);
   }
   .error {
     color: var(--danger);

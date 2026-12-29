@@ -80,6 +80,12 @@ pub enum Query {
         opponent: String,
         position: String,
     },
+    /// The first item bought in one matchup.
+    MatchupItems {
+        champion: String,
+        opponent: String,
+        position: String,
+    },
     /// Champion-wide items.
     Items { champion: String, position: String },
     /// The order the basic abilities are maxed in.
@@ -101,6 +107,8 @@ pub enum Data {
     Rows(Vec<Row>),
     Pages(Vec<BuildPage>),
     Items(ItemBuild),
+    /// Items for one slot, most played first.
+    Choices(Vec<Choice>),
     /// "Q", "W" and "E", first maxed first.
     Skills(Vec<String>),
     /// "AD", "AP" or "BOTH".
@@ -165,6 +173,13 @@ impl Facts {
         }
     }
 
+    pub fn choices(&self, query: &Query) -> &[Choice] {
+        match self.data.get(query) {
+            Some(Data::Choices(list)) => list,
+            _ => &[],
+        }
+    }
+
     pub fn skills(&self, query: &Query) -> Option<&[String]> {
         match self.data.get(query) {
             Some(Data::Skills(order)) => Some(order),
@@ -208,6 +223,19 @@ impl Facts {
             _ => None,
         }
     }
+}
+
+/// A win rate from 0 to 1 less what luck could add to it, so that a few lucky games
+/// do not beat many good ones.
+pub fn cautious(wins: u32, games: u32) -> f32 {
+    let games = games.max(1) as f32;
+    let rate = wins as f32 / games;
+    rate - (rate * (1.0 - rate) / games).sqrt()
+}
+
+/// Whole percent.
+pub fn percent(wins: u32, games: u32) -> u32 {
+    (wins as f32 * 100.0 / games.max(1) as f32).round() as u32
 }
 
 /// The row for a champion, whichever way the source spells the name.

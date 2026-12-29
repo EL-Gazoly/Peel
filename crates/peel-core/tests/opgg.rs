@@ -268,3 +268,27 @@ async fn lane_shares_come_from_the_position_list() {
         Data::Shares(vec![("Ahri".into(), 0.91), ("Lux".into(), 0.3)])
     );
 }
+
+#[tokio::test]
+async fn first_items_against_one_opponent_come_from_the_guide() {
+    // A real reply for Jinx against Tristana, cut down.
+    let text = r#"{"data":{"single_items":[
+        {"depth":2,"items":[{"ids":[3085],"play":4052,"win":2081,"pick_rate":0.71}]},
+        {"depth":1,"items":[{"ids":[2523],"play":3992,"win":2010,"pick_rate":0.6571},
+                            {"ids":[3032],"play":1163,"win":641,"pick_rate":0.19}]}]}}"#;
+    let server = Server::start(move |r| {
+        assert!(r.body.contains("lol_get_lane_matchup_guide") && r.body.contains("TRISTANA"));
+        (200, reply(text))
+    })
+    .await;
+    let query = Query::MatchupItems {
+        champion: "Jinx".into(),
+        opponent: "Tristana".into(),
+        position: "adc".into(),
+    };
+    let Data::Choices(list) = Opgg::new(&server.url, None).fetch(&query).await.data else {
+        panic!()
+    };
+    let read: Vec<_> = list.iter().map(|c| (c.id, c.games, c.wins)).collect();
+    assert_eq!(read, [(2523, 3992, 2010), (3032, 1163, 641)]);
+}

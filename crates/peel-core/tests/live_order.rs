@@ -2,7 +2,7 @@ use peel_core::{
     live::{
         feed::Item,
         items::ItemBook,
-        order::{options, plan, team_threats, Build, Threats},
+        order::{first_item, options, plan, team_threats, Build, Threats},
     },
     stats::{Choice, ItemBuild},
     traits::Traits,
@@ -365,4 +365,48 @@ fn a_slot_that_is_bought_is_no_longer_a_choice() {
     assert_eq!(slots.len(), 1);
     assert_eq!(slots[0].0, "Fifth item");
     assert!(slots[0].1.iter().all(|(id, ..)| *id != 3036));
+}
+
+#[test]
+fn the_first_item_shows_what_is_played_and_what_wins_this_matchup() {
+    let (book, build) = (book(), run(&[], 0.0, Threats::default()));
+    let listed = [
+        choice(3031, 4000, 50),
+        choice(6672, 1200, 48),
+        choice(3085, 1100, 55),
+        // Better on paper, on games too few to trust, and a component.
+        choice(3072, 150, 70),
+        choice(1038, 900, 80),
+    ];
+    let slot = first_item(&book, &listed, &data(), &build.steps, "Tristana").unwrap();
+    assert_eq!(slot.label, "First item against Tristana");
+    let shown: Vec<_> = slot
+        .options
+        .iter()
+        .map(|o| (o.item.id, o.here, o.win_rate, o.when.as_deref().unwrap()))
+        .collect();
+    assert_eq!(
+        shown,
+        [
+            (6672, true, Some(48), "Most played overall."),
+            (3031, false, Some(50), "Most played in this matchup."),
+            (3085, false, Some(55), "Wins this matchup most."),
+        ]
+    );
+}
+
+#[test]
+fn one_item_that_is_everything_is_listed_once_and_a_lucky_few_games_do_not_win() {
+    let (book, build) = (book(), run(&[], 0.0, Threats::default()));
+    // 57% of 210 games says less than 54% of 6,000.
+    let listed = [choice(6672, 6000, 54), choice(3085, 210, 57)];
+    let slot = first_item(&book, &listed, &data(), &build.steps, "Ashe").unwrap();
+    assert_eq!(slot.options.len(), 1);
+    assert_eq!(
+        slot.options[0].when.as_deref(),
+        Some("Most played overall, most played in this matchup, wins this matchup most.")
+    );
+    assert!(first_item(&book, &[], &data(), &build.steps, "Ashe").is_none());
+    let bought = run(&[6672], 0.0, Threats::default());
+    assert!(first_item(&book, &listed, &data(), &bought.steps, "Ashe").is_none());
 }

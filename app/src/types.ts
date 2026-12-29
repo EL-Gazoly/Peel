@@ -50,6 +50,7 @@ export type Runes = {
   secondary_rows: Icon[][];
   reason: string | null;
   spell_note: string | null;
+  candidates: { label: string; keystone: Icon; secondary_tree: Icon; other: string[]; numbers: string; here: boolean }[];
   games: number;
   frozen: boolean;
   applied: boolean;

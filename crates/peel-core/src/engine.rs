@@ -26,8 +26,8 @@ use crate::{
     support,
     traits::{Style, Traits},
     view::{
-        BuildView, Card, Champ, DamageSplit, Icon, Item, LaneView, PickView, PlanLine, RunesView,
-        Seat, Skill, SupportView, TeamView, Verdict, View,
+        BuildView, Card, Champ, DamageSplit, Icon, Item, LaneView, PickView, PlanLine,
+        RuneCandidate, RunesView, Seat, Skill, SupportView, TeamView, Verdict, View,
     },
 };
 
@@ -702,6 +702,11 @@ Items you may use: {}.
                 position: position.into(),
             });
             if let Some(enemy) = enemy.clone().filter(|e| *e != name) {
+                wanted.push(Query::MatchupItems {
+                    champion: name.clone(),
+                    opponent: enemy.clone(),
+                    position: position.into(),
+                });
                 wanted.push(Query::MatchupBuild {
                     champion: name,
                     opponent: enemy,
@@ -1049,6 +1054,51 @@ Items you may use: {}.
             Some(page) if page.games >= stats::ENOUGH_GAMES => (page, true),
             _ => (wide, false),
         })
+    }
+
+    /// What is played most, here and in this matchup, and what wins the matchup most.
+    /// The flag says the numbers are from every matchup. One page alone is no choice.
+    fn rune_candidates(&self, champion: u32) -> Vec<(String, BuildPage, bool)> {
+        let (wide, matchup) = self.pages_for(champion);
+        let trusted: Vec<BuildPage> = matchup
+            .into_iter()
+            .filter(|p| p.games >= stats::ENOUGH_GAMES)
+            .collect();
+        let score = |p: &BuildPage| stats::cautious(p.wins, p.games);
+        let best_at = [
+            (wide.into_iter().next(), order::OVERALL),
+            (
+                trusted.iter().max_by_key(|p| p.games).cloned(),
+                order::PLAYED,
+            ),
+            (
+                trusted
+                    .iter()
+                    .max_by(|a, b| score(a).total_cmp(&score(b)))
+                    .cloned(),
+                order::WINS,
+            ),
+        ];
+        let mut found: Vec<(Vec<&str>, BuildPage, bool)> = Vec::new();
+        for (page, label) in best_at {
+            let Some(page) = page else { continue };
+            let wide = label == order::OVERALL;
+            match found.iter_mut().find(|(_, p, _)| p.page == page.page) {
+                Some((labels, known, was_wide)) => {
+                    labels.push(label);
+                    // The matchup's own numbers say more here.
+                    (*known, *was_wide) = (page, wide);
+                }
+                None => found.push((vec![label], page, wide)),
+            }
+        }
+        if found.len() < 2 {
+            return Vec::new();
+        }
+        found
+            .into_iter()
+            .map(|(labels, page, wide)| (order::labels(&labels), page, wide))
+            .collect()
     }
 
     /// The page on screen: Claude's if it holds, else the base one.
@@ -1555,7 +1605,17 @@ impl Engine {
             // ARAM's lists are single items, not a core and what follows it.
             .filter(|_| !self.mode.abyss())
             .map_or_else(Vec::new, |data| {
-                order::options(&self.items, data, &steps, &[])
+                let opponent = self.lane().opponent().and_then(|id| self.name(id));
+                let first = opponent.and_then(|opponent| {
+                    let listed = self.facts.choices(&Query::MatchupItems {
+                        champion: name.clone(),
+                        opponent: opponent.clone(),
+                        position: position.clone(),
+                    });
+                    order::first_item(&self.items, listed, data, &steps, &opponent)
+                });
+                let later = order::options(&self.items, data, &steps, &[]);
+                first.into_iter().chain(later).collect()
             });
         let starter: Vec<Item> = items.map_or_else(Vec::new, |data| {
             data.starter.iter().filter_map(|&id| item(id)).collect()
@@ -1779,6 +1839,7 @@ impl Engine {
         let data = self.pages_for(champion).0.first().cloned()?;
         let (base, matchup) = self.base_page(champion)?;
         let against = self.lane().adc.and_then(|id| self.name(id));
+        let opponent = self.lane().opponent().and_then(|id| self.name(id));
         let changed = runes::changes(&data.page, data.spells, &page, spells);
         let is_changed = |slot: &str| changed.iter().any(|c| c == slot);
         let tree = |id: u32| self.catalog.runes.iter().find(|t| t.id == id);
@@ -1890,6 +1951,33 @@ impl Engine {
                     Some(format!("The page most played against {against}."))
                 }),
             spell_note: self.spell_note(spells),
+            candidates: self
+                .rune_candidates(champion)
+                .into_iter()
+                .map(|(label, c, wide)| RuneCandidate {
+                    label,
+                    keystone: rune(c.page.primary[0], false),
+                    secondary_tree: tree_icon(c.page.secondary_tree),
+                    other: c
+                        .page
+                        .primary
+                        .iter()
+                        .chain(&c.page.secondary)
+                        .filter(|id| !page.primary.contains(id) && !page.secondary.contains(id))
+                        .map(|&id| rune(id, false).name)
+                        .collect(),
+                    numbers: format!(
+                        "{}% won, {} games {}",
+                        stats::percent(c.wins, c.games),
+                        crate::picks::thousands(c.games),
+                        match opponent.as_ref().filter(|_| !wide) {
+                            Some(name) => format!("against {name}"),
+                            None => "against everyone".into(),
+                        }
+                    ),
+                    here: c.page == page,
+                })
+                .collect(),
             games: if from_ai { data.games } else { base.games },
             frozen: self.runes.frozen,
             applied,

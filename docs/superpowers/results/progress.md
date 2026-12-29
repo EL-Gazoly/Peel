@@ -177,3 +177,14 @@ game's marked with its reason, the others with when to take them. In champion se
 compare within a slot: a game that reaches a fifth item is a longer one. Conditions come from Data Dragon.
 
 **Not verified:** no real game. A cache from before this stage shows no options until it is 12 hours old.
+
+## Builds and runes, stage 3: numbers for this matchup (2026-12-29)
+
+**Done:** runes and the first item show up to three candidates with the games behind each: most played overall,
+most played against this opponent, and what wins against them most.
+
+**Differs from the plan:** OP.GG lists one rune page and one core set across all opponents, so there is no
+"highest win rate overall" to show; the win rate candidate is the matchup's. Its matchup core sets have a handful
+of games, but its first item list has thousands, so the first item is what is compared.
+
+**Not verified:** no real game. The guide is asked for twice per matchup (runes, first items); both are cached.
