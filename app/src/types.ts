@@ -12,10 +12,22 @@ export type Card = {
 };
 export type Seat = { champion: Champ | null; role: string; you: boolean; support: boolean; lane: boolean };
 export type ItemCost = { id: number; name: string; image: string; cost: number };
+export type Slot = {
+  label: string;
+  options: {
+    item: ItemCost;
+    win_rate: number | null;
+    pick_rate: number | null;
+    games: number;
+    here: boolean;
+    when: string | null;
+  }[];
+};
 export type Build = {
   champion: Champ;
   starter: ItemCost[];
   order: ItemCost[];
+  slots: Slot[];
   games: number;
   notes: string[];
   source: string;
@@ -83,6 +95,7 @@ export type Live = {
   items: {
     starter: ItemIcon[];
     steps: { item: ItemIcon; owned: boolean; next: boolean; reason: string | null; alternative: string | null }[];
+    slots: Slot[];
     next: string | null;
     games: number;
   } | null;

@@ -183,7 +183,7 @@ async fn the_cache_saves_calls_and_covers_an_outage() {
 #[tokio::test]
 async fn item_builds_keep_each_slot_and_its_other_choices() {
     // A real reply for Jinx, cut down.
-    let text = "class LolGetChampionAnalysis: data\nclass Data: core_items,boots,starter_items,fifth_items,fourth_items,sixth_items\nclass CoreItems: ids,play,win\n\nLolGetChampionAnalysis(Data(CoreItems([2523,3085,3031],563,298),CoreItems([3006],97643,49903),CoreItems([1086,2003,2003],1805,896),[CoreItems([3085],13650,7217),CoreItems([2523],12916,6624)],[CoreItems([3036],40898,25281),CoreItems([3033],11757,6765)],[CoreItems([3026],3419,2164)]))";
+    let text = "class LolGetChampionAnalysis: data\nclass Data: core_items,boots,starter_items,fifth_items,fourth_items,sixth_items\nclass CoreItems: ids,play,win,pick_rate\n\nLolGetChampionAnalysis(Data(CoreItems([2523,3085,3031],563,298),CoreItems([3006],97643,49903),CoreItems([1086,2003,2003],1805,896),[CoreItems([3085],13650,7217),CoreItems([2523],12916,6624)],[CoreItems([3036],40898,25281,0.47),CoreItems([3033],11757,6765,0.13)],[CoreItems([3026],3419,2164)]))";
     let server = Server::start(move |_| (200, reply(text))).await;
     let query = Query::Items {
         champion: "Jinx".into(),
@@ -199,6 +199,12 @@ async fn item_builds_keep_each_slot_and_its_other_choices() {
     assert_eq!(build.fifth, [3085, 2523]);
     assert_eq!(build.sixth, [3026]);
     assert_eq!(build.games, 563);
+    // Each choice keeps the numbers behind it.
+    let sizes: Vec<usize> = build.slots.iter().map(Vec::len).collect();
+    assert_eq!(sizes, [2, 2, 1]);
+    let first = &build.slots[0][0];
+    assert_eq!((first.id, first.games, first.wins), (3036, 40_898, 25_281));
+    assert!((first.picked - 0.47).abs() < 0.001);
 }
 
 #[tokio::test]
@@ -246,6 +252,7 @@ async fn support_items_start_with_world_atlas_and_never_buy_the_quest_upgrades()
     assert_eq!(build.starter, [3865, 2003, 2003]);
     assert_eq!(build.core, [3190, 3109]);
     assert_eq!(build.fourth, [3075]);
+    assert_eq!(build.slots[0].len(), 1, "no quest upgrade there either");
 }
 
 #[tokio::test]

@@ -14,7 +14,7 @@ use crate::{
     mode::ARAM_POSITION,
     role::SUPPORT,
     runes::RunePage,
-    stats::{Augment, BuildPage, Data, ItemBuild, Query, Row},
+    stats::{Augment, BuildPage, Choice, Data, ItemBuild, Query, Row},
 };
 
 pub const URL: &str = "https://mcp-api.op.gg/mcp";
@@ -176,9 +176,9 @@ fn tool_call(query: &Query) -> Option<(&'static str, Value)> {
                 "data.starter_items.{ids[],play,win}",
                 "data.boots.{ids[],play,win}",
                 "data.last_items[].{ids[],play,win}",
-                "data.fourth_items[].{ids[],play,win}",
-                "data.fifth_items[].{ids[],play,win}",
-                "data.sixth_items[].{ids[],play,win}",
+                "data.fourth_items[].{ids[],play,win,pick_rate}",
+                "data.fifth_items[].{ids[],play,win,pick_rate}",
+                "data.sixth_items[].{ids[],play,win,pick_rate}",
             ],
         ),
         Query::Items { champion, position } => champion_analysis(
@@ -188,9 +188,9 @@ fn tool_call(query: &Query) -> Option<(&'static str, Value)> {
                 "data.starter_items.{ids[],play,win}",
                 "data.boots.{ids[],play,win}",
                 "data.core_items.{ids[],play,win}",
-                "data.fourth_items[].{ids[],play,win}",
-                "data.fifth_items[].{ids[],play,win}",
-                "data.sixth_items[].{ids[],play,win}",
+                "data.fourth_items[].{ids[],play,win,pick_rate}",
+                "data.fifth_items[].{ids[],play,win,pick_rate}",
+                "data.sixth_items[].{ids[],play,win,pick_rate}",
             ],
         ),
         Query::Skills { champion, position } => champion_analysis(
@@ -268,6 +268,28 @@ fn choices(v: &Value) -> Vec<u32> {
         .collect()
 }
 
+/// The later slots, each choice with the numbers behind it.
+fn slots(data: &Value) -> Vec<Vec<Choice>> {
+    ["fourth_items", "fifth_items", "sixth_items"]
+        .iter()
+        .map(|slot| {
+            data[*slot]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|c| {
+                    Some(Choice {
+                        id: *ids(c).first()?,
+                        games: number(&c["play"]).filter(|&n| n > 0)?,
+                        wins: number(&c["win"])?,
+                        picked: c["pick_rate"].as_f64().unwrap_or(0.0) as f32,
+                    })
+                })
+                .collect()
+        })
+        .collect()
+}
+
 fn items(data: &Value) -> Option<ItemBuild> {
     let core = ids(&data["core_items"]);
     (!core.is_empty()).then(|| ItemBuild {
@@ -277,6 +299,7 @@ fn items(data: &Value) -> Option<ItemBuild> {
         fifth: choices(&data["fifth_items"]),
         sixth: choices(&data["sixth_items"]),
         games: number(&data["core_items"]["play"]).unwrap_or(0),
+        slots: slots(data),
         core,
     })
 }
@@ -292,6 +315,7 @@ fn single_items(data: &Value) -> Option<ItemBuild> {
         fourth: choices(&data["fourth_items"]),
         fifth: choices(&data["fifth_items"]),
         sixth: choices(&data["sixth_items"]),
+        slots: slots(data),
     })
 }
 
@@ -306,13 +330,17 @@ const QUEST_UPGRADES: std::ops::RangeInclusive<u32> = 3866..=3877;
 const POTION: u32 = 2003;
 
 fn support_items(mut build: ItemBuild) -> ItemBuild {
+    let bought = |id: u32| id != WORLD_ATLAS && !QUEST_UPGRADES.contains(&id);
     for list in [
         &mut build.core,
         &mut build.fourth,
         &mut build.fifth,
         &mut build.sixth,
     ] {
-        list.retain(|&id| id != WORLD_ATLAS && !QUEST_UPGRADES.contains(&id));
+        list.retain(|&id| bought(id));
+    }
+    for slot in &mut build.slots {
+        slot.retain(|c| bought(c.id));
     }
     build.starter = vec![WORLD_ATLAS, POTION, POTION];
     build

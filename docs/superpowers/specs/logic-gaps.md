@@ -105,3 +105,6 @@ Every stage adds the gaps it finds here, before fixing them.
 | 98 | A champion deals mixed damage | Go by what they bought; until that says, change nothing (`tests/live_session.rs`) |
 | 99 | The draft warned of someone who is not ahead in the game | In the game only those ahead count as damage threats (`tests/live_session.rs`) |
 | 100 | Someone can reach you and Exhaust is listed for your champion | Suggest it in words; Apply never sets it (`tests/engine.rs`) |
+| 101 | An item option has under 200 games in its slot (support fifth items) | Hide it; a slot with no numbers at all is not shown (`tests/live_order.rs`) |
+| 102 | The item for this game is not in the slot's statistics | List it first with its reason and say there are too few games (`tests/live_order.rs`) |
+| 103 | An option clashes with the rest of the order or the bag, or its slot is bought | Leave it out (`tests/live_order.rs`) |

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { appear } from "../../motion";
   import type { Live } from "../../types";
+  import Options from "../Options.svelte";
   import Picture from "../Picture.svelte";
   import Freshness from "../Freshness.svelte";
 
@@ -42,6 +43,7 @@
       </li>
     {/each}
   </ul>
+  {#if items.slots.length}<Options slots={items.slots} />{/if}
   <p class="caption">{abyss ? "Most built items in ARAM games." : "Most played build, adjusted to this game."}</p>
   <Freshness {patch} games={items.games} />
 </section>

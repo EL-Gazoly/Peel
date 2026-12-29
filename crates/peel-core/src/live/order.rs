@@ -6,8 +6,9 @@ use crate::{
         items::{ItemBook, ARMOUR_PENETRATION},
     },
     role::{Role, ADC, SUPPORT},
-    stats::ItemBuild,
+    stats::{Choice, ItemBuild, ENOUGH_GAMES},
     traits::{Style, Traits},
+    view::{Item, Slot, SlotOption},
 };
 
 /// Slots 0 to 5; the trinket has its own.
@@ -179,6 +180,94 @@ pub fn draft_order(
     chosen: &[(u32, String)],
 ) -> Vec<Step> {
     plan(book, data, &[], 0.0, threats, false, chosen).steps
+}
+
+/// What an item is for, in the words the screens use.
+fn purpose(book: &ItemBook, id: u32) -> Option<&'static str> {
+    let item = book.get(id)?;
+    Some(if item.wounds {
+        "Against healing."
+    } else if [MERCURIAL, MIKAELS].contains(&id) {
+        "Against heavy crowd control."
+    } else if ARMOUR_PENETRATION.contains(&id) {
+        "Against two or more tanks."
+    } else if item.has_tag("MagicPenetration") {
+        "Against magic resistance."
+    } else if item.has_tag("SpellBlock") {
+        "Against magic damage."
+    } else if item.has_tag("Armor") {
+        "Against physical damage."
+    } else if item.has_tag("LifeSteal") {
+        "To heal in long fights."
+    } else {
+        return None;
+    })
+}
+
+/// Options shown for one slot.
+const SHOWN_OPTIONS: usize = 4;
+
+/// The slots after the core that are still to buy, each with this game's item first
+/// and the others the statistics have enough games for.
+pub fn options(book: &ItemBook, data: &ItemBuild, steps: &[Step], held: &[u32]) -> Vec<Slot> {
+    let percent = |part: u32, whole: u32| (part as f32 / whole as f32 * 100.0).round() as u32;
+    let flexible: Vec<&Step> = steps
+        .iter()
+        .filter(|s| !data.core.contains(&s.id) && !book.is_boots(s.id))
+        .collect();
+    let labels = ["Fourth item", "Fifth item", "Sixth item"];
+    let mut slots = Vec::new();
+    for (i, (label, listed)) in labels.iter().zip(&data.slots).enumerate() {
+        let here = flexible.get(i);
+        if here.is_some_and(|s| s.owned) {
+            continue;
+        }
+        // What the rest of the order and the bag rule out.
+        let others: Vec<u32> = steps
+            .iter()
+            .map(|s| s.id)
+            .filter(|id| here.is_none_or(|h| h.id != *id))
+            .chain(held.iter().copied())
+            .collect();
+        let numbers = |id: u32| {
+            listed
+                .iter()
+                .find(|c| c.id == id && c.games >= ENOUGH_GAMES)
+        };
+        let option = |id: u32, known: Option<&Choice>, step: Option<&Step>| {
+            let item = book.get(id)?;
+            Some(SlotOption {
+                item: Item {
+                    id,
+                    name: item.name.clone(),
+                    image: format!("item/{id}"),
+                    cost: item.total,
+                },
+                win_rate: known.map(|c| percent(c.wins, c.games)),
+                pick_rate: known.map(|c| (c.picked * 100.0).round() as u32),
+                games: known.map_or(0, |c| c.games),
+                here: step.is_some(),
+                when: step
+                    .and_then(|s| s.reason.clone())
+                    .or_else(|| purpose(book, id).map(str::to_owned)),
+            })
+        };
+        let first = here.and_then(|s| option(s.id, numbers(s.id), Some(s)));
+        let rest = listed
+            .iter()
+            .filter(|c| c.games >= ENOUGH_GAMES && here.is_none_or(|h| h.id != c.id))
+            .filter(|c| !book.owns(c.id, &others) && !book.conflicts(c.id, &others))
+            .filter_map(|c| option(c.id, Some(c), None));
+        let options: Vec<SlotOption> = first.into_iter().chain(rest).take(SHOWN_OPTIONS).collect();
+        // This game's item alone, without a number, says nothing the order does not.
+        if options.iter().any(|o| o.win_rate.is_some()) {
+            slots.push(Slot {
+                label: (*label).to_owned(),
+                options,
+            });
+        }
+    }
+    slots
 }
 
 /// Claude's order first, then the usual items in whatever room is left.

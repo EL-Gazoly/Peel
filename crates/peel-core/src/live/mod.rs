@@ -27,7 +27,7 @@ use crate::{
     settings::Switches,
     stats::{self, Data, Facts, Query},
     traits::Traits,
-    view::Champ,
+    view::{Champ, Slot},
 };
 use abilities::Ability;
 use alerts::{Alert, Watcher};
@@ -75,6 +75,8 @@ pub struct StepView {
 pub struct ItemsView {
     pub starter: Vec<ItemIcon>,
     pub steps: Vec<StepView>,
+    /// What else can go in the places still to fill.
+    pub slots: Vec<Slot>,
     pub next: Option<String>,
     pub games: u32,
 }
@@ -773,9 +775,19 @@ impl Session {
 
     fn items_view(&self) -> Option<ItemsView> {
         let build = self.build()?;
-        let games = self
-            .matchup()
-            .and_then(|m| self.facts.items(&self.items_query(&m)?).map(|d| d.games))?;
+        let matchup = self.matchup()?;
+        let data = self.facts.items(&self.items_query(&matchup)?)?;
+        let held: Vec<u32> = self
+            .game
+            .iter()
+            .flat_map(|g| g.mine().items.iter().map(|i| i.id))
+            .collect();
+        // ARAM's lists are single items, not a core and what follows it.
+        let slots = if self.mode().abyss() {
+            Vec::new()
+        } else {
+            order::options(&self.book, data, &build.steps, &held)
+        };
         let starting = self
             .game
             .as_ref()
@@ -818,8 +830,9 @@ impl Session {
                     alternative: s.alternative.map(|id| self.item(id).name),
                 })
                 .collect(),
+            slots,
             next,
-            games,
+            games: data.games,
         })
     }
 

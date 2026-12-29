@@ -1551,6 +1551,12 @@ impl Engine {
         let steps = items.map_or_else(Vec::new, |data| {
             order::draft_order(&self.items, data, &threats, chosen.unwrap_or_default())
         });
+        let slots = items
+            // ARAM's lists are single items, not a core and what follows it.
+            .filter(|_| !self.mode.abyss())
+            .map_or_else(Vec::new, |data| {
+                order::options(&self.items, data, &steps, &[])
+            });
         let starter: Vec<Item> = items.map_or_else(Vec::new, |data| {
             data.starter.iter().filter_map(|&id| item(id)).collect()
         });
@@ -1592,6 +1598,7 @@ impl Engine {
             champion: self.champ(id),
             starter,
             order,
+            slots,
             games,
             notes,
             source: source.into(),

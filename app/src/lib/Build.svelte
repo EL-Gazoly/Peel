@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Build, Icon, ItemCost } from "../types";
+  import Options from "./Options.svelte";
   import Picture from "./Picture.svelte";
 
   let { build, spells = [], abyss = false }: { build: Build; spells?: Icon[]; abyss?: boolean } = $props();
@@ -50,6 +51,9 @@
         {#each build.notes as note (note)}<li>{note}</li>{/each}
       </ul>
     </div>
+  {/if}
+  {#if build.slots.length}
+    <div class="why"><Options slots={build.slots} /></div>
   {/if}
   {#if build.max_order.length}
     <div>

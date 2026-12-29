@@ -62,6 +62,27 @@ pub struct Item {
     pub cost: u32,
 }
 
+/// One place in the build and what can fill it.
+#[derive(Debug, Clone, Serialize)]
+pub struct Slot {
+    /// "Fourth item" and so on.
+    pub label: String,
+    pub options: Vec<SlotOption>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct SlotOption {
+    pub item: Item,
+    /// Percentages; `None` when the statistics do not list the item here.
+    pub win_rate: Option<u32>,
+    pub pick_rate: Option<u32>,
+    pub games: u32,
+    /// The one in this game's order.
+    pub here: bool,
+    /// When to take it, or for this game's item, why.
+    pub when: Option<String>,
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct Skill {
     pub key: String,
@@ -75,6 +96,7 @@ pub struct BuildView {
     pub champion: Champ,
     pub starter: Vec<Item>,
     pub order: Vec<Item>,
+    pub slots: Vec<Slot>,
     /// Games behind the core items.
     pub games: u32,
     /// Why the order differs from the usual one.

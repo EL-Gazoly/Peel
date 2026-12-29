@@ -2,14 +2,23 @@ use peel_core::{
     live::{
         feed::Item,
         items::ItemBook,
-        order::{plan, team_threats, Build, Threats},
+        order::{options, plan, team_threats, Build, Threats},
     },
-    stats::ItemBuild,
+    stats::{Choice, ItemBuild},
     traits::Traits,
 };
 
 fn book() -> ItemBook {
     ItemBook::parse(include_str!("fixtures/item.json")).unwrap()
+}
+
+fn choice(id: u32, games: u32, percent: u32) -> Choice {
+    Choice {
+        id,
+        games,
+        wins: games * percent / 100,
+        picked: 0.25,
+    }
 }
 
 fn data() -> ItemBuild {
@@ -21,6 +30,19 @@ fn data() -> ItemBuild {
         fifth: vec![3072, 3026],
         sixth: vec![3026],
         games: 500,
+        slots: vec![
+            vec![
+                choice(3036, 40_000, 62),
+                choice(3033, 11_000, 57),
+                choice(3072, 9000, 58),
+            ],
+            vec![
+                choice(3072, 8000, 59),
+                choice(3026, 13_000, 61),
+                choice(3139, 150, 70),
+            ],
+            vec![choice(3026, 12, 50)],
+        ],
     }
 }
 
@@ -268,4 +290,79 @@ fn what_an_enemy_bought_says_what_damage_they_deal() {
         (0, 0),
         "a healer's items are not for damage"
     );
+}
+
+/// An option's id, whether it is this game's, and its condition.
+type Listed = (u32, bool, Option<String>);
+
+/// Each slot's name and options.
+fn listed(owned: &[u32], threats: Threats) -> Vec<(String, Vec<Listed>)> {
+    let build = run(owned, 0.0, threats);
+    options(&book(), &data(), &build.steps, owned)
+        .into_iter()
+        .map(|slot| {
+            let options = slot.options.into_iter();
+            (
+                slot.label,
+                options.map(|o| (o.item.id, o.here, o.when)).collect(),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn each_slot_lists_its_options_and_when_to_take_them() {
+    let slots = listed(&[], Threats::default());
+    let some = |s: &str| Some(s.to_owned());
+    assert_eq!(slots.len(), 2, "nothing in the sixth has enough games");
+    assert_eq!(slots[0].0, "Fourth item");
+    assert_eq!(
+        slots[0].1,
+        [
+            (3036, true, some("Against two or more tanks.")),
+            (3033, false, some("Against healing.")),
+        ],
+        "Bloodthirster is already the fifth"
+    );
+    assert_eq!(
+        slots[1].1,
+        [
+            (3072, true, some("To heal in long fights.")),
+            (3026, false, some("Against physical damage.")),
+        ],
+        "150 games are too few for Mercurial Scimitar"
+    );
+}
+
+#[test]
+fn the_answer_to_this_game_is_marked_with_its_reason() {
+    let threats = Threats {
+        magic: Some("Ahri".into()),
+        ..Threats::default()
+    };
+    let build = run(&[], 0.0, threats);
+    let slots = options(&book(), &data(), &build.steps, &[]);
+    let here: Vec<_> = slots
+        .iter()
+        .flat_map(|s| s.options.iter().filter(|o| o.here))
+        .collect();
+    let maw = here.iter().find(|o| o.item.id == 3156).unwrap();
+    assert!(maw.when.as_ref().unwrap().contains("Ahri"));
+    assert_eq!(
+        (maw.games, maw.win_rate),
+        (0, None),
+        "not in the statistics"
+    );
+    assert!(slots.iter().all(|s| s.options.len() <= 4));
+    assert!(slots
+        .iter()
+        .all(|s| s.options.iter().filter(|o| o.here).count() <= 1));
+}
+
+#[test]
+fn a_slot_that_is_bought_is_no_longer_a_choice() {
+    let slots = listed(&[6672, 3006, 3085, 3031, 3036], Threats::default());
+    assert_eq!(slots.len(), 1);
+    assert_eq!(slots[0].0, "Fifth item");
+    assert!(slots[0].1.iter().all(|(id, ..)| *id != 3036));
 }

@@ -11,7 +11,7 @@ use peel_core::{
     live::{abilities::parse, items::ItemBook, Effect, Session},
     mode::Mode,
     settings::Switches,
-    stats::{Data, ItemBuild, Query},
+    stats::{Choice, Data, ItemBuild, Query},
     traits::Traits,
 };
 use serde_json::json;
@@ -48,6 +48,12 @@ fn build() -> ItemBuild {
         fifth: vec![3072],
         sixth: vec![],
         games: 500,
+        slots: vec![vec![Choice {
+            id: 3036,
+            games: 4000,
+            wins: 2400,
+            picked: 0.5,
+        }]],
     }
 }
 
@@ -106,7 +112,10 @@ fn loading_shows_the_plan_and_what_to_watch_for_from_the_draft() {
     // Freshness: the patch, and the games behind the matchup number.
     assert_eq!((view.patch.as_str(), plan.games), ("16.24.1", Some(5000)));
     assert!(view.watch_out.iter().any(|w| w.champion.name == "Lux"));
-    assert!(view.items.unwrap().next.unwrap().contains("Doran's Blade"));
+    let items = view.items.unwrap();
+    let option = &items.slots[0].options[0];
+    assert_eq!((option.win_rate, option.pick_rate), (Some(60), Some(50)));
+    assert!(items.next.unwrap().contains("Doran's Blade"));
     assert!(view.alerts.is_empty() && view.strip.lines.is_empty());
 }
 

@@ -9,7 +9,7 @@ use peel_core::{
     live::{abilities, items::ItemBook},
     mode::Mode,
     settings::Settings,
-    stats::{Data, ItemBuild, Query},
+    stats::{Choice, Data, ItemBuild, Query},
     traits::Traits,
 };
 
@@ -414,10 +414,15 @@ fn serve_all(engine: &mut Engine, effects: Vec<Effect>) {
                         starter: vec![1055],
                         core: vec![6672, 3031],
                         boots: vec![3006],
-                        fourth: vec![],
-                        fifth: vec![],
-                        sixth: vec![],
+                        fourth: vec![3036],
                         games: 900,
+                        slots: vec![vec![Choice {
+                            id: 3036,
+                            games: 4000,
+                            wins: 2400,
+                            picked: 0.5,
+                        }]],
+                        ..ItemBuild::default()
                     }),
                     Query::Skills { .. } => Data::Skills(vec!["Q".into(), "W".into(), "E".into()]),
                     Query::Damage { champion } => {
@@ -497,8 +502,11 @@ fn the_build_order_has_prices_and_the_order_to_max_skills() {
     assert_eq!(build.champion.id, JINX);
     assert_eq!(build.starter[0].id, 1055);
     let order: Vec<u32> = build.order.iter().map(|i| i.id).collect();
-    assert_eq!(order, [6672, 3006, 3031]);
+    assert_eq!(order, [6672, 3006, 3031, 3036]);
     assert!(build.order.iter().all(|i| i.cost > 0));
+    let option = &build.slots[0].options[0];
+    assert_eq!((option.item.id, option.here), (3036, true));
+    assert_eq!((option.win_rate, option.games), (Some(60), 4000));
     let keys: Vec<&str> = build.max_order.iter().map(|s| s.key.as_str()).collect();
     assert_eq!(keys, ["Q", "W", "E"]);
     assert_eq!(build.max_order[0].image, "ability/JinxQ");
@@ -630,6 +638,7 @@ fn serve_matchup(engine: &mut Engine, effects: Vec<Effect>) -> Vec<Effect> {
                 fifth: vec![3072, 3026],
                 sixth: vec![3026],
                 games: 500,
+                ..ItemBuild::default()
             }),
             Query::Matchups { .. } => Data::Rows(vec![row("Draven", 5000, 50.0)]),
             _ => Data::Missing("not found".into()),

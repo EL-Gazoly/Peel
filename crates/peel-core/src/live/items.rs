@@ -18,6 +18,8 @@ pub struct Item {
     pub from: Vec<u32>,
     pub tags: Vec<String>,
     passives: Vec<String>,
+    /// Cuts healing.
+    pub wounds: bool,
     /// The item this one grows out of by itself (Muramana from Manamune).
     grows_from: Option<u32>,
 }
@@ -75,6 +77,9 @@ impl ItemBook {
                         .into_iter()
                         .map(str::to_owned)
                         .collect(),
+                        wounds: v["description"]
+                            .as_str()
+                            .is_some_and(|d| d.contains("Wounds")),
                         grows_from: number(&v["specialRecipe"]),
                     },
                 ))

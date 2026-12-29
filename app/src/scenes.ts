@@ -56,6 +56,24 @@ const seat = (champion: Champ | null, role: string, extra: Partial<Seat> = {}): 
 });
 const bought = (id: number, name: string, cost: number) => ({ id, name, image: `item/${id}`, cost });
 
+const option = (id: number, name: string, cost: number, win_rate: number | null, pick_rate: number | null, games: number, when: string | null, here = false) => ({
+  item: bought(id, name, cost), win_rate, pick_rate, games, here, when,
+});
+// The widest case: four options, long names, and an answer the statistics do not list.
+const slots = [
+  { label: "Fourth item", options: [
+    option(3036, "Lord Dominik's Regards", 3300, 62, 47, 40898, "Ornn brings armour.", true),
+    option(3031, "Infinity Edge", 3500, 57, 23, 19941, null),
+    option(3033, "Mortal Reminder", 3000, 58, 13, 11757, "Against healing."),
+  ] },
+  { label: "Fifth item", options: [
+    option(3026, "Guardian Angel", 3200, null, null, 0, "Zed can reach you.", true),
+    option(3072, "Bloodthirster", 3400, 59, 26, 8967, "To heal in long fights."),
+    option(3139, "Mercurial Scimitar", 3200, 60, 9, 2948, "Against heavy crowd control."),
+    option(6673, "Immortal Shieldbow", 3000, 57, 6, 1904, null),
+  ] },
+];
+
 const select: View = {
   mode: "rift",
   role: "adc",
@@ -158,9 +176,10 @@ const select: View = {
       bought(3006, "Berserker's Greaves", 1100),
       bought(3124, "Guinsoo's Rageblade", 3000),
       bought(3115, "Nashor's Tooth", 2900),
-      bought(3157, "Zhonya's Hourglass", 3250),
-      bought(3089, "Rabadon's Deathcap", 3500),
+      bought(3036, "Lord Dominik's Regards", 3300),
+      bought(3026, "Guardian Angel", 3200),
     ],
+    slots,
     games: 3400,
     notes: ["Lord Dominik's Regards: Ornn brings armour.", "Guardian Angel: Zed can reach you."],
     source: "data",
@@ -215,6 +234,7 @@ const live: Live = {
       step(3033, "Mortal Reminder", { reason: "Aatrox heals a lot: this cuts healing.", alternative: "Lord Dominik's Regards" }),
       step(3026, "Guardian Angel", { reason: "Zed is fed and can reach you." }),
     ],
+    slots,
     next: "Next: Runaan's Hurricane (900)",
     games: 12480,
   },
@@ -353,7 +373,7 @@ const aram: View = {
   support: { suggestions: [], message: null, note: null },
   lane: { my_support: null, enemy_adc: null, enemy_support: null, opponent: null, guessed: false, note: null, enemies: [] },
   verdict: { title: "Swap for Caitlyn", why: "It wins 53% of ARAM games, yours 48%." },
-  build: select.build && { ...select.build, notes: [] },
+  build: select.build && { ...select.build, notes: [], slots: [] },
   runes: select.runes && {
     ...select.runes,
     source: "data",
@@ -399,6 +419,7 @@ function playing(champion: Champ, second: Icon, items: [number, string, number][
     },
     build: select.build && {
       ...select.build,
+      slots: [],
       champion,
       starter: [bought(...starter)],
       order: items.map((i) => bought(...i)),
@@ -591,7 +612,7 @@ export function scene(name: string | null): Snapshot {
             abyss: true,
             plan: null,
             augments,
-            items: live.items && { ...live.items, steps: live.items.steps.map((s) => ({ ...s, reason: null, alternative: null })) },
+            items: live.items && { ...live.items, steps: live.items.steps.map((s) => ({ ...s, reason: null, alternative: null })), slots: [] },
             alerts: [{ kind: "threat", text: "Miss Fortune is fed (7/1): keep your distance" }],
           },
         },

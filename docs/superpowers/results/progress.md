@@ -167,3 +167,13 @@ item. Champion select suggests Exhaust in words when someone dives and the stati
 
 **Not verified:** no real game. Nobody is ahead in champion select, so Exhaust goes by who can reach you, not by
 a fed carry.
+
+## Builds and runes, stage 2: item options per slot (2026-12-29)
+
+**Done:** the fourth, fifth and sixth items list up to four options with win rate, pick rate and games, this
+game's marked with its reason, the others with when to take them. In champion select and in the game; not ARAM.
+
+**Know:** OP.GG lists three options a slot, so the fourth is only ever this game's answer. Win rates only
+compare within a slot: a game that reaches a fifth item is a longer one. Conditions come from Data Dragon.
+
+**Not verified:** no real game. A cache from before this stage shows no options until it is 12 hours old.

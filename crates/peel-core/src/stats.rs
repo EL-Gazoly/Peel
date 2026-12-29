@@ -44,6 +44,19 @@ pub struct ItemBuild {
     pub sixth: Vec<u32>,
     /// Games behind the core.
     pub games: u32,
+    /// The numbers behind `fourth`, `fifth` and `sixth`, in that order.
+    #[serde(default)]
+    pub slots: Vec<Vec<Choice>>,
+}
+
+/// One item in one slot of the build.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Choice {
+    pub id: u32,
+    pub games: u32,
+    pub wins: u32,
+    /// The share of builds that have it in this slot, 0 to 1.
+    pub picked: f32,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
