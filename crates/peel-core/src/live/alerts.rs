@@ -10,7 +10,8 @@ use crate::{
     live::{
         feed::{Event, Game, Player},
         items::{Item, ItemBook},
-        order::Next,
+        order::{Next, FINISHED},
+        whereabouts,
     },
     role::{Role, ADC, JUNGLE, SUPPORT, TOP},
     settings::Switches,
@@ -44,33 +45,12 @@ const LATE: f64 = 30.0;
 const NEWS: f64 = 30.0;
 /// A component worth going home for.
 const WORTH_A_TRIP: u32 = 800;
-/// A routine reminder shows for this long, this often.
-const TIP_SHOWN: f64 = 20.0;
-const TIP_EVERY: f64 = 120.0;
 const MID_GAME: f64 = 840.0;
 const LATE_GAME: f64 = 1200.0;
 
-const LANE_TIPS: [&str; 4] = [
-    "Before you push, ask where their jungler is",
-    "Crash a cannon wave, then recall or ward",
-    "Ahead and safe? Hold the wave near your tower",
-    "Trade once their key ability is down",
-];
-const MID_TIPS: [&str; 3] = [
-    "Move mid: a short lane is safer for you",
-    "Side wave near your team? Push it, then leave",
-    "Don't farm the jungle while your team fights",
-];
-const LATE_TIPS: [&str; 4] = [
-    "Stay with your support or front line",
-    "Push mid first, then walk to the pit together",
-    "Hit the closest safe target, keep your escape",
-    "Don't face-check: let your front line go first",
-];
-
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Alert {
-    /// "death", "back", "objective", "recall", "threat", "jungle", "level" or "macro".
+    /// "death", "back", "spike", "objective", "recall", "threat", "jungle", "level" or "macro".
     pub kind: &'static str,
     pub text: String,
 }
@@ -88,31 +68,6 @@ pub struct Fed {
     pub name: String,
 }
 
-const SUPPORT_TIPS: [&str; 4] = [
-    "Ward the river before your ADC pushes",
-    "Wave pushed in? Roam mid or ward deep",
-    "Sweep wards before your team starts an objective",
-    "Stay close when their engage is up",
-];
-const MID_LANE_TIPS: [&str; 4] = [
-    "Push the wave, then roam to a side lane",
-    "Track their mid: ping when they leave lane",
-    "Move first to fights at the river",
-    "Trade once their key ability is down",
-];
-const TOP_TIPS: [&str; 4] = [
-    "Ward the river before you push past it",
-    "Keep Teleport for a fight at dragon",
-    "Push before grubs or herald, then move",
-    "Trade once their key ability is down",
-];
-const JUNGLE_TIPS: [&str; 4] = [
-    "Clear camps on the side of the next objective",
-    "Gank lanes that are pushed towards your side",
-    "Ahead? Take their camps when their jungler shows",
-    "Keep Smite for the objective",
-];
-
 /// Remembers what one look at the feed cannot show.
 #[derive(Debug, Default)]
 pub struct Watcher {
@@ -127,6 +82,9 @@ pub struct Watcher {
     low_mana: bool,
     /// When each enemy bot laner reached level 6, by name.
     six: HashMap<String, f64>,
+    /// Finished items, mine less my opponent's, and when that last changed.
+    lead: i64,
+    lead_since: Option<f64>,
     /// When each player became fed.
     fed: HashMap<String, f64>,
 }
@@ -248,6 +206,21 @@ impl Watcher {
         // Two thresholds each, so a value hovering at one does not flicker.
         self.low_health = health < if self.low_health { 0.45 } else { 0.35 };
         self.low_mana = mana < if self.low_mana { 0.30 } else { 0.20 };
+        let finished = |p: &Player| {
+            p.items
+                .iter()
+                .map(|i| i.id)
+                .filter(|&id| book.get(id).is_some_and(|known| known.total >= FINISHED))
+                .count() as i64
+        };
+        if let Some(them) = opponent(game, role) {
+            let lead = finished(me) - finished(them);
+            // What was there at the first look is old news.
+            if self.seen && lead != self.lead {
+                self.lead_since = Some(game.time);
+            }
+            self.lead = lead;
+        }
         self.seen = true;
     }
 
@@ -382,6 +355,22 @@ impl Watcher {
                 say("back", format!("Shopped: {go}"));
             }
         }
+        if switches.items && !game.mine().dead {
+            let fresh = self.lead_since.is_some_and(|t| game.time - t < NEWS);
+            if let Some(them) = opponent(game, self.role).filter(|p| fresh && !p.dead) {
+                if self.lead > 0 {
+                    say(
+                        "spike",
+                        format!("Item up on {}: look to trade", them.champion),
+                    );
+                } else if self.lead < 0 {
+                    say(
+                        "spike",
+                        format!("{} has an item on you: avoid fights", them.champion),
+                    );
+                }
+            }
+        }
         let recall_time = if self.has_baron(game) {
             RECALL_WITH_BARON
         } else {
@@ -483,7 +472,7 @@ impl Watcher {
         alerts
     }
 
-    /// What to do with the map: after what just happened, else one of the habits in turn.
+    /// What to do with the map, after what just happened.
     fn macro_reminder(&self, game: &Game) -> Option<String> {
         if self.has_baron(game) {
             return Some("Baron buff: push as five, don't chase kills".into());
@@ -514,29 +503,7 @@ impl Watcher {
                 opposite.label
             ));
         }
-        if game.mine().dead
-            || game.time < TIP_EVERY
-            || (game.time + TIP_EVERY / 2.0) % TIP_EVERY >= TIP_SHOWN
-        {
-            return None;
-        }
-        let tips: &[&str] = match game.time {
-            _ if role == &JUNGLE => &JUNGLE_TIPS,
-            t if t < MID_GAME => match role.name {
-                "support" => &SUPPORT_TIPS,
-                "mid" => &MID_LANE_TIPS,
-                "top" => &TOP_TIPS,
-                _ => &LANE_TIPS,
-            },
-            t if t < LATE_GAME && role == &ADC => &MID_TIPS,
-            t if t < LATE_GAME && role == &SUPPORT => &SUPPORT_TIPS,
-            t if t < LATE_GAME => &MID_TIPS[1..],
-            _ if role == &ADC => &LATE_TIPS,
-            // The first line is the ADC's.
-            _ => &LATE_TIPS[1..],
-        };
-        let turn = (game.time / TIP_EVERY) as usize;
-        Some(tips[turn % tips.len()].to_owned())
+        None
     }
 }
 
@@ -551,6 +518,12 @@ fn worth_a_part(game: &Game, item: &Item, book: &ItemBook) -> Option<String> {
             part.total >= WORTH_A_TRIP && game.me.gold >= book.cost_left(part.id, &held) as f32
         })
         .map(|part| part.name.clone())
+}
+
+/// The enemy in the player's own position.
+fn opponent<'a>(game: &'a Game, role: &Role) -> Option<&'a Player> {
+    game.enemies()
+        .find(|p| p.position.as_deref() == Some(role.position))
 }
 
 fn in_lane(p: &Player, role: &Role) -> bool {
@@ -614,6 +587,22 @@ fn jungle(game: &Game, role: &Role) -> Option<String> {
             _ if mine => "Their jungler is top side: play bot".into(),
             "DragonKill" => "Their jungler was just at dragon: watch the river".into(),
             _ => "Their jungler is top side: safer to push".into(),
+        });
+    }
+    let at = whereabouts::estimate(game)
+        .into_iter()
+        .find(|w| w.role == "Jungle")
+        .filter(|w| !w.sure && game.time - w.seen < 30.0);
+    if let Some(side) = at.and_then(|w| w.side) {
+        let other = match side {
+            "top" => "bot",
+            "bot" => "top",
+            _ => "side lanes",
+        };
+        return Some(if mine {
+            format!("Their jungler is probably {side}: look {other}")
+        } else {
+            format!("Their jungler is probably {side}: {other} is safer")
         });
     }
     if (165.0..210.0).contains(&game.time) {

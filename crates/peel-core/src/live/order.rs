@@ -13,7 +13,7 @@ use crate::{
 /// Slots 0 to 5; the trinket has its own.
 const SLOTS: usize = 6;
 /// An item at or above this price counts as finished.
-const FINISHED: u32 = 2000;
+pub(crate) const FINISHED: u32 = 2000;
 
 /// What a champion is built as, which decides the items that answer an enemy.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]

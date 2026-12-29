@@ -277,21 +277,9 @@ fn macro_line(g: &Value) -> Option<String> {
 }
 
 #[test]
-fn a_macro_reminder_shows_now_and_then_and_fits_the_stage_of_the_game() {
-    // A minute in every two, for twenty seconds.
-    assert!(macro_line(&game(179.0)).is_none());
-    assert!(macro_line(&game(200.0)).is_none());
-    let lane = macro_line(&game(185.0)).unwrap();
-    let mid = macro_line(&game(905.0)).unwrap();
-    let late = macro_line(&game(1505.0)).unwrap();
-    assert!(lane != mid && mid != late);
-    assert_ne!(lane, macro_line(&game(305.0)).unwrap(), "they take turns");
-    for t in 0..60 {
-        let text = macro_line(&game(f64::from(t) * 120.0 + 185.0)).unwrap();
-        assert!(
-            text.chars().count() <= LINE && !text.ends_with('…'),
-            "{text}"
-        );
+fn no_habit_line_shows_when_nothing_is_true_right_now() {
+    for t in 0..30 {
+        assert!(macro_line(&game(f64::from(t) * 60.0 + 185.0)).is_none());
     }
 }
 
@@ -358,15 +346,6 @@ fn dying_gives_one_plan_with_the_respawn_time_the_buy_and_where_to_go() {
 }
 
 #[test]
-fn habit_tips_stop_while_you_are_dead() {
-    // 180 s is inside a habit's turn.
-    assert!(of(&once(&game(181.0), None), "macro").is_some());
-    let mut g = game(181.0);
-    kill(&mut g, ME, 10.0);
-    assert!(of(&once(&g, None), "macro").is_none());
-}
-
-#[test]
 fn shopping_says_where_to_go_next() {
     let mut watcher = Watcher::default();
     watch(&mut watcher, &game(600.0), None, ALL);
@@ -377,4 +356,30 @@ fn shopping_says_where_to_go_next() {
     let mut later = game(630.0);
     give(&mut later, ME, &[1038]);
     assert!(of(&watch(&mut watcher, &later, None, ALL), "back").is_none());
+}
+
+#[test]
+fn a_new_finished_item_between_you_and_your_opponent_is_news_once() {
+    let mut watcher = Watcher::default();
+    watch(&mut watcher, &game(600.0), None, ALL);
+    let mut g = game(601.0);
+    give(&mut g, ME, &[3031]);
+    assert_eq!(
+        of(&watch(&mut watcher, &g, None, ALL), "spike").unwrap(),
+        "Item up on Caitlyn: look to trade"
+    );
+    let mut later = game(640.0);
+    give(&mut later, ME, &[3031]);
+    assert!(of(&watch(&mut watcher, &later, None, ALL), "spike").is_none());
+    let mut behind = game(700.0);
+    give(&mut behind, ME, &[3031]);
+    give(&mut behind, THEIR_ADC, &[3031, 3031]);
+    assert_eq!(
+        of(&watch(&mut watcher, &behind, None, ALL), "spike").unwrap(),
+        "Caitlyn has an item on you: avoid fights"
+    );
+    // Already there when Peel first looks: old news.
+    let mut old = game(900.0);
+    give(&mut old, ME, &[3031]);
+    assert!(of(&once(&old, None), "spike").is_none());
 }

@@ -124,6 +124,7 @@ and strip open. In Activity Monitor add up "Peel" and its web content processes.
 - [ ] Mid and top: "Their mid" or "Their top" is right, and the team need line makes sense.
 - [ ] Jungle: the rune page sets Smite; the Early, Ganks and Objectives lines make sense.
 - [ ] In game: the reminders fit the role. Say which are useless or wrong.
+- [ ] "Where they might be": count how often the jungler estimate turns out right. Do enemy items in the game data update while they are unseen?
 
 ## For a developer setup (optional)
 

@@ -7,6 +7,7 @@ pub mod feed;
 pub mod items;
 pub mod order;
 pub mod plan;
+pub mod whereabouts;
 
 use std::{
     collections::{HashMap, HashSet},
@@ -128,6 +129,8 @@ pub struct LiveView {
     pub augments: Vec<crate::stats::Augment>,
     pub players: Vec<PlayerView>,
     pub alerts: Vec<Alert>,
+    /// Where their jungler, mid and support probably are.
+    pub whereabouts: Vec<whereabouts::Where>,
     pub strip: StripView,
     pub notices: Vec<String>,
 }
@@ -942,6 +945,11 @@ impl Session {
             view.augments = self.facts.augments(matchup.me).to_vec();
         }
         view.alerts = self.alerts.clone();
+        if switches.jungle {
+            if let Some(game) = self.game.as_ref().filter(|_| self.quiet().is_none()) {
+                view.whereabouts = whereabouts::estimate(game);
+            }
+        }
         if switches.strip && self.game.is_some() {
             view.strip = StripView {
                 next: view

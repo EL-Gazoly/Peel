@@ -14,13 +14,13 @@
   } = $props();
 
   const features: [keyof Switches, string][] = [
-    ["items", "Item order that follows the game"],
+    ["items", "Item order and power spikes"],
     ["plan", "Game plan, level warnings and macro reminders"],
     ["watch_out", "Enemy abilities to watch out for"],
     ["fed", "Who is fed"],
     ["recall", "Recall and death tips"],
     ["timers", "Dragon, grubs, herald and baron timers"],
-    ["jungle", "Jungle reminders"],
+    ["jungle", "Jungle reminders and where they might be"],
     ["strip", "Strip over the game"],
     ["review", "Review after the game (reads the game, shows nothing during it)"],
   ];

@@ -56,7 +56,9 @@ The owner has decided to build them anyway, each behind its own switch, off by d
 | Item order that adjusts | Risk: built from the running game. An alternative is shown where there is a real choice |
 | Fed players | Risk: analyses the players in this game from scoreboard numbers |
 | Objective timers | Risk. Built only from the game's own objective events; no hidden information |
-| Jungle reminders | Low to medium: clock and public events only, never a position |
+| Jungle reminders | Low to medium: clock and public events only |
+| Where their jungler, mid and support probably are | Risk: a conclusion about positions the player was not shown. From public events only, under the jungle switch |
+| Power spikes (finished items against your opponent) | Risk, as fed players: scoreboard items only |
 | Recall advice | Not approved (dictates decisions) |
 | Death and shopping tips | Not approved, as recall advice; under the same switch |
 | Strip (overlay) | Carries the above onto the game screen; no overlay may show what is listed as unapproved |
