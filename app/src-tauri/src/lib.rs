@@ -58,6 +58,11 @@ async fn apply_now(engine: State<'_, Engine>) -> Result<(), String> {
 }
 
 #[tauri::command]
+async fn choose_runes(engine: State<'_, Engine>, label: String) -> Result<(), String> {
+    engine.send(Command::ChooseRunes(label)).await
+}
+
+#[tauri::command]
 async fn choose_page(engine: State<'_, Engine>, id: u64) -> Result<(), String> {
     engine.send(Command::ChoosePage(id)).await
 }
@@ -235,6 +240,7 @@ pub fn run() {
             set_key,
             delete_key,
             apply_now,
+            choose_runes,
             choose_page,
             set_lane,
             look_up,

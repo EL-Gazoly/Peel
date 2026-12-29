@@ -1085,3 +1085,20 @@ fn a_slow_site_leaves_claude_time_to_answer() {
     assert!(asked_runes(&e.tick(at(1))).is_none());
     assert!(asked_runes(&e.tick(at(2))).is_some());
 }
+
+#[test]
+fn a_rune_page_the_player_picks_is_shown_and_applied_and_can_be_undone() {
+    let (mut e, _) = with_items(false);
+    let shown = |e: &Engine| e.view().runes.unwrap().primary[0].id;
+    let before = shown(&e);
+
+    e.choose_runes("Wins this matchup most", at(100));
+    assert_eq!(shown(&e), 8010);
+    assert_eq!(e.view().runes.unwrap().source, "chosen");
+    let applied = e.apply_now();
+    assert!(matches!(&applied[..], [Effect::Apply { page, .. }] if page.primary[0] == 8010));
+
+    // Picking it again goes back to the page Peel would have shown.
+    e.choose_runes("Wins this matchup most", at(101));
+    assert_eq!(shown(&e), before);
+}

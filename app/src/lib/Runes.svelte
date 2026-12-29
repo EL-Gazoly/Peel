@@ -76,10 +76,15 @@
     </div>
     {#if runes.candidates.length}
       <div class="notes">
-        <h3>How the pages compare</h3>
+        <h3>How the pages compare. Pick one to switch.</h3>
         <ul class="pages">
           {#each runes.candidates as page (page.label)}
             <li class={["candidate", { here: page.here }]}>
+              <button
+                aria-pressed={page.here}
+                disabled={runes.applying}
+                onclick={() => run("choose_runes", { label: page.label })}
+              >
               <Picture image={page.keystone.image} name={page.keystone.name} size="face" round />
               <div>
                 <p class="label">{page.label}{page.here ? " (on screen)" : ""}</p>
@@ -88,6 +93,7 @@
                 </p>
                 <p class="caption">{page.numbers}</p>
               </div>
+              </button>
             </li>
           {/each}
         </ul>
@@ -109,7 +115,7 @@
       {#if runes.reason}<p>{runes.reason}</p>{/if}
       {#if runes.spell_note}<p>{runes.spell_note}</p>{/if}
       <p class={["caption", { low: fresh.low }]}>
-        {runes.source === "ai" ? "Claude's page" : runes.source === "matchup" ? "Matchup page" : "Most played page"} for {runes.champion.name}{runes.frozen
+        {runes.source === "chosen" ? "Your pick" : runes.source === "ai" ? "Claude's page" : runes.source === "matchup" ? "Matchup page" : "Most played page"} for {runes.champion.name}{runes.frozen || runes.source === "chosen"
           ? ""
           : ", may still change"}. {fresh.text}{fresh.low ? " Low data." : ""}
       </p>
@@ -208,9 +214,18 @@
     grid-template-columns: repeat(auto-fill, min(100%, 272px));
     gap: var(--space-1) var(--space-3);
   }
-  .candidate {
+  .candidate button {
     display: flex;
+    align-items: flex-start;
     gap: var(--space-1);
+    width: 100%;
+    height: 100%;
+    padding: var(--space-1);
+    text-align: left;
+    font: var(--type-body);
+  }
+  .candidate.here button {
+    box-shadow: inset 0 0 0 2px var(--accent2);
   }
   .here :global(.picture) {
     box-shadow: 0 0 0 2px var(--accent2);

@@ -65,6 +65,8 @@ pub enum Command {
     /// The key itself is kept in the system keychain by the app.
     SetKey(Option<String>),
     ApplyNow,
+    /// Show this candidate rune page instead.
+    ChooseRunes(String),
     ChoosePage(u64),
     SetLane(Correction),
     /// The lookup box; `None` closes it.
@@ -894,6 +896,12 @@ impl Runner {
             Command::ApplyNow => {
                 if let Some(engine) = &mut self.engine {
                     let effects = engine.apply_now();
+                    self.perform(effects);
+                }
+            }
+            Command::ChooseRunes(label) => {
+                if let Some(engine) = &mut self.engine {
+                    let effects = engine.choose_runes(&label, now);
                     self.perform(effects);
                 }
             }

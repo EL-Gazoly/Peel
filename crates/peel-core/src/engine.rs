@@ -133,6 +133,8 @@ struct Runes {
     champion: Option<u32>,
     last_lock: Option<Duration>,
     frozen: bool,
+    /// The candidate the player picked, by its label.
+    picked: Option<String>,
     /// An apply was sent for this champion; never send a second one unasked.
     sent: bool,
     /// What that apply carried, so that "applied" is only said of the page shown.
@@ -539,6 +541,25 @@ impl Engine {
     /// The "Apply all" button.
     pub fn apply_now(&mut self) -> Vec<Effect> {
         self.apply_effect().into_iter().collect()
+    }
+
+    /// Shows the candidate with this label; the same one again goes back.
+    pub fn choose_runes(&mut self, label: &str, now: Duration) -> Vec<Effect> {
+        let again = self.runes.picked.as_deref() == Some(label);
+        self.runes.picked = (!again).then(|| label.to_owned());
+        // Auto-apply already wrote the other page, so it writes this one too.
+        if self.settings.auto_apply {
+            self.runes.sent = false;
+        }
+        self.advance(now)
+    }
+
+    fn picked_page(&self, champion: u32) -> Option<BuildPage> {
+        let picked = self.runes.picked.as_ref()?;
+        self.rune_candidates(champion)
+            .into_iter()
+            .find(|c| &c.0 == picked)
+            .map(|c| c.1)
     }
 
     pub fn tick(&mut self, now: Duration) -> Vec<Effect> {
@@ -1241,11 +1262,14 @@ impl Engine {
         .filter(|p| p.games >= stats::ENOUGH_GAMES)
     }
 
-    /// The page on screen: Claude's if it holds, else the base one.
+    /// The page on screen: the player's pick, else Claude's if it holds, else the base one.
     fn shown_page(&self) -> Option<(RunePage, [u32; 2], bool)> {
         let champion = self.runes.champion?;
         let data = self.base_page(champion)?.0;
         let flash = self.settings.flash_on_f;
+        if let Some(c) = self.picked_page(champion) {
+            return Some((c.page, runes::order_spells(c.spells, flash), false));
+        }
         Some(match &self.rune.answer {
             Some(ai) => (ai.page, runes::order_spells(ai.spells, flash), true),
             None => (data.page, runes::order_spells(data.spells, flash), false),
@@ -2026,6 +2050,7 @@ impl Engine {
         // Changes are marked against the most played page overall.
         let data = self.pages_for(champion).0.first().cloned()?;
         let (base, matchup) = self.base_page(champion)?;
+        let picked = self.picked_page(champion);
         let against = self.lane().adc.and_then(|id| self.name(id));
         let opponent = self.lane().opponent().and_then(|id| self.name(id));
         let changed = runes::changes(&data.page, data.spells, &page, spells);
@@ -2124,6 +2149,7 @@ impl Engine {
             primary_rows: rows(page.primary_tree, 0, &page.primary, &changed_primary),
             secondary_rows: rows(page.secondary_tree, 1, &page.secondary, &changed_secondary),
             source: match (from_ai, matchup) {
+                _ if picked.is_some() => "chosen",
                 (true, _) => "ai",
                 (false, true) => "matchup",
                 (false, false) => "data",
@@ -2134,8 +2160,9 @@ impl Engine {
                 .answer
                 .as_ref()
                 .map(|a| a.reason.clone())
+                .filter(|_| picked.is_none())
                 .or_else(|| {
-                    let against = against.filter(|_| matchup)?;
+                    let against = against.filter(|_| matchup && picked.is_none())?;
                     Some(format!("The page most played against {against}."))
                 }),
             spell_note: self.spell_note(spells),
@@ -2158,7 +2185,11 @@ impl Engine {
                     here: c.page.same(&page),
                 })
                 .collect(),
-            games: if from_ai { data.games } else { base.games },
+            games: match &picked {
+                Some(c) => c.games,
+                None if from_ai => data.games,
+                None => base.games,
+            },
             frozen: self.runes.frozen,
             applied,
             applying: self.runes.sent && self.runes.outcome.is_none(),
