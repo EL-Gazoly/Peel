@@ -23,11 +23,13 @@ export type Slot = {
     when: string | null;
   }[];
 };
+type Share = { icon: Icon; share: number };
 export type Build = {
   champion: Champ;
   starter: ItemCost[];
   order: ItemCost[];
   slots: Slot[];
+  top: { games: number; win_rate: number; items: Share[]; keystones: Share[] } | null;
   games: number;
   notes: string[];
   source: string;

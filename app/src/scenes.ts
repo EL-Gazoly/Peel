@@ -59,6 +59,7 @@ const bought = (id: number, name: string, cost: number) => ({ id, name, image: `
 const option = (id: number, name: string, cost: number, win_rate: number | null, pick_rate: number | null, games: number, when: string | null, here = false) => ({
   item: bought(id, name, cost), win_rate, pick_rate, games, here, when,
 });
+const share = (id: number, name: string, share: number) => ({ icon: { id, name, image: `item/${id}`, changed: false }, share });
 // The widest case: four options, long names, and an answer the statistics do not list.
 const slots = [
   { label: "First item against Caitlyn", options: [
@@ -190,6 +191,12 @@ const select: View = {
       bought(3026, "Guardian Angel", 3200),
     ],
     slots,
+    top: {
+      games: 95, win_rate: 53,
+      items: [share(3124, "Guinsoo's Rageblade", 81), share(3115, "Nashor's Tooth", 74), share(6672, "Kraken Slayer", 62),
+        share(3089, "Rabadon's Deathcap", 31), share(3157, "Zhonya's Hourglass", 28), share(3026, "Guardian Angel", 12)],
+      keystones: [{ icon: rune(8008, "Lethal Tempo"), share: 78 }, { icon: rune(9923, "Hail of Blades"), share: 22 }],
+    },
     games: 3400,
     notes: ["Lord Dominik's Regards: Ornn brings armour.", "Guardian Angel: Zed can reach you."],
     source: "data",
@@ -383,7 +390,7 @@ const aram: View = {
   support: { suggestions: [], message: null, note: null },
   lane: { my_support: null, enemy_adc: null, enemy_support: null, opponent: null, guessed: false, note: null, enemies: [] },
   verdict: { title: "Swap for Caitlyn", why: "It wins 53% of ARAM games, yours 48%." },
-  build: select.build && { ...select.build, notes: [], slots: [] },
+  build: select.build && { ...select.build, notes: [], slots: [], top: null },
   runes: select.runes && {
     ...select.runes,
     source: "data",
@@ -432,6 +439,7 @@ function playing(champion: Champ, second: Icon, items: [number, string, number][
     build: select.build && {
       ...select.build,
       slots: [],
+      top: null,
       champion,
       starter: [bought(...starter)],
       order: items.map((i) => bought(...i)),

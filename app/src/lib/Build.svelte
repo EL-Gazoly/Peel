@@ -55,6 +55,22 @@
   {#if build.slots.length}
     <div class="why"><Options slots={build.slots} /></div>
   {/if}
+  {#if build.top}
+    <div class="why">
+      <h3>What the best players take</h3>
+      <ul class="line">
+        {#each [...build.top.keystones, ...build.top.items] as { icon, share } (icon.image)}
+          <li class="step" aria-label="{icon.name}, in {share}% of games">
+            <Picture image={icon.image} name={icon.name} size="face" round={icon.image.startsWith("rune/")} />
+            <p class="caption">{share}%</p>
+          </li>
+        {/each}
+      </ul>
+      <p class="caption">
+        Held at the end of {build.top.games} recent ranked games by Korea's top {build.champion.name} players, {build.top.win_rate}% won. Any opponent.
+      </p>
+    </div>
+  {/if}
   {#if build.max_order.length}
     <div>
       <h3>{build.upgrade ? "Upgrade order" : "Max skills"}</h3>

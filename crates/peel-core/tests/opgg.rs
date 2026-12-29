@@ -292,3 +292,80 @@ async fn first_items_against_one_opponent_come_from_the_guide() {
     let read: Vec<_> = list.iter().map(|c| (c.id, c.games, c.wins)).collect();
     assert_eq!(read, [(2523, 3992, 2010), (3032, 1163, 641)]);
 }
+
+/// One ranked game in the shape of a real match list, with made-up people.
+fn game(champion: &str, position: &str, queue: &str, items: &str, result: &str) -> String {
+    format!(
+        r#"Game("SOME-GAME-ID","{queue}",[Participant(Summoner("Somebody"),"{champion}","{position}",[{items}],Rune(8008),Stats("{result}"))])"#
+    )
+}
+
+fn match_list(games: &[String]) -> String {
+    format!(
+        "class A: data\nclass Data: game_history\nclass Game: id,game_type,participants\nclass Participant: summoner,champion_name,position,items,rune,stats\nclass Summoner: game_name\nclass Rune: primary_rune_id\nclass Stats: result\n\nA(Data([{}]))",
+        games.join(",")
+    )
+}
+
+fn top_query() -> Query {
+    Query::TopBuilds {
+        champion: "Jinx".into(),
+        position: "adc".into(),
+    }
+}
+
+#[tokio::test]
+async fn the_best_players_builds_are_counted_and_nobody_is_named() {
+    let server = Server::start(|r| {
+        if r.body.contains("leaderboard") {
+            let text = r#"class L: leaderboard
+class E: summoner
+class S: game_name,tagline
+
+L([E(S("Somebody","KR1")),E(S("Some \"One\"","KR2")),E(S("Gone","KR3"))])"#;
+            return (200, reply(text));
+        }
+        assert!(r.body.contains("lol_list_summoner_matches"));
+        if r.body.contains("Gone") {
+            return (500, Vec::new());
+        }
+        let list: Vec<String> = [
+            game("Jinx", "ADC", "SOLORANKED", "6672,3031,3031", "WIN"),
+            game("Jinx", "ADC", "SOLORANKED", "6672,1038", "LOSE"),
+            // Another champion, place or queue, and a remake: not counted.
+            game("Ashe", "ADC", "SOLORANKED", "3085", "WIN"),
+            game("Jinx", "MID", "SOLORANKED", "3085", "WIN"),
+            game("Jinx", "ADC", "ARAM", "3085", "WIN"),
+            game("Jinx", "ADC", "SOLORANKED", "3085", "UNKNOWN"),
+        ]
+        .into();
+        (200, reply(&match_list(&list)))
+    })
+    .await;
+    let dir = temp_dir("opgg-top");
+    let opgg = Opgg::new(&server.url, Some(dir.clone()));
+    let Data::Top(top) = opgg.fetch(&top_query()).await.data else {
+        panic!()
+    };
+    assert_eq!((top.games, top.wins), (4, 2), "two players, two games each");
+    assert_eq!(top.items, [(6672, 4), (1038, 2), (3031, 2)]);
+    assert_eq!(top.keystones, [(8008, 4)]);
+    assert_eq!(
+        server.seen().len(),
+        4,
+        "one list of players, one per player"
+    );
+    opgg.fetch(&top_query()).await;
+    assert_eq!(server.seen().len(), 4, "kept");
+    for file in std::fs::read_dir(dir).unwrap() {
+        let text = std::fs::read_to_string(file.unwrap().path()).unwrap();
+        assert!(!text.contains("Some") && !text.contains("KR1") && !text.contains("GAME"));
+    }
+}
+
+#[tokio::test]
+async fn no_game_of_the_best_players_is_no_data() {
+    let server = Server::start(|_| (200, reply("class L: leaderboard\n\nL([])"))).await;
+    let fetched = Opgg::new(&server.url, None).fetch(&top_query()).await;
+    assert!(matches!(fetched.data, Data::Missing(_)));
+}

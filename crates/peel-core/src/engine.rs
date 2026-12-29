@@ -27,7 +27,8 @@ use crate::{
     traits::{Style, Traits},
     view::{
         BuildView, Card, Champ, DamageSplit, Icon, Item, LaneView, PickView, PlanLine,
-        RuneCandidate, RunesView, Seat, Skill, SupportView, TeamView, Verdict, View,
+        RuneCandidate, RunesView, Seat, Share, Skill, SupportView, TeamView, TopView, Verdict,
+        View,
     },
 };
 
@@ -42,6 +43,8 @@ const POOL_LOOKUPS: usize = 10;
 const SETTLE: Duration = Duration::from_secs(3);
 /// Never offered in Mayhem, nor suggested on the Howling Abyss.
 const EXHAUST: u32 = 3;
+/// Fewer games than this of the best players say nothing.
+const TOP_GAMES: u32 = 30;
 /// Items shown in the build order.
 const SHOWN_ITEMS: usize = 6;
 
@@ -724,6 +727,10 @@ Items you may use: {}.
                 position: position.into(),
             });
         }
+        // A dozen requests, so not for a champion who may still change.
+        if self.my_player().is_some_and(|p| p.locked) {
+            wanted.extend(mine.and_then(|id| self.top_query(id)));
+        }
         for champion in self.enemies().into_iter().filter_map(|id| self.name(id)) {
             wanted.push(Query::Damage { champion });
         }
@@ -832,7 +839,11 @@ Items you may use: {}.
         let waiting_for_numbers = self.requested.iter().any(|q| {
             !matches!(
                 q,
-                Query::Items { .. } | Query::Skills { .. } | Query::Damage { .. }
+                Query::Items { .. }
+                    | Query::Skills { .. }
+                    | Query::Damage { .. }
+                    | Query::MatchupItems { .. }
+                    | Query::TopBuilds { .. }
             ) && !self.facts.has(q)
         });
         effects.extend(self.ask_pick(waiting_for_numbers));
@@ -1572,6 +1583,55 @@ impl Engine {
             .collect()
     }
 
+    fn top_query(&self, champion: u32) -> Option<Query> {
+        Some(Query::TopBuilds {
+            champion: self.name(champion)?,
+            position: self.position().into(),
+        })
+    }
+
+    /// Finished items and keystones in at least a tenth of the best players' games.
+    fn top_view(&self, champion: u32) -> Option<TopView> {
+        let top = self.facts.top(&self.top_query(champion)?)?;
+        if top.games < TOP_GAMES {
+            return None;
+        }
+        let share = |id: u32, name: String, image: String, count: u32| Share {
+            icon: Icon {
+                id,
+                name,
+                image,
+                changed: false,
+            },
+            share: stats::percent(count, top.games),
+        };
+        let common = |&&(_, count): &&(u32, u32)| count * 10 >= top.games;
+        Some(TopView {
+            games: top.games,
+            win_rate: stats::percent(top.wins, top.games),
+            items: top
+                .items
+                .iter()
+                .filter(common)
+                .filter_map(|&(id, count)| {
+                    let item = self.items.get(id).filter(|i| i.total >= order::FINISHED)?;
+                    Some(share(id, item.name.clone(), format!("item/{id}"), count))
+                })
+                .take(SHOWN_ITEMS)
+                .collect(),
+            keystones: top
+                .keystones
+                .iter()
+                .filter(common)
+                .filter_map(|&(id, count)| {
+                    let runes = self.catalog.runes.iter().flat_map(|t| &t.slots);
+                    let rune = runes.flat_map(|s| &s.runes).find(|r| r.id == id)?;
+                    Some(share(id, rune.name.clone(), format!("rune/{id}"), count))
+                })
+                .collect(),
+        })
+    }
+
     fn build_view(&self) -> Option<BuildView> {
         let id = self.focus()?;
         let champion = self.champion(id)?;
@@ -1659,6 +1719,7 @@ impl Engine {
             starter,
             order,
             slots,
+            top: self.top_view(id),
             games,
             notes,
             source: source.into(),

@@ -110,3 +110,6 @@ Every stage adds the gaps it finds here, before fixing them.
 | 103 | An option clashes with the rest of the order or the bag, or its slot is bought | Leave it out (`tests/live_order.rs`) |
 | 104 | A page or item won often against this opponent, over few games | Under 200 games it is no candidate, and luck counts against a small sample (`tests/live_order.rs`) |
 | 105 | One page or item is both the most played and the best | List it once and say both; one page alone is no comparison (`tests/live_order.rs`, `tests/engine.rs`) |
+| 106 | The best players' games are few, or all on other opponents | Show the count and "Any opponent"; under 30 games show nothing (`tests/engine.rs`) |
+| 107 | One of the best players' match lists fails | Count the others; no game at all is no data (`tests/opgg.rs`) |
+| 108 | A match list carries player names and match ids | Only counts leave the reader; nothing else is kept or cached (`tests/opgg.rs`) |

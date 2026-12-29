@@ -49,6 +49,16 @@ pub struct ItemBuild {
     pub slots: Vec<Vec<Choice>>,
 }
 
+/// Counts over the best players' games, and nothing about who they are.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct TopBuilds {
+    pub games: u32,
+    pub wins: u32,
+    /// Item and how many games ended with it, most first.
+    pub items: Vec<(u32, u32)>,
+    pub keystones: Vec<(u32, u32)>,
+}
+
 /// One item in one slot of the build.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Choice {
@@ -88,6 +98,8 @@ pub enum Query {
     },
     /// Champion-wide items.
     Items { champion: String, position: String },
+    /// What the best players of a champion built in their recent ranked games.
+    TopBuilds { champion: String, position: String },
     /// The order the basic abilities are maxed in.
     Skills { champion: String, position: String },
     /// Whether a champion deals physical or magic damage.
@@ -109,6 +121,7 @@ pub enum Data {
     Items(ItemBuild),
     /// Items for one slot, most played first.
     Choices(Vec<Choice>),
+    Top(TopBuilds),
     /// "Q", "W" and "E", first maxed first.
     Skills(Vec<String>),
     /// "AD", "AP" or "BOTH".
@@ -177,6 +190,13 @@ impl Facts {
         match self.data.get(query) {
             Some(Data::Choices(list)) => list,
             _ => &[],
+        }
+    }
+
+    pub fn top(&self, query: &Query) -> Option<&TopBuilds> {
+        match self.data.get(query) {
+            Some(Data::Top(top)) => Some(top),
+            _ => None,
         }
     }
 

@@ -188,3 +188,14 @@ most played against this opponent, and what wins against them most.
 of games, but its first item list has thousands, so the first item is what is compared.
 
 **Not verified:** no real game. The guide is asked for twice per matchup (runes, first items); both are cached.
+
+## Builds and runes, stage 4: what the best players build (2026-12-29)
+
+**Done:** once the pick is locked, Peel reads the recent ranked games of Korea's ten best players of the champion
+(OP.GG, free, 11 requests, kept 72 hours) and shows the finished items and keystones with how often each is held.
+Only counts are kept, no names. Checked live for Jinx (88 games), Leona (167) and Lee Sin (55): 1 to 9 seconds.
+
+**Differs from the plan:** not per matchup. Finding the opponent in each game needs about 290 more requests for
+12 to 45 games, so it is champion-wide and says so.
+
+**Not verified:** no real game.

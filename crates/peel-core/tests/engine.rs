@@ -9,7 +9,7 @@ use peel_core::{
     live::{abilities, items::ItemBook},
     mode::Mode,
     settings::Settings,
-    stats::{BuildPage, Choice, Data, ItemBuild, Query},
+    stats::{BuildPage, Choice, Data, ItemBuild, Query, TopBuilds},
     traits::Traits,
 };
 
@@ -847,4 +847,59 @@ fn one_rune_page_is_no_choice() {
     drive(&mut e, &final_draft(JINX), at(0));
     let runes = e.view().runes.unwrap();
     assert!(runes.candidates.is_empty(), "30 games are not a candidate");
+}
+
+#[test]
+fn the_best_players_builds_are_asked_for_once_the_pick_is_locked() {
+    let asks = |effects: &[Effect]| {
+        effects
+            .iter()
+            .any(|e| matches!(e, Effect::Fetch(Query::TopBuilds { .. })))
+    };
+    let mut e = engine(false, false);
+    e.set_items(Arc::new(
+        ItemBook::parse(include_str!("fixtures/item.json")).unwrap(),
+    ));
+    assert!(!asks(
+        &e.on_draft(Some(draft(JINX, LULU, &[DRAVEN])), at(0))
+    ));
+    let effects = e.on_draft(Some(final_draft(JINX)), at(1));
+    assert!(asks(&effects), "a dozen requests are worth it now");
+    serve_matchup(&mut e, effects);
+    let top = |games| {
+        Data::Top(TopBuilds {
+            games,
+            wins: games / 2,
+            items: vec![(1038, games), (6672, games * 3 / 4), (3031, games / 20)],
+            keystones: vec![(8008, games)],
+        })
+    };
+    let query = Query::TopBuilds {
+        champion: "Jinx".into(),
+        position: "adc".into(),
+    };
+    serve_items(&mut e);
+    e.on_data(query.clone(), top(80), false, at(2));
+    let shown = e.view().build.unwrap().top.unwrap();
+    assert_eq!(shown.games, 80);
+    let items: Vec<_> = shown.items.iter().map(|i| (i.icon.id, i.share)).collect();
+    assert_eq!(items, [(6672, 75)], "finished items, not parts or rarities");
+    assert_eq!(
+        (shown.keystones[0].icon.id, shown.keystones[0].share),
+        (8008, 100)
+    );
+    e.on_data(query, top(10), false, at(3));
+    assert!(e.view().build.unwrap().top.is_none(), "too few games");
+}
+
+fn serve_items(e: &mut Engine) {
+    let query = Query::Items {
+        champion: "Jinx".into(),
+        position: "adc".into(),
+    };
+    let build = ItemBuild {
+        core: vec![6672],
+        ..ItemBuild::default()
+    };
+    e.on_data(query, Data::Items(build), false, at(1));
 }

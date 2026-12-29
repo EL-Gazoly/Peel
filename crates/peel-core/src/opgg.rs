@@ -14,7 +14,7 @@ use crate::{
     mode::ARAM_POSITION,
     role::SUPPORT,
     runes::RunePage,
-    stats::{Augment, BuildPage, Choice, Data, ItemBuild, Query, Row},
+    stats::{Augment, BuildPage, Choice, Data, ItemBuild, Query, Row, TopBuilds},
 };
 
 pub const URL: &str = "https://mcp-api.op.gg/mcp";
@@ -136,6 +136,12 @@ fn reply_text(body: &str) -> Result<String, String> {
 
 fn tool_call(query: &Query) -> Option<(&'static str, Value)> {
     Some(match query {
+        // Only the list of players: `top_builds` asks for each one's games.
+        Query::TopBuilds { champion, .. } => (
+            "lol_list_champion_leaderboard",
+            json!({"region": TOP_REGION, "champion": champion_key(champion),
+                   "desired_output_fields": ["leaderboard[].summoner.{game_name,tagline}"]}),
+        ),
         Query::Matchups {
             champion,
             position,
@@ -228,6 +234,67 @@ fn tool_call(query: &Query) -> Option<(&'static str, Value)> {
                        "desired_output_fields": ["data.summoner.most_champions.champion_stats[].{champion_name,play,win}"]}),
             )
         }
+    })
+}
+
+/// Where the best players are looked for, and how many of them: one request each.
+const TOP_REGION: &str = "KR";
+const TOP_PLAYERS: usize = 10;
+
+fn most_first(counts: HashMap<u32, u32>) -> Vec<(u32, u32)> {
+    let mut list: Vec<(u32, u32)> = counts.into_iter().collect();
+    list.sort_by_key(|&(id, n)| (std::cmp::Reverse(n), id));
+    list
+}
+
+/// Counts the ranked games on `champion` in match lists. Names and ids stay behind.
+fn count_builds(lists: &[Value], champion: &str, position: &str) -> Option<TopBuilds> {
+    let champion = crate::name_key(champion);
+    let (mut games, mut wins) = (0, 0);
+    let (mut items, mut keystones) = (HashMap::new(), HashMap::new());
+    let played = lists
+        .iter()
+        .filter_map(|l| l["data"]["game_history"].as_array())
+        .flatten()
+        .filter(|g| {
+            g["game_type"]
+                .as_str()
+                .is_some_and(|q| q.contains("RANKED"))
+        })
+        .filter_map(|g| g["participants"].as_array())
+        .flatten();
+    for p in played {
+        let here = p["champion_name"]
+            .as_str()
+            .is_some_and(|n| crate::name_key(n) == champion)
+            && p["position"]
+                .as_str()
+                .is_some_and(|at| at.eq_ignore_ascii_case(position));
+        // A remake is neither won nor lost.
+        let won = match p["stats"]["result"].as_str() {
+            Some("WIN") => 1,
+            Some("LOSE") => 0,
+            _ => continue,
+        };
+        if !here {
+            continue;
+        }
+        games += 1;
+        wins += won;
+        let held = p["items"].as_array().into_iter().flatten();
+        let held: std::collections::HashSet<u32> = held.filter_map(number).collect();
+        for id in held {
+            *items.entry(id).or_insert(0) += 1;
+        }
+        if let Some(id) = number(&p["rune"]["primary_rune_id"]) {
+            *keystones.entry(id).or_insert(0) += 1;
+        }
+    }
+    (games > 0).then(|| TopBuilds {
+        games,
+        wins,
+        items: most_first(items),
+        keystones: most_first(keystones),
     })
 }
 
@@ -412,6 +479,7 @@ fn interpret(query: &Query, text: &str) -> Option<Data> {
     };
     let data = &value["data"];
     Some(match query {
+        Query::TopBuilds { .. } => return None,
         Query::LaneShares { position } => Data::Shares(
             data["positions"][position.as_str()]
                 .as_array()?
@@ -545,9 +613,14 @@ impl Opgg {
             .and_then(|f| std::fs::read(f).ok())
             .and_then(|bytes| serde_json::from_slice(&bytes).ok())
             .filter(|c: &Cached| c.query == *query);
+        // A dozen requests, for something that changes with the patch.
+        let max_age = match query {
+            Query::TopBuilds { .. } => self.max_age * 6,
+            _ => self.max_age,
+        };
         let fresh = cached
             .as_ref()
-            .is_some_and(|c| now().saturating_sub(c.at) < self.max_age.as_secs());
+            .is_some_and(|c| now().saturating_sub(c.at) < max_age.as_secs());
         if let (true, Some(c)) = (fresh, &cached) {
             return Fetched {
                 data: c.data.clone(),
@@ -584,6 +657,55 @@ impl Opgg {
 
     async fn ask(&self, query: &Query) -> Result<Data, String> {
         let (name, arguments) = tool_call(query).ok_or("the Riot ID needs a #tag")?;
+        let text = self.call(name, arguments).await?;
+        let data = match query {
+            Query::TopBuilds { champion, position } => {
+                self.top_builds(&text, champion, position).await
+            }
+            _ => interpret(query, &text),
+        };
+        data.ok_or_else(|| "OP.GG has no usable data for this".into())
+    }
+
+    /// Reads the recent games of each listed player, a few at a time.
+    async fn top_builds(&self, players: &str, champion: &str, position: &str) -> Option<Data> {
+        let listed = parse_compact(players)?;
+        let mut waiting: Vec<Value> = listed["leaderboard"]
+            .as_array()?
+            .iter()
+            .map(|e| &e["summoner"])
+            .filter(|s| s["game_name"].is_string() && s["tagline"].is_string())
+            .take(TOP_PLAYERS)
+            .map(|s| {
+                json!({"game_name": s["game_name"], "tag_line": s["tagline"],
+                       "region": TOP_REGION, "limit": 20,
+                       "desired_output_fields": ["data.game_history"]})
+            })
+            .collect();
+        let mut running = tokio::task::JoinSet::new();
+        let mut lists = Vec::new();
+        loop {
+            while running.len() < 4 {
+                let Some(arguments) = waiting.pop() else {
+                    break;
+                };
+                let opgg = self.clone();
+                running.spawn(async move {
+                    let text = opgg.call("lol_list_summoner_matches", arguments).await;
+                    parse_compact(&text.ok()?)
+                });
+            }
+            // One player who cannot be read is no reason to drop the others.
+            match running.join_next().await {
+                Some(list) => lists.extend(list.ok().flatten()),
+                None => break,
+            }
+        }
+        count_builds(&lists, champion, position).map(Data::Top)
+    }
+
+    /// One tool call, down to the text of its reply.
+    async fn call(&self, name: &str, arguments: Value) -> Result<String, String> {
         let body = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
                           "params": {"name": name, "arguments": arguments}});
         let response = self
@@ -602,7 +724,6 @@ impl Opgg {
             .text()
             .await
             .map_err(|_| "OP.GG's reply was cut off".to_owned())?;
-        interpret(query, &reply_text(&body)?)
-            .ok_or_else(|| "OP.GG has no usable data for this".into())
+        reply_text(&body)
     }
 }

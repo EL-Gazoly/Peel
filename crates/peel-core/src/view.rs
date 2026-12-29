@@ -91,12 +91,30 @@ pub struct Skill {
     pub image: String,
 }
 
+/// Something the best players take, and in how many of their games, in percent.
+#[derive(Debug, Clone, Serialize)]
+pub struct Share {
+    pub icon: Icon,
+    pub share: u32,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct TopView {
+    pub games: u32,
+    pub win_rate: u32,
+    /// Most common first.
+    pub items: Vec<Share>,
+    pub keystones: Vec<Share>,
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct BuildView {
     pub champion: Champ,
     pub starter: Vec<Item>,
     pub order: Vec<Item>,
     pub slots: Vec<Slot>,
+    /// What the best players of the champion build.
+    pub top: Option<TopView>,
     /// Games behind the core items.
     pub games: u32,
     /// Why the order differs from the usual one.
