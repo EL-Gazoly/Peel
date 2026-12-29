@@ -509,3 +509,39 @@ fn the_first_recall_names_what_the_gold_should_become() {
     let text = of(&first_trip(&[1036, 1036], true), "death").unwrap();
     assert!(text.contains("buy 2 Long Swords"), "{text}");
 }
+
+#[test]
+fn a_recall_for_health_or_mana_names_the_first_buy_too() {
+    let recall = |row: &[u32], mana: bool| {
+        let mut g = game(600.0);
+        if mana {
+            g["activePlayer"]["championStats"]["resourceValue"] = json!(20.0);
+        } else {
+            health(&mut g, 0.2);
+        }
+        let next = Next {
+            id: 6672,
+            cost_left: 3000,
+            sell: None,
+            affordable: false,
+            parts: vec![1038, 1042],
+            first_buy: row.to_vec(),
+        };
+        let text = of(&once(&g, Some(next)), "recall").unwrap();
+        assert!(text.chars().count() <= LINE, "{text}");
+        text
+    };
+    assert_eq!(
+        recall(&[1036, 1036], false),
+        "Recall: low health, buy 2 Long Swords"
+    );
+    let longest = [1036, 1036, 2031];
+    assert_eq!(
+        recall(&longest, false),
+        "Low health: buy 2 Long Swords + Refillable Potion"
+    );
+    assert_eq!(
+        recall(&longest, true),
+        "Recall: low mana, buy 2 Long Swords + Refillable Potion"
+    );
+}

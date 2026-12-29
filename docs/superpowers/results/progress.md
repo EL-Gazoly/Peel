@@ -272,7 +272,7 @@ No real game.
 not tanks.
 
 **Know:** above 850 gold, a part of the first item worth 800 or more wins over the table, except the Pickaxe and
-B. F. Sword rows for Hexoptics C44 and Yun Tal Wildarrows. "First trip" means nothing that builds into something,
-and no Cull, is held.
+B. F. Sword rows for Hexoptics C44 and Yun Tal Wildarrows. "First trip" means no part, Cull or finished item is
+held. A recall for low health or mana names the row too.
 
 **Not verified:** no real game.

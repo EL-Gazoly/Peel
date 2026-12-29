@@ -128,5 +128,5 @@ Every stage adds the gaps it finds here, before fixing them.
 | 121 | The best part of the next item is almost affordable | Within 300 gold: "Stay for 1,000 gold: Serrated Dirk before Pickaxe". Further away, the next best part is worth the trip (`tests/live_alerts.rs`) |
 | 122 | A preferred part nobody has confirmed | It is left out of `data/components.csv`; the general rule applies |
 | 123 | The list is full and an item is added for a threat | The last item with no reason attached is cut first, never the next to buy or boots while another can go (`tests/live_order.rs`) |
-| 124 | The first trip home | The best row of the owner's table the gold covers is named, unless a part answers this game; a row under 800 gold starts no trip (`tests/live_order.rs`, `tests/live_alerts.rs`) |
-| 125 | The player has bought a part or Cull already | The table no longer applies; the parts of the next item decide |
+| 124 | The first trip home | The best row of the owner's table the gold covers is named, unless a part answers this game; a row under 800 gold starts no trip but is named on a low health or mana recall (`tests/live_order.rs`, `tests/live_alerts.rs`) |
+| 125 | The player has bought a part, Cull or a finished item, or the boots are unseen in the quest slot | The table no longer applies; the parts of the next item decide |

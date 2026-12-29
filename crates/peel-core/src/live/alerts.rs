@@ -281,11 +281,20 @@ impl Watcher {
         if game.mine().dead || self.in_base(game) || game.time < 120.0 {
             return None;
         }
-        if self.low_health {
-            return Some("low health".into());
-        }
-        if self.low_mana {
-            return Some("low mana".into());
+        let low = match (self.low_health, self.low_mana) {
+            (true, _) => Some("low health"),
+            (_, true) => Some("low mana"),
+            _ => None,
+        };
+        if let Some(low) = low {
+            // Going anyway: say what the gold becomes on the first trip.
+            let buy = next
+                .filter(|n| !n.first_buy.is_empty())
+                .map(|n| listing(&n.first_buy, book));
+            return Some(match buy {
+                Some(buy) => format!("{low}, buy {buy}"),
+                None => low.into(),
+            });
         }
         let next = next?;
         let item = book.get(next.id)?;
@@ -461,11 +470,19 @@ impl Watcher {
             };
             let full = format!("{start}: {why}");
             // What to buy matters more than the wave on a narrow strip.
-            if full.chars().count() > LINE {
-                say("recall", format!("Recall: {why}"));
-            } else {
-                say("recall", full);
-            }
+            let short = format!("Recall: {why}");
+            say(
+                "recall",
+                if full.chars().count() <= LINE {
+                    full
+                } else if short.chars().count() <= LINE {
+                    short
+                } else {
+                    // "Low health: buy ..."
+                    let why = why.replace(", buy", ": buy");
+                    why[..1].to_uppercase() + &why[1..]
+                },
+            );
         } else if let Some(stay) = switches
             .recall
             .then(|| self.stay_for(game, next, book))

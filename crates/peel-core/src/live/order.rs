@@ -715,7 +715,12 @@ pub fn plan(
             sell,
             affordable: gold >= cost_left as f32,
             parts: parts(book, s.id, &held, threats),
-            first_buy: first_buy(book, s.id, &held, gold, threats),
+            // Boots in the unseen slot are a buy already made.
+            first_buy: if boots_unseen {
+                Vec::new()
+            } else {
+                first_buy(book, s.id, &held, gold, threats)
+            },
         })
     });
     Build {
@@ -865,7 +870,10 @@ const CULL: u32 = 1083;
 /// The best row the gold covers on the first trip home. Empty when the usual rule decides.
 fn first_buy(book: &ItemBook, next: u32, held: &[u32], gold: f32, threats: &Threats) -> Vec<u32> {
     let attack = book.get(next).is_some_and(|i| i.has_tag("Damage"));
-    let bought = held.iter().any(|&h| h == CULL || book.is_part(h));
+    let finished = |h: u32| book.value(&[h]) >= FINISHED;
+    let bought = held
+        .iter()
+        .any(|&h| h == CULL || book.is_part(h) || finished(h));
     if threats.kit == Kit::Tank || !attack || bought {
         return Vec::new();
     }

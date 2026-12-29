@@ -788,3 +788,15 @@ fn the_table_is_only_for_the_first_buy_of_an_ad_champion() {
     };
     assert!(none(3033, &[], healer), "Executioner's Calling comes first");
 }
+
+#[test]
+fn a_finished_item_or_unseen_boots_end_the_first_buy() {
+    let none = Threats::default();
+    let build = plan(&book(), &data(), &held(&[6672]), 500.0, &none, false, &[]);
+    assert!(
+        build.next.unwrap().first_buy.is_empty(),
+        "Kraken Slayer is finished"
+    );
+    let build = plan(&book(), &data(), &[], 750.0, &none, true, &[]);
+    assert!(build.next.unwrap().first_buy.is_empty(), "boots are bought");
+}
