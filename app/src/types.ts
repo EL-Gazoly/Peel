@@ -103,6 +103,7 @@ export type Live = {
     slots: Slot[];
     next: string | null;
     games: number;
+    source: string;
   } | null;
   plan: { lines: string[]; source: string; games: number | null } | null;
   watch_out: WatchOut[];

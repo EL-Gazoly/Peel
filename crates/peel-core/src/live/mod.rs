@@ -18,6 +18,7 @@ use std::{
 use serde::Serialize;
 
 use crate::{
+    ai::{BuildAdvice, BuildRequest},
     catalog::Catalog,
     draft::{Draft, Player},
     engine::matchups_query,
@@ -26,7 +27,7 @@ use crate::{
     role::{Role, ADC},
     settings::Switches,
     sites,
-    stats::{self, Data, Facts, Query},
+    stats::{self, Data, Facts, ItemBuild, Query},
     traits::Traits,
     view::{Champ, Slot},
 };
@@ -52,8 +53,19 @@ const FOLLOWED: usize = 4;
 #[derive(Debug, Clone, PartialEq)]
 pub enum Effect {
     Fetch(Query),
-    Abilities { champion: u32, key: String },
-    AskPlan { version: u64, context: String },
+    Abilities {
+        champion: u32,
+        key: String,
+    },
+    AskPlan {
+        version: u64,
+        context: String,
+    },
+    /// What to buy from here on, now that someone is ahead.
+    AskItems {
+        version: u64,
+        request: BuildRequest,
+    },
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -80,6 +92,8 @@ pub struct ItemsView {
     pub slots: Vec<Slot>,
     pub next: Option<String>,
     pub games: u32,
+    /// "ai" when Claude ordered them, else "data".
+    pub source: String,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -159,6 +173,16 @@ struct PlanAsk {
     failed: Option<String>,
 }
 
+#[derive(Debug, Default)]
+struct ItemsAsk {
+    version: u64,
+    asked: bool,
+    /// The enemies who were ahead when Claude was asked.
+    told: Vec<String>,
+    answered: bool,
+    failed: Option<String>,
+}
+
 pub struct Session {
     switches: Switches,
     catalog: Arc<Catalog>,
@@ -173,6 +197,7 @@ pub struct Session {
     abilities: HashMap<u32, Vec<Ability>>,
     asked_abilities: HashSet<u32>,
     ai_plan: PlanAsk,
+    ai_items: ItemsAsk,
     /// Some numbers are from an earlier visit, because OP.GG was unreachable.
     stale: bool,
     watcher: Watcher,
@@ -210,6 +235,7 @@ impl Session {
             abilities: HashMap::new(),
             asked_abilities: HashSet::new(),
             ai_plan: PlanAsk::default(),
+            ai_items: ItemsAsk::default(),
             stale: false,
             watcher: Watcher::default(),
             alerts: Vec::new(),
@@ -260,6 +286,10 @@ impl Session {
         self.ai_plan = PlanAsk {
             version: self.ai_plan.version + 1,
             ..PlanAsk::default()
+        };
+        self.ai_items = ItemsAsk {
+            version: self.ai_items.version + 1,
+            ..ItemsAsk::default()
         };
         self.watcher = Watcher::default();
         self.alerts.clear();
@@ -362,6 +392,175 @@ impl Session {
                 Err(why) => self.ai_plan.failed = Some(why),
             }
         }
+    }
+
+    pub fn on_items_advice(&mut self, version: u64, advice: Result<BuildAdvice, String>) {
+        if version != self.ai_items.version {
+            return;
+        }
+        let kept = advice.and_then(|advice| {
+            let held = self.held();
+            let ids: Vec<u32> = advice.items.iter().map(|i| i.0).collect();
+            let allowed = self.items_request().map_or_else(Vec::new, |r| r.items);
+            let holds = |(i, &id): (usize, &u32)| {
+                let before = [&held[..], &ids[..i]].concat();
+                allowed.contains(&id) && !before.contains(&id) && !self.book.conflicts(id, &before)
+            };
+            let usable = (1..=6).contains(&ids.len()) && ids.iter().enumerate().all(holds);
+            let me = self.matchup().map(|m| m.me).filter(|_| usable);
+            let me = me.ok_or("the answer did not hold up")?;
+            // What is bought stays in the plan, before what is still to come.
+            let finished = |id: &u32| {
+                self.book
+                    .get(*id)
+                    .is_some_and(|i| i.total >= order::FINISHED)
+            };
+            let bought = held.iter().copied().filter(finished);
+            let order: Vec<(u32, String)> = bought
+                .map(|id| (id, String::new()))
+                .chain(advice.items)
+                .collect();
+            Ok((me, order))
+        });
+        match kept {
+            Ok((me, order)) => {
+                self.ai_items.answered = true;
+                self.set_chosen(me, order);
+            }
+            Err(why) => self.ai_items.failed = Some(why),
+        }
+    }
+
+    fn held(&self) -> Vec<u32> {
+        self.game
+            .iter()
+            .flat_map(|g| g.mine().items.iter().map(|i| i.id))
+            .collect()
+    }
+
+    /// The candidates for the places still to fill.
+    fn slots(&self, matchup: &Matchup, data: &ItemBuild, steps: &[order::Step]) -> Vec<Slot> {
+        // ARAM's lists are single items, not a core and what follows it.
+        if self.mode().abyss() {
+            return Vec::new();
+        }
+        let first = self.first_items_query(matchup).and_then(|query| {
+            let opponent = self.name(self.opponent(matchup))?;
+            let listed = self.facts.choices(&query);
+            order::first_item(&self.book, listed, data, steps, opponent)
+        });
+        let sites = self
+            .name(Some(matchup.me))
+            .map(|me| self.facts.sites(me, self.role().stats_position))
+            .unwrap_or_default();
+        let later = order::options(&self.book, data, &sites, steps, &self.held());
+        first.into_iter().chain(later).collect()
+    }
+
+    fn enemies_ahead(&self, game: &Game) -> Vec<String> {
+        let fed = self.watcher.fed(game, &self.book, &self.traits);
+        fed.into_iter()
+            .filter(|f| f.enemy)
+            .map(|f| f.name)
+            .collect()
+    }
+
+    /// The question of what to buy from here on. `None` when there is nothing to choose.
+    fn items_request(&self) -> Option<BuildRequest> {
+        let (game, matchup) = (self.game.as_ref()?, self.matchup()?);
+        let data = self.facts.items(&self.items_query(&matchup)?)?;
+        let steps = self.build()?.steps;
+        let slots = self.slots(&matchup, data, &steps);
+        if !slots.iter().any(|s| s.options.len() > 1) {
+            return None;
+        }
+        let held = self.held();
+        let me = self.catalog.champion(matchup.me)?;
+        let kit = order::Kit::of(self.role(), self.traits.get(&me.name));
+        let options = slots.iter().flat_map(|s| &s.options).map(|o| o.item.id);
+        let to_buy = steps.iter().filter(|s| !s.owned).map(|s| s.id);
+        let mut items: Vec<u32> = to_buy
+            .clone()
+            .chain(options)
+            .chain(kit.counters())
+            .filter(|&id| self.book.get(id).is_some() && !self.book.owns(id, &held))
+            .collect();
+        items.sort_unstable();
+        items.dedup();
+        let named = |ids: &mut dyn Iterator<Item = u32>| {
+            let list: Vec<String> = ids
+                .filter_map(|id| Some(format!("{id} {}", self.book.get(id)?.name)))
+                .collect();
+            if list.is_empty() {
+                "nothing".to_owned()
+            } else {
+                list.join(", ")
+            }
+        };
+        let champion = |p: &feed::Player| {
+            let known = self.catalog.by_key(&p.key);
+            known.map_or_else(|| p.champion.clone(), |c| c.name.clone())
+        };
+        // By champion: a player's name is nobody else's business.
+        let player = |p: &feed::Player| {
+            format!(
+                "- {} {}/{}/{}, level {}: {}\n",
+                champion(p),
+                p.kills,
+                p.deaths,
+                p.assists,
+                p.level,
+                named(&mut p.items.iter().map(|i| i.id))
+            )
+        };
+        let fed = self.enemies_ahead(game);
+        let ahead: Vec<String> = game
+            .enemies()
+            .filter(|p| p.names.iter().any(|n| fed.contains(n)))
+            .map(champion)
+            .collect();
+        let context = format!(
+            "Patch {}. The game is {} minutes old and I play {} ({}).\n\
+             My team, with kills, deaths and assists:\n{}Their team:\n{}Ahead: {}.\n\
+             I have: {}.\nThe order the fixed rules give from here: {}.\n\
+             Candidates, with the games behind each. A win rate only compares within its place.\n{}\
+             Items you may use: {}.\n\
+             Give the items I should still buy, in order, one to six by id, with at most one armour \
+             penetration item. Decide between the candidates for who is ahead and what they bought. \
+             For each item that changes the order give one short reason in plain English; leave the \
+             reason empty for the others.",
+            self.catalog.patch,
+            (game.time / 60.0) as u32,
+            me.name,
+            self.role().label,
+            game.allies().map(player).collect::<String>(),
+            game.enemies().map(player).collect::<String>(),
+            ahead.join(", "),
+            named(&mut held.iter().copied()),
+            named(&mut to_buy.clone()),
+            order::describe(&slots),
+            named(&mut items.iter().copied()),
+        );
+        Some(BuildRequest { context, items })
+    }
+
+    /// One paid question a game: what to buy, the first time an enemy is ahead.
+    fn ask_items(&mut self) -> Option<Effect> {
+        let wanted = self.has_ai && self.switches().items && !self.mode().abyss();
+        if !wanted || self.ai_items.asked || self.requested.iter().any(|q| !self.facts.has(q)) {
+            return None;
+        }
+        let told = self.enemies_ahead(self.game.as_ref()?);
+        if told.is_empty() {
+            return None;
+        }
+        let request = self.items_request()?;
+        self.ai_items.asked = true;
+        self.ai_items.told = told;
+        Some(Effect::AskItems {
+            version: self.ai_items.version,
+            request,
+        })
     }
 
     fn mode(&self) -> Mode {
@@ -554,6 +753,7 @@ impl Session {
                 context: self.describe(&matchup),
             });
         }
+        effects.extend(self.ask_items());
         effects
     }
 
@@ -684,6 +884,11 @@ impl Session {
             if !fed.iter().any(|f| f.enemy && enemy.names.contains(&f.name)) {
                 continue;
             }
+            // Claude's order in the game answers them already.
+            let told = &self.ai_items.told;
+            if self.ai_items.answered && enemy.names.iter().any(|n| told.contains(n)) {
+                continue;
+            }
             let bought: Vec<u32> = enemy.items.iter().map(|i| i.id).collect();
             let (physical, magic) = self.book.damage(&bought);
             let support = enemy
@@ -798,27 +1003,7 @@ impl Session {
         let build = self.build()?;
         let matchup = self.matchup()?;
         let data = self.facts.items(&self.items_query(&matchup)?)?;
-        let held: Vec<u32> = self
-            .game
-            .iter()
-            .flat_map(|g| g.mine().items.iter().map(|i| i.id))
-            .collect();
-        // ARAM's lists are single items, not a core and what follows it.
-        let slots = if self.mode().abyss() {
-            Vec::new()
-        } else {
-            let first = self.first_items_query(&matchup).and_then(|query| {
-                let opponent = self.name(self.opponent(&matchup))?;
-                let listed = self.facts.choices(&query);
-                order::first_item(&self.book, listed, data, &build.steps, opponent)
-            });
-            let sites = self
-                .name(Some(matchup.me))
-                .map(|me| self.facts.sites(me, self.role().stats_position))
-                .unwrap_or_default();
-            let later = order::options(&self.book, data, &sites, &build.steps, &held);
-            first.into_iter().chain(later).collect()
-        };
+        let slots = self.slots(&matchup, data, &build.steps);
         let starting = self
             .game
             .as_ref()
@@ -848,7 +1033,9 @@ impl Session {
             })
         };
         let next_id = build.next.as_ref().map(|n| n.id);
+        let theirs = self.chosen.as_ref().is_some_and(|c| c.0 == matchup.me);
         Some(ItemsView {
+            source: if theirs { "ai" } else { "data" }.into(),
             starter: build.starter.iter().map(|&id| self.item(id)).collect(),
             steps: build
                 .steps
@@ -979,6 +1166,11 @@ impl Session {
                 view.notices
                     .push("Items could not be loaded from OP.GG.".into());
             }
+        }
+        if let (true, Some(why)) = (switches.items, &self.ai_items.failed) {
+            view.notices.push(format!(
+                "Claude's items for this game failed ({why}). These are the usual rules."
+            ));
         }
         if switches.plan {
             if let Some(why) = &self.ai_plan.failed {

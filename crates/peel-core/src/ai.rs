@@ -33,8 +33,10 @@ pub struct PickAdvice {
 #[derive(Debug, Clone, PartialEq)]
 pub struct RuneRequest {
     pub context: String,
-    /// The champion's data. Only what appears here may be chosen.
+    /// One of these is chosen whole, by its number from 1.
     pub pages: Vec<BuildPage>,
+    /// Two of these.
+    pub spells: Vec<u32>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -143,49 +145,20 @@ impl Advisor {
     pub async fn runes(&self, request: &RuneRequest) -> Result<RuneAdvice, String> {
         #[derive(Deserialize)]
         struct Answer {
-            primary_tree: u32,
-            primary: [u32; 4],
-            secondary_tree: u32,
-            secondary: [u32; 2],
-            shards: [u32; 3],
+            page: usize,
             spells: [u32; 2],
             reason: String,
         }
-        let pages = &request.pages;
-        let listed = |of: fn(&BuildPage) -> Vec<u32>| {
-            let mut ids: Vec<u32> = pages.iter().flat_map(of).collect();
-            ids.sort_unstable();
-            ids.dedup();
-            json!({"type": "integer", "enum": ids})
-        };
-        let list = |items: Value| json!({"type": "array", "items": items});
-        let runes = listed(|p| {
-            p.page
-                .primary
-                .iter()
-                .chain(&p.page.secondary)
-                .copied()
-                .collect()
-        });
-        let trees = listed(|p| vec![p.page.primary_tree, p.page.secondary_tree]);
+        let numbers: Vec<usize> = (1..=request.pages.len()).collect();
         let schema = object(json!({
-            "primary_tree": trees,
-            "primary": list(runes.clone()),
-            "secondary_tree": trees,
-            "secondary": list(runes),
-            "shards": list(listed(|p| p.page.shards.to_vec())),
-            "spells": list(listed(|p| p.spells.to_vec())),
+            "page": {"type": "integer", "enum": numbers},
+            "spells": {"type": "array", "items": {"type": "integer", "enum": request.spells}},
             "reason": {"type": "string"},
         }));
         let a: Answer = self.ask(&request.context, schema).await?;
+        let chosen = a.page.checked_sub(1).and_then(|i| request.pages.get(i));
         Ok(RuneAdvice {
-            page: RunePage {
-                primary_tree: a.primary_tree,
-                primary: a.primary,
-                secondary_tree: a.secondary_tree,
-                secondary: a.secondary,
-                shards: a.shards,
-            },
+            page: chosen.ok_or("Claude chose a page that is not there")?.page,
             spells: a.spells,
             reason: a.reason,
         })

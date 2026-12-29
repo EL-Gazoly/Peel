@@ -7,6 +7,7 @@ use std::sync::Arc;
 use common::*;
 use live::{game, give, parsed, score, ME, THEIR_ADC, THEIR_SUPPORT};
 use peel_core::{
+    ai::{BuildAdvice, BuildRequest},
     lane::Correction,
     live::{abilities::parse, items::ItemBook, Effect, Session},
     mode::Mode,
@@ -533,4 +534,75 @@ fn a_fed_enemy_comes_before_one_the_draft_warned_of() {
         steps.iter().all(|s| s.item.id != 3156),
         "judged from the game"
     );
+}
+
+fn asked_items(effects: Vec<Effect>) -> Option<(u64, BuildRequest)> {
+    effects.into_iter().find_map(|e| match e {
+        Effect::AskItems { version, request } => Some((version, request)),
+        _ => None,
+    })
+}
+
+/// Caitlyn ahead with two damage items, and me with Kraken Slayer.
+fn caitlyn_ahead(has_ai: bool) -> (Session, Option<(u64, BuildRequest)>) {
+    let mut session = session(ALL, has_ai);
+    let mut game = game(900.0);
+    session.on_feed(Some(parsed(&game)));
+    assert!(
+        asked_items(serve(&mut session)).is_none(),
+        "nobody is ahead"
+    );
+    score(&mut game, THEIR_ADC, 7, 0, 0);
+    give(&mut game, THEIR_ADC, &[6672, 3031]);
+    give(&mut game, ME, &[6672]);
+    session.on_feed(Some(parsed(&game)));
+    let asked = asked_items(serve(&mut session));
+    (session, asked)
+}
+
+#[test]
+fn once_an_enemy_is_ahead_claude_is_asked_once_for_the_items_still_to_buy() {
+    let (mut session, asked) = caitlyn_ahead(true);
+    let (version, request) = asked.expect("asked");
+    assert!(request.context.contains("Caitlyn 7/0/0"));
+    assert!(request.context.contains("Ahead: Caitlyn"));
+    assert!(request.context.contains("3036 Lord Dominik's Regards"));
+    assert!(!request.items.contains(&6672), "owned");
+    assert!(request.items.contains(&3036));
+    let names = parsed(&game(900.0));
+    for name in names.players.iter().flat_map(|p| &p.names) {
+        assert!(!request.context.contains(name.as_str()), "no player names");
+    }
+
+    let answer = BuildAdvice {
+        items: vec![(3036, "Caitlyn's guard is down.".into())],
+    };
+    let source = |s: &Session| s.view().unwrap().items.unwrap().source;
+    assert_eq!(source(&session), "data");
+    session.on_items_advice(version, Ok(answer));
+    assert_eq!(source(&session), "ai");
+    let steps = session.view().unwrap().items.unwrap().steps;
+    let next = steps.iter().find(|s| s.next).unwrap();
+    assert_eq!(next.item.id, 3036);
+    assert!(next.reason.as_ref().unwrap().contains("guard"));
+    assert!(
+        steps.iter().all(|s| s.item.id != 3026),
+        "the rules do not answer again what Claude was told"
+    );
+    assert!(asked_items(session.advance()).is_none(), "once a game");
+}
+
+#[test]
+fn an_answer_that_does_not_hold_up_leaves_the_rules() {
+    for bad in [vec![], vec![6672], vec![1055], vec![3036, 3036]] {
+        let (mut session, asked) = caitlyn_ahead(true);
+        let items = bad.iter().map(|&id| (id, String::new())).collect();
+        session.on_items_advice(asked.unwrap().0, Ok(BuildAdvice { items }));
+        let steps = session.view().unwrap().items.unwrap().steps;
+        assert!(steps.iter().any(|s| s.item.id == 3026), "{bad:?}");
+    }
+    let (session, asked) = caitlyn_ahead(false);
+    assert!(asked.is_none(), "no key, no question");
+    let steps = session.view().unwrap().items.unwrap().steps;
+    assert!(steps.iter().any(|s| s.item.id == 3026));
 }

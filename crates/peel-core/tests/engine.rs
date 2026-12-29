@@ -3,7 +3,7 @@ use std::{sync::Arc, time::Duration};
 
 use common::*;
 use peel_core::{
-    ai::{BuildAdvice, PickAdvice, RuneAdvice},
+    ai::{BuildAdvice, PickAdvice, RuneAdvice, RuneRequest},
     draft::Draft,
     engine::{Effect, Engine},
     live::{abilities, items::ItemBook},
@@ -753,7 +753,7 @@ fn claude_starts_from_the_matchup_page() {
         })
         .expect("asked for runes");
     assert!(
-        context.contains("Start from the page played against Draven"),
+        context.contains("Page 2 is the usual one for this game"),
         "{context}"
     );
 }
@@ -974,4 +974,79 @@ fn other_sites_are_asked_for_once_the_pick_is_locked_and_their_page_is_compared(
             (8021, "Recommended by U.GG".to_owned()),
         ]
     );
+}
+
+fn asked_runes(effects: &[Effect]) -> Option<RuneRequest> {
+    effects.iter().find_map(|e| match e {
+        Effect::AskRunes { request, .. } => Some(request.clone()),
+        _ => None,
+    })
+}
+
+#[test]
+fn claude_gets_the_candidates_with_their_numbers_and_nothing_else() {
+    let (_, effects) = with_items(true);
+    let runes = asked_runes(&effects).unwrap();
+    let keystones: Vec<u32> = runes.pages.iter().map(|p| p.page.primary[0]).collect();
+    assert_eq!(keystones, [8008, 8021, 8010]);
+    assert!(runes
+        .context
+        .contains("Page 3, Wins this matchup most: 60% won, 400 games against Draven"));
+    assert!(runes.context.contains("Leona"), "the enemy team is named");
+
+    let build = effects
+        .iter()
+        .find_map(|e| match e {
+            Effect::AskBuild { request, .. } => Some(request.clone()),
+            _ => None,
+        })
+        .unwrap();
+    assert!(build.context.contains("First item against Draven"));
+    assert!(build.context.contains("3085 Runaan's Hurricane"));
+    assert!(build.context.contains("56% won, 1,000 games"));
+}
+
+#[test]
+fn claude_is_not_asked_where_there_is_nothing_to_choose() {
+    let mut e = engine(true, false);
+    let mut effects = e.on_draft(Some(final_draft(JINX)), at(0));
+    let mut asked = false;
+    while let Some(effect) = effects.pop() {
+        let query = match effect {
+            Effect::Fetch(query) => query,
+            other => {
+                asked |= matches!(other, Effect::AskRunes { .. });
+                continue;
+            }
+        };
+        let data = match query {
+            Query::Build { .. } => Data::Pages(vec![build(8008, [4, 21], 40_000)]),
+            _ => Data::Missing("not found".into()),
+        };
+        effects.extend(e.on_data(query, data, false, at(0)));
+    }
+    assert!(!asked, "one page with one pair of spells");
+    e.tick(at(1));
+    assert!(e.view().runes.unwrap().frozen, "and nothing is waited for");
+}
+
+#[test]
+fn claude_waits_for_the_other_sites() {
+    let mut e = engine(true, false);
+    let mut effects = e.on_draft(Some(final_draft(JINX)), at(0));
+    let mut late = Vec::new();
+    let mut before = Vec::new();
+    while let Some(effect) = effects.pop() {
+        match effect {
+            Effect::Fetch(q @ Query::SiteBuild { .. }) => late.push(q),
+            Effect::Fetch(q) => effects.extend(serve_matchup(&mut e, vec![Effect::Fetch(q)])),
+            other => before.push(other),
+        }
+    }
+    assert!(asked_runes(&before).is_none());
+    let mut after = Vec::new();
+    for q in late {
+        after.extend(e.on_data(q, Data::Missing("refused".into()), false, at(1)));
+    }
+    assert!(asked_runes(&after).is_some());
 }

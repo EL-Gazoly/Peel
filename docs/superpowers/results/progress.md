@@ -213,3 +213,15 @@ OP.GG already gives, so they are left out. Skill Capped's conditions are written
 the "when" lines stay Peel's own.
 
 **Not verified:** neither site's terms of use were read. No real game.
+
+## Builds and runes, stage 6: Claude decides between candidates (2026-12-29)
+
+**Done:** Claude chooses one whole rune page by its number and two listed spells, and orders items from the
+candidates with their numbers, what the best players hold and the rules' answers. In a game it is asked once, when
+an enemy first gets ahead, with both teams' scores and items by champion. It is not asked when there is one page and
+one pair of spells. Without a key, or when an answer does not hold up, the fixed rules answer.
+
+**Know:** the question in the game is a new paid request, at most one a game, with the items switch on and a key.
+Claude no longer mixes runes from several pages.
+
+**Not verified:** no paid request was made, so neither the answers nor their cost. No real game.

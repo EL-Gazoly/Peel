@@ -28,8 +28,8 @@ use crate::{
     traits::{Style, Traits},
     view::{
         BuildView, Card, Champ, DamageSplit, Icon, Item, LaneView, PickView, PlanLine,
-        RuneCandidate, RunesView, Seat, Share, Skill, SupportView, TeamView, TopView, Verdict,
-        View,
+        RuneCandidate, RunesView, Seat, Share, Skill, Slot, SupportView, TeamView, TopView,
+        Verdict, View,
     },
 };
 
@@ -336,7 +336,7 @@ impl Engine {
         self.rune.waiting = false;
         match advice {
             Ok(advice) => {
-                let allowed = self.allowed_pages();
+                let allowed = self.known_pages();
                 let smite = self.role() != &JUNGLE || advice.spells.contains(&SMITE);
                 let valid = smite
                     && runes::validate(&advice.page, advice.spells, &self.catalog, &allowed)
@@ -391,27 +391,56 @@ impl Engine {
         })
     }
 
-    /// The statistics' items for the champion, and the counters the rules know.
+    /// The candidates for each place, what the best players hold, and the counters the rules know.
     fn allowed_items(&self) -> Vec<u32> {
-        let Some(data) = self.runes.champion.and_then(|c| self.item_stats(c)) else {
+        let Some((champion, data)) = self
+            .runes
+            .champion
+            .and_then(|c| Some((c, self.item_stats(c)?)))
+        else {
             return Vec::new();
         };
-        let lists = [
-            &data.core[..],
-            &data.boots,
-            &data.fourth,
-            &data.fifth,
-            &data.sixth,
-            &self.kit().counters(),
-        ];
-        let mut ids: Vec<u32> = lists
-            .concat()
-            .into_iter()
+        let steps = self.rules_order(data);
+        let slots = self.slots(champion, data, &steps);
+        let options = slots.iter().flat_map(|s| &s.options).map(|o| o.item.id);
+        let top = self.top_view(champion).map_or_else(Vec::new, |t| t.items);
+        let mut ids: Vec<u32> = steps
+            .iter()
+            .map(|s| s.id)
+            .chain(options)
+            .chain(top.iter().map(|s| s.icon.id))
+            .chain(data.core.iter().chain(&data.boots).copied())
+            .chain(self.kit().counters())
             .filter(|&id| self.items.get(id).is_some())
             .collect();
         ids.sort_unstable();
         ids.dedup();
         ids
+    }
+
+    /// The usual order with the rules' answers to the enemy team.
+    fn rules_order(&self, data: &ItemBuild) -> Vec<order::Step> {
+        order::draft_order(&self.items, data, &self.draft_threats(), &[])
+    }
+
+    /// The candidates for the first item and the later places.
+    fn slots(&self, champion: u32, data: &ItemBuild, steps: &[order::Step]) -> Vec<Slot> {
+        // ARAM's lists are single items, not a core and what follows it.
+        let Some(name) = self.name(champion).filter(|_| !self.mode.abyss()) else {
+            return Vec::new();
+        };
+        let opponent = self.lane().opponent().and_then(|id| self.name(id));
+        let first = opponent.and_then(|opponent| {
+            let listed = self.facts.choices(&Query::MatchupItems {
+                champion: name.clone(),
+                opponent: opponent.clone(),
+                position: self.position().into(),
+            });
+            order::first_item(&self.items, listed, data, steps, &opponent)
+        });
+        let sites = self.facts.sites(&name, self.position());
+        let later = order::options(&self.items, data, &sites, steps, &[]);
+        first.into_iter().chain(later).collect()
     }
 
     fn draft_threats(&self) -> order::Threats {
@@ -458,19 +487,39 @@ impl Engine {
                 .collect::<Vec<_>>()
                 .join(", ")
         };
-        let usual: Vec<u32> = order::usual(&self.items, self.item_stats(champion)?, &[], 6)
+        let data = self.item_stats(champion)?;
+        let steps = self.rules_order(data);
+        let usual: Vec<u32> = steps.iter().map(|s| s.id).collect();
+        let answers: String = steps
             .iter()
-            .map(|s| s.id)
+            .filter_map(|s| Some(format!("- {}: {}\n", named(&[s.id]), s.reason.as_ref()?)))
             .collect();
+        let top = self.top_view(champion).map_or_else(String::new, |top| {
+            let held: Vec<String> = top
+                .items
+                .iter()
+                .map(|s| format!("{} in {}%", named(&[s.icon.id]), s.share))
+                .collect();
+            format!(
+                "Korea's best players held these at the end of {} recent games against anyone: {}.\n",
+                top.games,
+                held.join(", ")
+            )
+        });
         let mut context = self.describe_draft();
         context.push_str(&format!(
-            "
-I am playing {}. The most played order: {}.
-Items you may use: {}.
-             Give the order to buy in for this game, three to six items by id, with exactly one              pair of boots and at most one armour penetration item. Change the usual order only              where this enemy team calls for it; where they stack armour and the champion can use magic damage items that are \
-             listed, take them. For each changed item give one short reason in              plain English; leave the reason empty for the others.",
+            "\nI am playing {}. The usual order with the fixed rules' changes: {}.\n{answers}\
+             Candidates, with the games behind each. A win rate only compares within its place.\n{}{top}\
+             Items you may use: {}.\n\
+             Give the order to buy in for this game, three to six items by id, with exactly one \
+             pair of boots and at most one armour penetration item. Decide between the candidates \
+             for this enemy team; keep the usual order where nothing calls for a change. Where they \
+             stack armour and the champion can use magic damage items that are listed, take them. \
+             For each changed item give one short reason in plain English; leave the reason empty \
+             for the others.",
             self.name(champion).unwrap_or_default(),
             named(&usual),
+            order::describe(&self.slots(champion, data, &steps)),
             named(&items),
         ));
         Some(Effect::AskBuild {
@@ -853,9 +902,24 @@ Items you may use: {}.
             ) && !self.facts.has(q)
         });
         effects.extend(self.ask_pick(waiting_for_numbers));
-        effects.extend(self.advance_runes(now, waiting_for_numbers));
+        // Claude is asked once, so with every candidate there will be.
+        let waiting = |wanted: fn(&Query) -> bool| {
+            waiting_for_numbers
+                || self
+                    .requested
+                    .iter()
+                    .any(|q| wanted(q) && !self.facts.has(q))
+        };
+        let runes_wait = waiting(|q| matches!(q, Query::SiteBuild { .. }));
+        let items_wait = waiting(|q| {
+            matches!(
+                q,
+                Query::SiteBuild { .. } | Query::MatchupItems { .. } | Query::TopBuilds { .. }
+            )
+        });
+        effects.extend(self.advance_runes(now, runes_wait));
         // It needs the item numbers too, which `ask_build` checks for itself.
-        effects.extend(self.ask_build(waiting_for_numbers));
+        effects.extend(self.ask_build(items_wait));
         effects
     }
 
@@ -963,7 +1027,10 @@ Items you may use: {}.
             .collect();
 
         let mut effects = Vec::new();
-        let pages = self.allowed_pages();
+        let candidates = self.page_choices(champion);
+        let mut spells: Vec<u32> = self.known_pages().iter().flat_map(|p| p.spells).collect();
+        spells.sort_unstable();
+        spells.dedup();
         if has_ai && locked && !self.runes.frozen {
             let lane = self.lane();
             self.rune.turn_to(Subject {
@@ -972,7 +1039,11 @@ Items you may use: {}.
                 enemies,
                 lane: (lane.adc.or(lane.solo), lane.support),
             });
-            let ready = !waiting_for_numbers && !pages.is_empty();
+            let ready = !waiting_for_numbers && !candidates.is_empty();
+            // Nothing to decide is nothing to pay for.
+            if ready && candidates.len() == 1 && spells.len() <= 2 {
+                self.asked_runes = self.rune.version;
+            }
             if ready
                 && !self.rune.waiting
                 && self.rune.answer.is_none()
@@ -983,8 +1054,9 @@ Items you may use: {}.
                 effects.push(Effect::AskRunes {
                     version: self.rune.version,
                     request: RuneRequest {
-                        context: self.describe_runes(champion, &pages),
-                        pages,
+                        context: self.describe_runes(champion, &candidates, &spells),
+                        pages: candidates.into_iter().map(|c| c.1).collect(),
+                        spells,
                     },
                 });
             }
@@ -1060,6 +1132,26 @@ Items you may use: {}.
             wide.extend(matchup);
         }
         wide
+    }
+
+    /// Every page any source lists for the player's champion.
+    fn known_pages(&self) -> Vec<BuildPage> {
+        let mut pages = self.allowed_pages();
+        if !pages.is_empty() {
+            pages.extend(self.runes.champion.and_then(|c| self.site_page(c)));
+        }
+        pages
+    }
+
+    /// What Claude decides between: the candidates, or the one page there is.
+    fn page_choices(&self, champion: u32) -> Vec<(String, BuildPage, bool)> {
+        let found = self.rune_candidates(champion);
+        if !found.is_empty() {
+            return found;
+        }
+        let base = self.base_page(champion).into_iter();
+        base.map(|(page, matchup)| (order::OVERALL.to_owned(), page, !matchup))
+            .collect()
     }
 
     /// The page to fall back on: the matchup's, if enough games stand behind it,
@@ -1212,7 +1304,12 @@ Items you may use: {}.
         )
     }
 
-    fn describe_runes(&self, champion: u32, pages: &[BuildPage]) -> String {
+    fn describe_runes(
+        &self,
+        champion: u32,
+        pages: &[(String, BuildPage, bool)],
+        spells: &[u32],
+    ) -> String {
         let rune = |id: u32| {
             let found = self.catalog.runes.iter().find_map(|tree| {
                 if tree.id == id {
@@ -1239,14 +1336,15 @@ Items you may use: {}.
         };
         let mut context = self.describe_draft();
         context.push_str(&format!(
-            "\nI am playing {}. Its listed rune pages, the first being the most played overall:\n",
+            "\nI am playing {}. The rune pages to choose from:\n",
             self.name(champion).unwrap_or_default()
         ));
-        for p in pages {
+        let opponent = self.lane().opponent().and_then(|id| self.name(id));
+        for (i, (label, p, wide)) in pages.iter().enumerate() {
             context.push_str(&format!(
-                "- {} games, {} won: tree {}: {}; tree {}: {}; shards {}; spells {}\n",
-                p.games,
-                p.wins,
+                "- Page {}, {label}: {}. {}: {}; {}: {}; shards {}; spells {}\n",
+                i + 1,
+                numbers(p, opponent.as_deref().filter(|_| !wide)),
                 rune(p.page.primary_tree),
                 ids(&p.page.primary),
                 rune(p.page.secondary_tree),
@@ -1255,22 +1353,29 @@ Items you may use: {}.
                 ids(&p.spells),
             ));
         }
-        if let Some((base, true)) = self.base_page(champion) {
-            let against = self.lane().opponent().and_then(|id| self.name(id));
-            context.push_str(&format!(
-                "\nStart from the page played against {}, the one with keystone {} and {} games, \
-                 in place of the first.",
-                against.unwrap_or_default(),
-                rune(base.page.primary[0]),
-                base.games,
-            ));
+        let base = self.base_page(champion);
+        let usual = base.and_then(|(b, _)| pages.iter().position(|p| p.1.page.same(&b.page)));
+        if let Some(i) = usual {
+            context.push_str(&format!("Page {} is the usual one for this game.\n", i + 1));
         }
-        context.push_str(
-            "\nGive the rune page and two summoner spells for this game, by id, using only what is \
-             listed above. Keystone first in `primary`. Change the starting page only where this game calls for it.",
-        );
+        context.push_str(&format!(
+            "Choose one page by its number and two summoner spells by id from {}. Leave the usual \
+             page only where this game calls for it, and trust a win rate over few games less. \
+             Give one short reason.",
+            ids(spells),
+        ));
         context
     }
+}
+
+/// "56% won, 301 games against Caitlyn".
+fn numbers(page: &BuildPage, opponent: Option<&str>) -> String {
+    format!(
+        "{}% won, {} games against {}",
+        stats::percent(page.wins, page.games),
+        picks::thousands(page.games),
+        opponent.unwrap_or("everyone")
+    )
 }
 
 /// Whether to take something off the bench; nothing without both numbers.
@@ -1684,23 +1789,7 @@ impl Engine {
         let steps = items.map_or_else(Vec::new, |data| {
             order::draft_order(&self.items, data, &threats, chosen.unwrap_or_default())
         });
-        let slots = items
-            // ARAM's lists are single items, not a core and what follows it.
-            .filter(|_| !self.mode.abyss())
-            .map_or_else(Vec::new, |data| {
-                let opponent = self.lane().opponent().and_then(|id| self.name(id));
-                let first = opponent.and_then(|opponent| {
-                    let listed = self.facts.choices(&Query::MatchupItems {
-                        champion: name.clone(),
-                        opponent: opponent.clone(),
-                        position: position.clone(),
-                    });
-                    order::first_item(&self.items, listed, data, &steps, &opponent)
-                });
-                let sites = self.facts.sites(&name, &position);
-                let later = order::options(&self.items, data, &sites, &steps, &[]);
-                first.into_iter().chain(later).collect()
-            });
+        let slots = items.map_or_else(Vec::new, |data| self.slots(id, data, &steps));
         let starter: Vec<Item> = items.map_or_else(Vec::new, |data| {
             data.starter.iter().filter_map(|&id| item(id)).collect()
         });
@@ -2051,15 +2140,7 @@ impl Engine {
                         .filter(|id| !page.primary.contains(id) && !page.secondary.contains(id))
                         .map(|&id| rune(id, false).name)
                         .collect(),
-                    numbers: format!(
-                        "{}% won, {} games {}",
-                        stats::percent(c.wins, c.games),
-                        crate::picks::thousands(c.games),
-                        match opponent.as_ref().filter(|_| !wide) {
-                            Some(name) => format!("against {name}"),
-                            None => "against everyone".into(),
-                        }
-                    ),
+                    numbers: numbers(&c, opponent.as_deref().filter(|_| !wide)),
                     here: c.page.same(&page),
                 })
                 .collect(),

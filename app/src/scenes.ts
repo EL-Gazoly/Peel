@@ -256,6 +256,7 @@ const live: Live = {
     slots,
     next: "Next: Runaan's Hurricane (900)",
     games: 12480,
+    source: "ai",
   },
   plan: {
     lines: [

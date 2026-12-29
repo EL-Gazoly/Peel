@@ -87,19 +87,33 @@ async fn haiku_has_no_server_fallback_to_ask_for() {
 }
 
 #[tokio::test]
-async fn rune_answers_parse() {
-    let answer = r#"{"primary_tree":8000,"primary":[8008,8009,9103,8017],"secondary_tree":8300,
-        "secondary":[8313,8321],"shards":[5005,5008,5011],"spells":[4,21],"reason":"Standard."}"#;
-    let server = answering(200, message("end_turn", answer)).await;
+async fn a_rune_page_is_chosen_whole_by_its_number() {
     let request = RuneRequest {
         context: "Jinx into Caitlyn".into(),
-        pages: vec![build(8008, [4, 21], 100)],
+        pages: vec![build(8008, [4, 21], 100), build(8021, [4, 7], 900)],
+        spells: vec![4, 7, 21],
     };
-    let advice = advisor(&server, "claude-sonnet-5-6")
-        .runes(&request)
-        .await
-        .unwrap();
-    assert_eq!((advice.page, advice.spells), (page(8008), [4, 21]));
+    let ask = |answer: &'static str| {
+        let request = request.clone();
+        async move {
+            let server = answering(200, message("end_turn", answer)).await;
+            let advice = advisor(&server, "claude-sonnet-5-6").runes(&request).await;
+            let body: Value = serde_json::from_str(&server.seen()[0].body).unwrap();
+            (advice, body)
+        }
+    };
+    let (advice, body) = ask(r#"{"page":2,"spells":[4,21],"reason":"Trades."}"#).await;
+    let advice = advice.unwrap();
+    assert_eq!((advice.page, advice.spells), (page(8021), [4, 21]));
+    let schema = &body["output_config"]["format"]["schema"]["properties"];
+    assert_eq!(schema["page"]["enum"], json!([1, 2]));
+    assert_eq!(schema["spells"]["items"]["enum"], json!([4, 7, 21]));
+    for wrong in [
+        r#"{"page":0,"spells":[4,21],"reason":""}"#,
+        r#"{"page":3,"spells":[4,21],"reason":""}"#,
+    ] {
+        assert!(ask(wrong).await.0.is_err());
+    }
 }
 
 #[tokio::test]

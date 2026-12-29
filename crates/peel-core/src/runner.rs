@@ -14,7 +14,7 @@ use tokio::{
 };
 
 use crate::{
-    ai::{self, Advisor, PickAdvice, RuneAdvice},
+    ai::{self, Advisor, BuildAdvice, PickAdvice, RuneAdvice},
     catalog::Catalog,
     client::{ApplyError, League, PageInfo},
     ddragon::{self, Cache},
@@ -151,6 +151,7 @@ enum Done {
     Abilities(u64, u32, Vec<Ability>),
     DraftAbilities(u64, u32, Vec<Ability>),
     Plan(u64, Result<Vec<String>, String>),
+    LiveItems(u64, Result<BuildAdvice, String>),
     LookupData(u64, Query, Data, bool),
     Explanation(u64, Result<Vec<String>, String>),
     Personal(Vec<Row>),
@@ -580,6 +581,16 @@ impl Runner {
                         let _ = done.send(Done::Abilities(round, champion, found));
                     });
                 }
+                live::Effect::AskItems { version, request } => {
+                    let advisor = self.advisor();
+                    tokio::spawn(async move {
+                        let answer = match advisor {
+                            Some(a) => a.build(&request).await,
+                            None => Err("Claude is not set up".into()),
+                        };
+                        let _ = done.send(Done::LiveItems(version, answer));
+                    });
+                }
                 live::Effect::AskPlan { version, context } => {
                     let advisor = self.advisor();
                     tokio::spawn(async move {
@@ -746,6 +757,11 @@ impl Runner {
             Done::Plan(version, answer) => {
                 if let Some(session) = &mut self.session {
                     session.on_plan_advice(version, answer);
+                }
+            }
+            Done::LiveItems(version, answer) => {
+                if let Some(session) = &mut self.session {
+                    session.on_items_advice(version, answer);
                 }
             }
             Done::Assets(Ok(cache)) => self.start_engine(cache),

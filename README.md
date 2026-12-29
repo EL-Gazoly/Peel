@@ -112,11 +112,13 @@ it in the macOS Keychain or Windows Credential Manager. It is never written to a
 build. **Remove key** deletes it.
 
 With a key, Claude is asked for the pick (again when the draft changes in a way that matters), for the rune
-page after you lock, for one game plan at the start of a game if that switch is on, and when you press
-**Ask Claude to explain** in Look up. These are paid requests; their cost has not been measured. You can
+page and the item order after you lock, for one game plan at the start of a game if that switch is on, once in
+a game for the items still to buy when an enemy gets ahead (if the items switch is on), and when you press
+**Ask Claude to explain** in Look up. For runes and items Claude only chooses between candidates Peel lists with
+their numbers. These are paid requests; their cost has not been measured. You can
 choose Sonnet (better judgement) or Haiku (much cheaper per token).
 
-No statistics service needs a key: OP.GG and Data Dragon are free.
+No statistics service needs a key: OP.GG, U.GG, Skill Capped and Data Dragon are free to read.
 
 ## Settings
 
@@ -233,8 +235,9 @@ What leaves your computer:
 | To | What |
 |---|---|
 | OP.GG | Champion names, your and your support's Riot IDs and region (to read ranked records) |
+| U.GG, Skill Capped | Your locked champion and role, under the name `Peel` and its version |
 | Riot Data Dragon | Which files are wanted |
-| Anthropic (only with a key) | Champions, bans, positions, the numbers above, items; no player names or ids |
+| Anthropic (only with a key) | Champions, bans, positions, the numbers above, items; in a game also scores, levels and items by champion; no player names or ids |
 
 Your settings, statistics cache and reviews stay in Peel's own folder
 ([which files](docs/documentation.md#stored-files)). The statistics cache holds Riot IDs. Peel never looks up
@@ -250,6 +253,8 @@ a player the client marks as hidden. There is no telemetry.
 - Objective spawn times were checked against third-party guides only. Walk-back time and the "fed" thresholds
   are estimates.
 - OP.GG region names for every server.
+- The terms of use of U.GG and Skill Capped. Peel obeys their `robots.txt`; whether their terms allow it was not
+  checked. To drop a site, delete its entry in `crates/peel-core/src/sites.rs`.
 - Frame rate, and memory outside Linux.
 
 The ordered list of what to check, in plain words:

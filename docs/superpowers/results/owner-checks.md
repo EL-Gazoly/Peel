@@ -127,6 +127,19 @@ and strip open. In Activity Monitor add up "Peel" and its web content processes.
 - [ ] Coach: turn on "Review after the game", play three games, and check the costs and the goal match what happened.
 - [ ] "Where they might be": count how often the jungler estimate turns out right. Do enemy items in the game data update while they are unseen?
 
+## I. Builds and runes that fit the game
+
+**16.** Play a few games as you normally would, with item help on.
+- [ ] An engage support who buys no damage brings no magic resistance item. A fed marksman brings armour or
+      Guardian Angel.
+- [ ] Champion select lists options for the fourth to sixth item, and first items and rune pages for your matchup.
+- [ ] After you lock, "What the best players take" appears within about ten seconds.
+- [ ] Some options name U.GG or Skill Capped. If a site never appears, say which.
+- [ ] With a key (money): when an enemy first gets ahead, the item panel says "Claude's order" within a few
+      seconds, with one short reason for what changed. It asks once a game.
+
+**17.** Decide whether to keep reading U.GG and Skill Capped: read their terms of use, which nobody has done yet.
+
 ## For a developer setup (optional)
 
 These need Rust, Node 22 and the repository on your Mac.

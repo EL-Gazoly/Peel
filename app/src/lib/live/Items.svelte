@@ -44,7 +44,9 @@
     {/each}
   </ul>
   {#if items.slots.length}<Options slots={items.slots} />{/if}
-  <p class="caption">{abyss ? "Most built items in ARAM games." : "Most played build, adjusted to this game."}</p>
+  <p class="caption">{abyss
+      ? "Most built items in ARAM games."
+      : `${items.source === "ai" ? "Claude's order" : "Most played build"}, adjusted to this game.`}</p>
   <Freshness {patch} games={items.games} />
 </section>
 

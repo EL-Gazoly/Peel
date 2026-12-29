@@ -65,6 +65,7 @@ Screens ──commands──► runner                  runner ──► League 
 | `ai` | Claude requests with a fixed JSON answer shape |
 | `catalog`, `traits` | Champions, runes and spells from Data Dragon; what champions do (`data/traits.csv`) |
 | `stats`, `opgg` | Statistics as the app sees them; the OP.GG client and its cache |
+| `sites` | Build pages of other sites: `robots.txt`, one reader per site |
 | `ddragon` | Patch download, WebP pictures, splash art and ability texts on demand |
 | `live/feed` | Parse the game's Live Client Data reply |
 | `live/items`, `live/order` | Prices, recipes, items that clash; the item order and next buy |
@@ -113,8 +114,9 @@ then +6:00, elder +6:00. These and the 30 s walk back are **estimates**, not che
 | League client (LCU) | Phase, draft, own and support names, region; rune page and spells | `https://127.0.0.1:<port from lockfile>` with its password | Not officially supported by Riot |
 | Live Client Data | The running game | `https://127.0.0.1:2999` | Riot's documented local feed |
 | OP.GG MCP (`mcp-api.op.gg/mcp`) | Matchups, synergies, runes, items, skill order, damage type, player records | No key | Personal, non-commercial |
+| U.GG, Skill Capped build pages | Item options and runes with their games | No key | Within `robots.txt`; terms not checked |
 | Data Dragon | Names, prices, ability texts, pictures, splash art | No key | Riot's static data |
-| Anthropic | Picks, rune page, game plan, lookup explanation | Player's key | Paid |
+| Anthropic | Picks, rune page, item order (select, and once in a game), game plan, lookup explanation | Player's key | Paid |
 
 The two local clients accept the self-signed certificate; that relaxed client is used for 127.0.0.1 only.
 
@@ -130,7 +132,7 @@ In the app's data folder: `~/Library/Application Support/com.elgazoly.peel` on m
 |---|---|
 | `settings.json` | Settings, including the support's Riot ID. A damaged one is kept as `settings.json.broken` |
 | `reviews.json` | The last 50 reviews; no player names. Damaged: `reviews.json.broken` |
-| `stats/*.json` | OP.GG answers, fresh for 12 hours, then used only if OP.GG is unreachable. **Holds Riot IDs** |
+| `stats/*.json` | OP.GG answers, fresh for 12 hours, then used only if OP.GG is unreachable. Counts of the best players' builds and of other sites are fresh for 72 hours. **Holds Riot IDs** |
 | `assets/current`, `assets/<patch>/` | Data Dragon files and WebP pictures; the old patch is deleted |
 | `traits.csv` (optional, yours) | Rows that add to or replace the built-in champion traits, same columns |
 

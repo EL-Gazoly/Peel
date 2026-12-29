@@ -307,6 +307,31 @@ pub fn first_item(
     })
 }
 
+/// The slots as Claude reads them: every candidate by id, with its numbers and condition.
+pub fn describe(slots: &[Slot]) -> String {
+    let option = |o: &SlotOption| {
+        let mut said: Vec<String> = Vec::new();
+        if let Some(rate) = o.win_rate {
+            let games = crate::picks::thousands(o.games);
+            said.push(format!("{}: {rate}% won, {games} games", o.source));
+        }
+        said.extend(o.pick_rate.map(|p| format!("{p}% build it here")));
+        said.extend(o.notes.iter().cloned());
+        said.extend(o.when.clone());
+        if o.here {
+            said.push("in the usual order".into());
+        }
+        format!("- {} {} ({})", o.item.id, o.item.name, said.join("; "))
+    };
+    slots
+        .iter()
+        .map(|slot| {
+            let options: Vec<String> = slot.options.iter().map(option).collect();
+            format!("{}:\n{}\n", slot.label, options.join("\n"))
+        })
+        .collect()
+}
+
 /// Options shown for one slot.
 const SHOWN_OPTIONS: usize = 4;
 const OPGG: &str = "OP.GG";
