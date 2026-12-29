@@ -2,8 +2,14 @@
 
 use std::sync::Mutex;
 
-use peel_core::ddragon::{self, Cache};
-use tauri::http::{Response, StatusCode};
+use peel_core::{
+    ddragon::{self, Cache},
+    palette,
+};
+use tauri::{
+    http::{Response, StatusCode},
+    State,
+};
 
 #[derive(Default)]
 pub struct Images(pub Mutex<Option<Cache>>);
@@ -16,6 +22,25 @@ pub fn parse(path: &str) -> Option<(String, String)> {
         .replace("%2f", "/");
     let (kind, name) = path.split_once('/')?;
     (ddragon::plain(kind) && ddragon::plain(name)).then(|| (kind.to_owned(), name.to_owned()))
+}
+
+/// The two hues of a splash art, such as "splash/Jinx_4", or nothing if it has no colour.
+#[tauri::command]
+pub async fn skin_hues(images: State<'_, Images>, picture: String) -> Result<Option<[u16; 2]>, ()> {
+    let cache = images.0.lock().ok().and_then(|c| c.clone());
+    let (Some(cache), Some((kind, name))) = (cache, parse(&picture)) else {
+        return Ok(None);
+    };
+    if kind != "splash" {
+        return Ok(None);
+    }
+    let Some(path) = ddragon::picture(ddragon::URL, &cache, &kind, &name).await else {
+        return Ok(None);
+    };
+    let read = tauri::async_runtime::spawn_blocking(move || {
+        std::fs::read(path).ok().and_then(|b| palette::of_webp(&b))
+    });
+    Ok(read.await.ok().flatten())
 }
 
 /// The picture, from the cache; splash art and ability icons are fetched first if need be.

@@ -27,6 +27,15 @@ export async function send(command: string, args?: Record<string, unknown>): Pro
   }
 }
 
+/** The two hues of a splash art, or null if it has none. A browser scene takes them from ?hues=. */
+export async function skinHues(picture: string): Promise<[number, number] | null> {
+  if (!inApp) {
+    const [main, second] = new URLSearchParams(location.search).get("hues")?.split(",").map(Number) ?? [];
+    return second === undefined ? null : [main, second];
+  }
+  return invoke<[number, number] | null>("skin_hues", { picture }).catch(() => null);
+}
+
 export function imageUrl(image: string): string {
   return inApp ? convertFileSrc(image, "peelimg") : `/img/${image}`;
 }

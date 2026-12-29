@@ -3,7 +3,8 @@
   import { subscribe } from "./bridge";
   import Backdrop from "./lib/Backdrop.svelte";
   import { setMotion } from "./motion";
-  import { hues } from "./pairs.js";
+  import { hues, pictureFor } from "./pairs.js";
+  import { skinPair } from "./skin.svelte";
   import Game from "./screens/Game.svelte";
   import Idle from "./screens/Idle.svelte";
   import Lookup from "./screens/Lookup.svelte";
@@ -38,6 +39,11 @@
     const { view } = snapshot;
     return view.status === "in_game" ? view.live?.art : view.art;
   });
+  const skin = skinPair(() => pictureFor(shown, art));
+  // On the root, so that the page behind the screens takes the tint too.
+  $effect(() => {
+    document.documentElement.style.cssText = hues(shown?.name, skin.pair);
+  });
   const selecting = $derived(!inSettings && !inLookup && snapshot?.view.status === "select");
 
   $effect(() => setMotion(snapshot?.settings.animations ?? true));
@@ -47,7 +53,7 @@
   });
 </script>
 
-<main class="app" style={hues(shown?.name)} style:zoom={(snapshot?.settings.text_scale ?? 100) / 100}>
+<main class="app" style:zoom={(snapshot?.settings.text_scale ?? 100) / 100}>
   <Backdrop champion={shown?.image ?? ""} {art} />
   <div class="page stack">
     <!-- Champion select is all answer: there the buttons sit over the art. -->

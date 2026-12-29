@@ -230,6 +230,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             get_snapshot,
+            images::skin_hues,
             save_settings,
             set_key,
             delete_key,

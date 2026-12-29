@@ -1,9 +1,11 @@
 /* Every colour, spacing, type and timing value the screens use. */
 :root {
   /* The approved look (design doc). Dark only: no pure black or white. */
-  --bg: #0a1020;
-  --panel: #121b31;
-  --line: #243252;
+  /* The hue of the panels: navy, or a skin's first colour (pairs.js). Set on the root. */
+  --tint: 266;
+  --bg: oklch(0.18 0.035 var(--tint));
+  --panel: oklch(0.226 0.045 var(--tint));
+  --line: oklch(0.321 0.06 var(--tint));
   --text: #e0e5ee;
   --muted: #a9b6d0; /* labels and second lines */
   --on-accent: #03121f;
@@ -12,18 +14,18 @@
   --glow: #f2f6ff; /* runes and spells changed for this game */
   --danger: #ffa08f;
   --warn: #f0c46c;
-  --strip-bg: #0a1020;
+  --strip-bg: oklch(0.176 0.035 var(--tint));
   /* The bars of the enemy's damage. */
   --physical: #3a2430;
   --magic: #1f2f57;
   --mixed: #2c2a45;
 
   /* Cards sit on the splash art, so they are all but solid; --scrim backs bare text. */
-  --card: rgb(18 27 49 / 0.92);
-  --card-active: #1d2946;
-  --scrim: rgb(10 16 32 / 0.82);
+  --card: oklch(0.226 0.045 var(--tint) / 0.92);
+  --card-active: oklch(0.286 0.056 var(--tint));
+  --scrim: oklch(0.18 0.035 var(--tint) / 0.82);
 
-  /* The default pair; each screen sets its champion's (pairs.js). */
+  /* The default pair; each window sets its champion's or skin's (pairs.js). */
   --hue: 305;
   --hue2: 230;
 
@@ -65,7 +67,7 @@
   --motion-slow: 250ms;
 }
 
-/* The champion's two colours, wherever a pair is set. */
+/* The two colours, wherever a pair is set. */
 :root,
 [style*="--hue"] {
   --accent: oklch(0.82 0.16 var(--hue));

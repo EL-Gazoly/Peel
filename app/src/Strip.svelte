@@ -2,7 +2,8 @@
   import { onMount } from "svelte";
   import { subscribe } from "./bridge";
   import { appear, setMotion } from "./motion";
-  import { hues } from "./pairs.js";
+  import { hues, pictureFor } from "./pairs.js";
+  import { skinPair } from "./skin.svelte";
   import type { Snapshot } from "./types";
 
   // "#strip" is the real one; "-test" and "-move" show sample lines for setting it up.
@@ -19,6 +20,10 @@
     return snapshot?.view.live?.strip ?? { next: null, lines: [] };
   });
 
+  const skin = skinPair(() => pictureFor(snapshot?.view.live?.champion, snapshot?.view.live?.art));
+  $effect(() => {
+    document.documentElement.style.cssText = hues(snapshot?.view.live?.champion?.name, skin.pair);
+  });
   $effect(() => setMotion(snapshot?.settings.animations ?? true));
   onMount(() => {
     subscribe((next) => (snapshot = next));
@@ -28,7 +33,7 @@
 <!-- Nothing to say, nothing drawn: the window stays clear. -->
 {#if strip.next || strip.lines.length}
   <!-- Each element needs the mark: Tauri drags only by the one that was pressed. -->
-  <div class="strip" style={hues(snapshot?.view.live?.champion?.name)} data-tauri-drag-region={drag}>
+  <div class="strip" data-tauri-drag-region={drag}>
     {#if strip.next}
       {#key strip.next}<p class="next" data-tauri-drag-region={drag} {@attach appear}>{strip.next}</p>{/key}
     {/if}

@@ -38,8 +38,15 @@ export const PAIRS = {
 
 export const pairFor = (name) => PAIRS[name] ?? DEFAULT_PAIR;
 
-/** The custom properties that tokens.css builds the two colours from. */
-export const hues = (name) => {
-  const [main, second] = pairFor(name);
-  return `--hue: ${main}; --hue2: ${second}`;
+/**
+ * The picture a champion's colours are read from: the skin worn, or the usual art of a
+ * champion with no pair picked. Null leaves the picked pair.
+ */
+export const pictureFor = (champion, art) =>
+  art ?? (champion && !PAIRS[champion.name] ? champion.image.replace("champion/", "splash/") : null);
+
+/** The custom properties tokens.css builds the colours from. `skin` is read from its art. */
+export const hues = (name, skin) => {
+  const [main, second] = skin ?? pairFor(name);
+  return `--hue: ${main}; --hue2: ${second}` + (skin ? `; --tint: ${main}` : "");
 };

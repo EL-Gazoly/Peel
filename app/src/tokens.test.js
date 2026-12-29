@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { DEFAULT_PAIR, PAIRS } from "./pairs.js";
+import { DEFAULT_PAIR, hues, PAIRS, pictureFor } from "./pairs.js";
 
 const css = readFileSync(new URL("./tokens.css", import.meta.url), "utf8");
 const traits = readFileSync(new URL("../../crates/peel-core/data/traits.csv", import.meta.url), "utf8");
@@ -12,14 +12,17 @@ const linear = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
 const gamma = (c) => (c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055);
 
 const solid = Object.fromEntries([...css.matchAll(/--([\w-]+):\s*(#[0-9a-f]{6})\b/gi)].map((m) => [m[1], rgb(m[2])]));
-const glass = Object.fromEntries(
-  [...css.matchAll(/--([\w-]+):\s*rgb\((\d+) (\d+) (\d+) \/ ([\d.]+)\)/g)].map((m) => [
+/** What shows where splash art is at its brightest behind a translucent surface. */
+const overArt = ({ color, alpha }) => color.map((c) => c * alpha + (1 - alpha));
+
+// The surfaces that take the skin's tint: lightness, strength and, for the see-through one, alpha.
+const tinted = Object.fromEntries(
+  [...css.matchAll(/--([\w-]+):\s*oklch\(([\d.]+) ([\d.]+) var\(--tint\)(?: \/ ([\d.]+))?\)/g)].map((m) => [
     m[1],
-    { color: [m[2], m[3], m[4]].map((v) => v / 255), alpha: Number(m[5]) },
+    { l: Number(m[2]), c: Number(m[3]), alpha: Number(m[4] ?? 1) },
   ]),
 );
-/** What shows where splash art is at its brightest behind a translucent surface. */
-const overArt = (name) => glass[name].color.map((c) => c * glass[name].alpha + (1 - glass[name].alpha));
+const usualTint = Number(css.match(/--tint:\s*([\d.]+)/)[1]);
 
 /** OKLCH to sRGB, clipped as a screen would. */
 function oklch(l, chroma, hue) {
@@ -45,18 +48,22 @@ function ratio(a, b) {
   return (hi + 0.05) / (lo + 0.05);
 }
 
-const surfaces = () => ({
-  bg: solid.bg,
-  panel: solid.panel,
-  "card-active": solid["card-active"],
-  "strip-bg": solid["strip-bg"],
-  physical: solid.physical,
-  magic: solid.magic,
-  mixed: solid.mixed,
-  // Over the splash art.
-  card: overArt("card"),
-  scrim: overArt("scrim"),
-});
+function surfaces(tint = usualTint) {
+  const of = (name) => oklch(tinted[name].l, tinted[name].c, tint);
+  return {
+    bg: of("bg"),
+    panel: of("panel"),
+    "card-active": of("card-active"),
+    "strip-bg": of("strip-bg"),
+    physical: solid.physical,
+    magic: solid.magic,
+    mixed: solid.mixed,
+    // Over the splash art.
+    card: overArt({ color: of("card"), alpha: tinted.card.alpha }),
+    scrim: overArt({ color: of("scrim"), alpha: tinted.scrim.alpha }),
+  };
+}
+const every = Array.from({ length: 360 }, (_, hue) => hue);
 
 const CHECKS = [
   // foreground, surfaces, minimum
@@ -75,8 +82,10 @@ const CHECKS = [
 for (const [name, on, min] of CHECKS) {
   for (const surface of on) {
     test(`${name} on ${surface} is at least ${min}:1`, () => {
-      const got = ratio(solid[name], surfaces()[surface]);
-      assert.ok(got >= min, got.toFixed(2));
+      for (const tint of every) {
+        const got = ratio(solid[name], surfaces(tint)[surface]);
+        assert.ok(got >= min, `${got.toFixed(2)} at tint ${tint}`);
+      }
     });
   }
 }
@@ -96,6 +105,39 @@ for (const [champion, pair] of [["default", DEFAULT_PAIR], ...Object.entries(PAI
   });
 }
 
+// A skin can give any hue, on panels of any tint.
+test("every hue a skin can give can be read on every tint", () => {
+  const lightest = {};
+  for (const tint of every) {
+    for (const [surface, colour] of Object.entries(surfaces(tint))) {
+      if (!lightest[surface] || luminance(colour) > luminance(lightest[surface])) lightest[surface] = colour;
+    }
+  }
+  for (const hue of every) {
+    for (const [name, colour] of Object.entries(accents([hue, hue]))) {
+      for (const [surface, min] of [["bg", 4.5], ["panel", 4.5], ["card", 4.5], ["scrim", 4.5], ["card-active", 4.5], ["strip-bg", 7]]) {
+        const got = ratio(colour, lightest[surface]);
+        assert.ok(got >= min, `${name} ${hue} on ${surface}: ${got.toFixed(2)}`);
+      }
+      const got = ratio(solid["on-accent"], colour);
+      assert.ok(got >= 7, `on-accent on ${name} ${hue}: ${got.toFixed(2)}`);
+    }
+  }
+});
+
+test("a skin's colours replace the champion's and tint the panels", () => {
+  assert.equal(hues("Jinx"), "--hue: 355; --hue2: 230");
+  assert.equal(hues("Jinx", [120, 40]), "--hue: 120; --hue2: 40; --tint: 120");
+});
+
+test("colours are read from the skin worn, or from the usual art of a champion with no pair", () => {
+  const jinx = { name: "Jinx", image: "champion/Jinx" };
+  assert.equal(pictureFor(jinx, "splash/Jinx_4"), "splash/Jinx_4");
+  assert.equal(pictureFor(jinx, null), null);
+  assert.equal(pictureFor({ name: "Ahri", image: "champion/Ahri" }, null), "splash/Ahri");
+  assert.equal(pictureFor(null, null), null);
+});
+
 test("every champion that plays ADC has a pair picked for it", () => {
   const adcs = traits
     .split("\n")
@@ -108,7 +150,7 @@ test("every champion that plays ADC has a pair picked for it", () => {
 });
 
 test("body text is not glaring, and there is no pure black or white", () => {
-  const got = ratio(solid.text, solid.bg);
+  const got = Math.max(...every.map((tint) => ratio(solid.text, surfaces(tint).bg)));
   assert.ok(got <= 15, got.toFixed(2));
   assert.doesNotMatch(css, /#(000000|ffffff|000|fff)\b/i);
 });
