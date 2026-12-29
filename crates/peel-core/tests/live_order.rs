@@ -471,13 +471,64 @@ fn other_sites_add_options_and_the_largest_sample_gives_the_numbers() {
 }
 
 #[test]
-fn a_support_quest_item_in_a_sites_core_is_not_counted() {
-    let mut quest = site(vec![vec![], vec![], vec![choice(3036, 50_000, 62)]]);
+fn a_support_quest_item_takes_a_place_on_the_sites_as_it_does_on_opgg() {
+    let mut quest = site(vec![vec![], vec![choice(3036, 50_000, 62)], vec![]]);
     quest.core = vec![3876, 3006, 3085];
     let build = run(&[], 0.0, Threats::default());
     let slots = options(&book(), &data(), &[("U.GG", &quest)], &build.steps, &[]);
     assert_eq!(
         slots[0].options[0].source, "U.GG",
-        "the third list is the fourth item"
+        "only the boots shift its lists"
     );
+}
+
+/// The order given by Claude, and each slot's name with the item this game puts there.
+fn slots_of(chosen: &[u32], owned: &[u32], data: &ItemBuild) -> Vec<(String, u32)> {
+    let chosen: Vec<_> = chosen.iter().map(|&id| (id, String::new())).collect();
+    let none = Threats::default();
+    let build = plan(&book(), data, &held(owned), 0.0, &none, false, &chosen);
+    let slots = options(&book(), data, &[], &build.steps, owned).into_iter();
+    slots.map(|s| (s.label, s.options[0].item.id)).collect()
+}
+
+#[test]
+fn a_slot_is_the_place_in_the_order_whatever_the_core_is() {
+    let early = [3139, 3006, 6672, 3085, 3036, 3072];
+    assert_eq!(
+        slots_of(&early, &[], &data()),
+        [("Fourth item".into(), 3036), ("Fifth item".into(), 3072)]
+    );
+    // Bought from outside the order, it still took the first place.
+    assert_eq!(
+        slots_of(&[6672, 3085, 3036, 3072], &[3139, 3006], &data())[0],
+        ("Fourth item".into(), 3036)
+    );
+}
+
+#[test]
+fn a_core_of_five_items_still_has_a_fourth() {
+    let mut support = data();
+    support.core = vec![6672, 3085, 3031, 3036, 3072];
+    assert_eq!(
+        slots_of(&[], &[], &support)[0],
+        ("Fourth item".into(), 3036)
+    );
+}
+
+#[test]
+fn an_enemy_ahead_is_answered_when_claude_gave_every_late_item_a_reason() {
+    let chosen: Vec<(u32, String)> = [6672, 3006, 3085, 3031, 3036, 3072]
+        .map(|id| {
+            (
+                id,
+                if id == 3036 || id == 3072 { "Why." } else { "" }.to_owned(),
+            )
+        })
+        .to_vec();
+    let threats = Threats {
+        physical: Some("Tristana".into()),
+        ..Threats::default()
+    };
+    let build = plan(&book(), &data(), &[], 0.0, &threats, false, &chosen);
+    assert_eq!(ids(&build), [6672, 3006, 3085, 3031, 3036, 3026]);
 }

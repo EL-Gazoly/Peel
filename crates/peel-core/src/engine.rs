@@ -35,6 +35,8 @@ use crate::{
 
 /// After the last lock, Claude has this long before the data page is final.
 const RUNE_DEADLINE: Duration = Duration::from_secs(8);
+/// How long the rune question waits for other sites, of that time.
+const SITES_WAIT: Duration = Duration::from_secs(2);
 /// Smite: a jungle page without it is no page.
 const SMITE: u32 = 11;
 /// Support champions looked up in detail.
@@ -910,7 +912,19 @@ impl Engine {
                     .iter()
                     .any(|q| wanted(q) && !self.facts.has(q))
         };
-        let runes_wait = waiting(|q| matches!(q, Query::SiteBuild { .. }));
+        let sites_in_time = self
+            .runes
+            .last_lock
+            .is_none_or(|since| now.saturating_sub(since) < SITES_WAIT);
+        let runes_wait = if sites_in_time {
+            waiting(|q| {
+                let with_runes =
+                    |site: &str| sites::READERS.iter().any(|r| r.runes && r.name == site);
+                matches!(q, Query::SiteBuild { site, .. } if with_runes(site))
+            })
+        } else {
+            waiting_for_numbers
+        };
         let items_wait = waiting(|q| {
             matches!(
                 q,

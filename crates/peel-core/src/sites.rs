@@ -134,6 +134,8 @@ impl Site {
             .ok()?;
         match reply.status().as_u16() {
             200..=299 => Some(Robots::parse(&reply.text().await.ok()?)),
+            // Refusing to say is refusing.
+            401 | 403 | 429 => None,
             400..=499 => Some(Robots::default()),
             _ => None,
         }
@@ -187,6 +189,8 @@ pub struct Reader {
     pub path: fn(&Wanted) -> String,
     /// `None` when the page is not about `Wanted`, or is not laid out as expected.
     pub read: fn(&str, &Wanted) -> Option<SiteBuild>,
+    /// Its page has runes too.
+    pub runes: bool,
 }
 
 /// Every site Peel reads. To drop one, delete its line.
@@ -196,12 +200,14 @@ pub const READERS: [Reader; 2] = [
         url: "https://u.gg",
         path: |w| format!("/lol/champions/{}/build", w.key),
         read: read_ugg,
+        runes: true,
     },
     Reader {
         name: "Skill Capped",
         url: "https://www.skill-capped.com",
         path: |w| format!("/lol/guides/builds/{}/{}", w.key, w.position),
         read: read_skill_capped,
+        runes: false,
     },
 ];
 

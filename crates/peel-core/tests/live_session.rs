@@ -546,6 +546,7 @@ fn asked_items(effects: Vec<Effect>) -> Option<(u64, BuildRequest)> {
 /// Caitlyn ahead with two damage items, and me with Kraken Slayer.
 fn caitlyn_ahead(has_ai: bool) -> (Session, Option<(u64, BuildRequest)>) {
     let mut session = session(ALL, has_ai);
+    session.on_feed(Some(parsed(&game(60.0))));
     let mut game = game(900.0);
     session.on_feed(Some(parsed(&game)));
     assert!(
@@ -605,4 +606,29 @@ fn an_answer_that_does_not_hold_up_leaves_the_rules() {
     assert!(asked.is_none(), "no key, no question");
     let steps = session.view().unwrap().items.unwrap().steps;
     assert!(steps.iter().any(|s| s.item.id == 3026));
+}
+
+#[test]
+fn an_item_bought_while_claude_thinks_does_not_waste_the_answer() {
+    let (mut session, asked) = caitlyn_ahead(true);
+    let mut g = game(910.0);
+    score(&mut g, THEIR_ADC, 7, 0, 0);
+    give(&mut g, THEIR_ADC, &[6672, 3031]);
+    give(&mut g, ME, &[6672, 3085]);
+    session.on_feed(Some(parsed(&g)));
+    let items = vec![(3085, String::new()), (3036, "Armour.".into())];
+    session.on_items_advice(asked.unwrap().0, Ok(BuildAdvice { items }));
+    let items = session.view().unwrap().items.unwrap();
+    assert_eq!(items.source, "ai");
+    assert_eq!(items.steps.iter().find(|s| s.next).unwrap().item.id, 3036);
+}
+
+#[test]
+fn a_restart_in_the_middle_of_a_game_does_not_pay_again() {
+    let mut session = session(ALL, true);
+    let mut g = game(900.0);
+    score(&mut g, THEIR_ADC, 7, 0, 0);
+    give(&mut g, THEIR_ADC, &[6672, 3031]);
+    session.on_feed(Some(parsed(&g)));
+    assert!(asked_items(serve(&mut session)).is_none());
 }

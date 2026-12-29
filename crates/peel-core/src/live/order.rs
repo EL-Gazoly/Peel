@@ -5,7 +5,6 @@ use crate::{
         feed,
         items::{ItemBook, ARMOUR_PENETRATION},
     },
-    opgg::QUEST_UPGRADES,
     role::{Role, ADC, SUPPORT},
     stats::{cautious, percent, Choice, ItemBuild, SiteBuild, ENOUGH_GAMES},
     traits::{Style, Traits},
@@ -338,14 +337,10 @@ const OPGG: &str = "OP.GG";
 /// Win rates this many points apart are a disagreement worth showing.
 const APART: u32 = 2;
 
-/// A site's list for the `place`th item after three finished ones. Sites count boots and the
-/// support quest's item in the core, and OP.GG does not.
+/// A site's list for the `place`th item after three finished ones. Sites count boots as
+/// one of them and OP.GG does not; all of them count the support quest's item.
 fn listed_at<'a>(book: &ItemBook, build: &'a SiteBuild, place: usize) -> &'a [Choice] {
-    let finished = build
-        .core
-        .iter()
-        .filter(|&&id| !book.is_boots(id) && !QUEST_UPGRADES.contains(&id))
-        .count();
+    let finished = build.core.iter().filter(|&&id| !book.is_boots(id)).count();
     let skipped = 3_usize.saturating_sub(finished);
     build.lists.get(skipped + place).map_or(&[], Vec::as_slice)
 }
@@ -359,9 +354,14 @@ pub fn options(
     steps: &[Step],
     held: &[u32],
 ) -> Vec<Slot> {
-    let flexible: Vec<&Step> = steps
+    let finished = |id: u32| book.get(id).is_some_and(|i| i.total >= FINISHED);
+    let bought = held
         .iter()
-        .filter(|s| !data.core.contains(&s.id) && !book.is_boots(s.id))
+        .filter(|&&id| finished(id) && !book.is_boots(id))
+        .count();
+    let to_buy: Vec<&Step> = steps
+        .iter()
+        .filter(|s| !s.owned && !book.is_boots(s.id))
         .collect();
     let labels = ["Fourth item", "Fifth item", "Sixth item"];
     let mut slots = Vec::new();
@@ -370,10 +370,11 @@ pub fn options(
             std::iter::once((OPGG, data.slots.get(i).map_or(&[][..], Vec::as_slice)))
                 .chain(sites.iter().map(|(name, s)| (*name, listed_at(book, s, i))))
                 .collect();
-        let here = flexible.get(i);
-        if here.is_some_and(|s| s.owned) {
+        // The place in the order, counting what is bought: 3 is the fourth item.
+        let Some(ahead) = (3 + i).checked_sub(bought) else {
             continue;
-        }
+        };
+        let here = to_buy.get(ahead);
         // What the rest of the order and the bag rule out.
         let others: Vec<u32> = steps
             .iter()
@@ -562,6 +563,12 @@ fn adjust(
             .find(|&i| !steps[i].owned && steps[i].reason.is_none())
             .unwrap_or(steps.len())
     };
+    // Someone ahead comes before a reason Claude gave earlier.
+    let given: Vec<u32> = steps
+        .iter()
+        .filter(|s| s.reason.is_some())
+        .map(|s| s.id)
+        .collect();
     let healer = threats.healer.as_ref().filter(|_| pierces || !marksman);
     if let (Some(who), Some(item)) = (healer, anti_heal) {
         let at = free(steps);
@@ -595,7 +602,11 @@ fn adjust(
         (&threats.magic, anti_magic, "can burst you with magic."),
     ] {
         if let (Some(who), Some(id)) = (who, id) {
-            let at = free(steps);
+            let mut at = free(steps);
+            if at == steps.len() {
+                let earlier = |s: &Step| !s.owned && given.contains(&s.id);
+                at = (4..at).rev().find(|&i| earlier(&steps[i])).unwrap_or(at);
+            }
             swap_in(book, steps, held, at, id, format!("{who} {why}"));
         }
     }

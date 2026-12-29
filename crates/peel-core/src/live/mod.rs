@@ -173,18 +173,25 @@ struct PlanAsk {
     failed: Option<String>,
 }
 
+/// Nobody is ahead this early. A game first seen later may have had its paid question already,
+/// before Peel or the League client restarted.
+const ASKED_BY: f64 = 180.0;
+
 #[derive(Debug, Default)]
 struct ItemsAsk {
     version: u64,
     asked: bool,
     /// The enemies who were ahead when Claude was asked.
     told: Vec<String>,
+    /// What Claude could choose from.
+    offered: Vec<u32>,
     answered: bool,
     failed: Option<String>,
 }
 
 pub struct Session {
     switches: Switches,
+    joined_late: bool,
     catalog: Arc<Catalog>,
     book: Arc<ItemBook>,
     traits: Traits,
@@ -240,6 +247,7 @@ impl Session {
             watcher: Watcher::default(),
             alerts: Vec::new(),
             seen_boots: false,
+            joined_late: false,
             chosen: None,
             drafted_mode: Mode::Rift,
             drafted_role: &ADC,
@@ -358,6 +366,9 @@ impl Session {
             self.watcher.role = Role::of(game.mine().position.as_deref(), &self.usual_role);
             self.watcher.observe(&game, &self.book);
         }
+        if self.game.is_none() {
+            self.joined_late = game.time > ASKED_BY;
+        }
         self.game = Some(game);
         self.refresh();
     }
@@ -401,10 +412,11 @@ impl Session {
         let kept = advice.and_then(|advice| {
             let held = self.held();
             let ids: Vec<u32> = advice.items.iter().map(|i| i.0).collect();
-            let allowed = self.items_request().map_or_else(Vec::new, |r| r.items);
             let holds = |(i, &id): (usize, &u32)| {
-                let before = [&held[..], &ids[..i]].concat();
-                allowed.contains(&id) && !before.contains(&id) && !self.book.conflicts(id, &before)
+                let before = &ids[..i];
+                self.ai_items.offered.contains(&id)
+                    && !before.contains(&id)
+                    && !self.book.conflicts(id, before)
             };
             let usable = (1..=6).contains(&ids.len()) && ids.iter().enumerate().all(holds);
             let me = self.matchup().map(|m| m.me).filter(|_| usable);
@@ -416,9 +428,13 @@ impl Session {
                     .is_some_and(|i| i.total >= order::FINISHED)
             };
             let bought = held.iter().copied().filter(finished);
+            let mut seen = HashSet::new();
             let order: Vec<(u32, String)> = bought
                 .map(|id| (id, String::new()))
                 .chain(advice.items)
+                // The player may have bought some of it since the question; `plan` drops
+                // what cannot be held beside the rest.
+                .filter(|(id, _)| seen.insert(*id))
                 .collect();
             Ok((me, order))
         });
@@ -547,7 +563,11 @@ impl Session {
     /// One paid question a game: what to buy, the first time an enemy is ahead.
     fn ask_items(&mut self) -> Option<Effect> {
         let wanted = self.has_ai && self.switches().items && !self.mode().abyss();
-        if !wanted || self.ai_items.asked || self.requested.iter().any(|q| !self.facts.has(q)) {
+        if !wanted
+            || self.joined_late
+            || self.ai_items.asked
+            || self.requested.iter().any(|q| !self.facts.has(q))
+        {
             return None;
         }
         let told = self.enemies_ahead(self.game.as_ref()?);
@@ -557,6 +577,7 @@ impl Session {
         let request = self.items_request()?;
         self.ai_items.asked = true;
         self.ai_items.told = told;
+        self.ai_items.offered.clone_from(&request.items);
         Some(Effect::AskItems {
             version: self.ai_items.version,
             request,

@@ -180,3 +180,12 @@ async fn a_site_is_read_once_for_the_patch() {
     assert!(matches!(none.data, Data::Missing(_)), "a dropped site");
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[tokio::test]
+async fn a_site_that_refuses_to_show_its_rules_is_not_read() {
+    for status in [401, 403, 429] {
+        let server = site((status, "Just a moment..."), (200, "hello")).await;
+        assert!(Site::new(&server.url).page("/a").await.is_err(), "{status}");
+        assert_eq!(server.seen().len(), 1, "{status}: only the rules");
+    }
+}

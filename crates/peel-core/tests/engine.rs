@@ -412,7 +412,7 @@ fn serve_all(engine: &mut Engine, effects: Vec<Effect>) {
                 let data = match &query {
                     Query::Items { .. } => Data::Items(ItemBuild {
                         starter: vec![1055],
-                        core: vec![6672, 3031],
+                        core: vec![6672, 3085, 3031],
                         boots: vec![3006],
                         fourth: vec![3036],
                         games: 900,
@@ -502,7 +502,7 @@ fn the_build_order_has_prices_and_the_order_to_max_skills() {
     assert_eq!(build.champion.id, JINX);
     assert_eq!(build.starter[0].id, 1055);
     let order: Vec<u32> = build.order.iter().map(|i| i.id).collect();
-    assert_eq!(order, [6672, 3006, 3031, 3036]);
+    assert_eq!(order, [6672, 3006, 3085, 3031, 3036]);
     assert!(build.order.iter().all(|i| i.cost > 0));
     let option = &build.slots[0].options[0];
     assert_eq!((option.item.id, option.here), (3036, true));
@@ -1030,23 +1030,58 @@ fn claude_is_not_asked_where_there_is_nothing_to_choose() {
     assert!(e.view().runes.unwrap().frozen, "and nothing is waited for");
 }
 
-#[test]
-fn claude_waits_for_the_other_sites() {
-    let mut e = engine(true, false);
+/// Everything answered but the named sites, which come back with what else was asked.
+fn without_sites(e: &mut Engine, held_back: &[&str]) -> (Vec<Query>, Vec<Effect>) {
     let mut effects = e.on_draft(Some(final_draft(JINX)), at(0));
-    let mut late = Vec::new();
-    let mut before = Vec::new();
+    let (mut late, mut rest) = (Vec::new(), Vec::new());
     while let Some(effect) = effects.pop() {
         match effect {
-            Effect::Fetch(q @ Query::SiteBuild { .. }) => late.push(q),
-            Effect::Fetch(q) => effects.extend(serve_matchup(&mut e, vec![Effect::Fetch(q)])),
-            other => before.push(other),
+            Effect::Fetch(Query::SiteBuild {
+                site,
+                champion,
+                wanted,
+            }) => {
+                let q = Query::SiteBuild {
+                    site: site.clone(),
+                    champion,
+                    wanted,
+                };
+                if held_back.contains(&site.as_str()) {
+                    late.push(q);
+                } else {
+                    effects.extend(e.on_data(q, Data::Missing("refused".into()), false, at(0)));
+                }
+            }
+            Effect::Fetch(q) => effects.extend(serve_matchup(e, vec![Effect::Fetch(q)])),
+            other => rest.push(other),
         }
     }
+    (late, rest)
+}
+
+#[test]
+fn claude_waits_for_a_site_that_has_a_rune_page() {
+    let mut e = engine(true, false);
+    let (late, before) = without_sites(&mut e, &["U.GG"]);
     assert!(asked_runes(&before).is_none());
     let mut after = Vec::new();
     for q in late {
         after.extend(e.on_data(q, Data::Missing("refused".into()), false, at(1)));
     }
     assert!(asked_runes(&after).is_some());
+}
+
+#[test]
+fn a_site_without_rune_pages_does_not_hold_up_the_runes() {
+    let (_, effects) = without_sites(&mut engine(true, false), &["Skill Capped"]);
+    assert!(asked_runes(&effects).is_some());
+}
+
+#[test]
+fn a_slow_site_leaves_claude_time_to_answer() {
+    let mut e = engine(true, false);
+    let (_, before) = without_sites(&mut e, &["U.GG"]);
+    assert!(asked_runes(&before).is_none());
+    assert!(asked_runes(&e.tick(at(1))).is_none());
+    assert!(asked_runes(&e.tick(at(2))).is_some());
 }

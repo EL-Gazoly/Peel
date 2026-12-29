@@ -225,3 +225,17 @@ one pair of spells. Without a key, or when an answer does not hold up, the fixed
 Claude no longer mixes runes from several pages.
 
 **Not verified:** no paid request was made, so neither the answers nor their cost. No real game.
+
+## Builds and runes, review of stages 1 to 6 (2026-12-29)
+
+**Fixed**, each with a test that failed first: an item bought while Claude was answering threw the paid answer away;
+the later slots were counted from the core instead of the real place; the sites' lists were shifted for the support
+quest item although OP.GG counts it too; Skill Capped, which has no runes, held up the rune question; Claude's reasons
+on the last items kept out the answer to a fed enemy; restarting Peel in a game could pay for the same question twice;
+a site that refuses to show its `robots.txt` was read.
+
+**Know:** a game Peel first sees after 3:00 gets no paid item question, because it may have had one.
+
+**Left (minor):** Claude's order in the game may leave boots to the end; "First item against" stays when another first
+item is bought; one failed read of `robots.txt` switches a site off until Peel restarts; pages have a time limit but
+no size limit. For supports, "fourth item" is approximate, as OP.GG counts the finished quest item as a place.

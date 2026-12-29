@@ -120,5 +120,5 @@ Every stage adds the gaps it finds here, before fixing them.
 | 113 | Two sources disagree on an item | The largest sample gives the number; one two points or more away is shown with its games (`tests/live_order.rs`) |
 | 114 | Claude names a page, item or spell that is not a candidate | The answer shape allows only the candidates; anything else is dropped and the rules stand (`tests/ai.rs`, `tests/live_session.rs`) |
 | 115 | One rune page and one pair of spells | Claude is not asked, and nothing waits (`tests/engine.rs`) |
-| 116 | A slow site while Claude waits for every candidate | A failed lookup counts as answered; the 8 second rune limit still holds (`tests/engine.rs`) |
+| 116 | A slow site while Claude waits for every candidate | Runes wait only for sites that have rune pages, and at most 2 of the 8 seconds after the last lock (`tests/engine.rs`) |
 | 117 | An enemy gets ahead after Claude answered in the game | The fixed rules answer that one; Claude is asked once a game (`tests/live_session.rs`) |
