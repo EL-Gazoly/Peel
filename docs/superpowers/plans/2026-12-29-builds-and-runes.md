@@ -74,6 +74,24 @@ current patch.
    the two teams and, in game, who is ahead. It picks and gives one short reason. Fixed rules
    answer when there is no key. No paid request without the owner's yes.
 
+## Stage 7: follow what the player buys (do it right after stage 2)
+
+The player may leave the suggested order or list. Peel must reorder around it, not repeat
+itself. Today `order::plan` only marks owned items in place, ignores components, and a
+finished item outside the list just drops the last step.
+
+- **Read intent from components.** If what the player holds builds towards a later item (the
+  fifth before the third), move that item to next. A component builds into many items, so
+  act only when the parts point to one likely item (from the list and the situational
+  options), or two parts agree. Keep the order when it is unclear.
+- **An item outside the list counts.** Give each item its jobs (cuts healing, pierces
+  armour, survives burst, magic resist, breaks crowd control, attack speed, crit and so on).
+  If the bought item does the job of a planned one, drop that one.
+- **Then re-plan the rest** from the game as it stands: no doubled jobs, no items that cannot
+  be held together, and say in one line what moved and why.
+- Tests: fifth item's components before the third; an off-list item that replaces a planned
+  one; one shared component that must change nothing.
+
 ## Done means
 
 Both reported games give sensible advice in tests, each changed screen is screenshotted at
