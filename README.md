@@ -73,7 +73,9 @@ launchctl setenv PEEL_LOCKFILE "/path/to/League of Legends.app/Contents/LoL/lock
 2. SmartScreen shows "Windows protected your PC": **More info → Run anyway**.
 3. Peel needs the Microsoft Edge WebView2 runtime, which Windows 10 and 11 normally have.
 
-League is expected in `C:\Riot Games\League of Legends`. Elsewhere, then quit and reopen Peel:
+Peel reads where League is installed from Riot's own files, on any drive. If it still never notices champion
+select, point it at the `lockfile` in the League folder (it exists while League is open), then quit Peel from the
+tray and reopen it:
 
 ```powershell
 setx PEEL_LOCKFILE "D:\Games\League of Legends\lockfile"

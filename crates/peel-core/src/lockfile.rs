@@ -21,13 +21,33 @@ pub fn parse_lockfile(text: &str) -> Option<ClientAuth> {
     })
 }
 
-/// Default install location, overridable with `PEEL_LOCKFILE`.
+/// The install folder in Riot's `product_settings.yaml` for League.
+fn install_folder(settings: &str) -> Option<PathBuf> {
+    let value = settings
+        .lines()
+        .find_map(|l| l.strip_prefix("product_install_full_path:"))?;
+    let value = value.trim().trim_matches(['"', '\'']);
+    (!value.is_empty()).then(|| value.into())
+}
+
+/// Where Riot records that it installed League, on any drive.
+fn riot_install_folder() -> Option<PathBuf> {
+    let data = std::env::var_os("PROGRAMDATA")?;
+    let file = PathBuf::from(data).join(
+        r"Riot Games\Metadata\league_of_legends.live\league_of_legends.live.product_settings.yaml",
+    );
+    install_folder(&std::fs::read_to_string(file).ok()?)
+}
+
+/// The installed League's lockfile, overridable with `PEEL_LOCKFILE`.
 pub fn default_lockfile_path() -> PathBuf {
     if let Some(path) = std::env::var_os("PEEL_LOCKFILE") {
         return path.into();
     }
     if cfg!(windows) {
-        r"C:\Riot Games\League of Legends\lockfile".into()
+        riot_install_folder()
+            .unwrap_or_else(|| r"C:\Riot Games\League of Legends".into())
+            .join("lockfile")
     } else {
         "/Applications/League of Legends.app/Contents/LoL/lockfile".into()
     }
@@ -54,6 +74,17 @@ mod tests {
         assert!(parse_lockfile("LeagueClient:1234").is_none());
         assert!(parse_lockfile("LeagueClient:1:notaport:pw:https").is_none());
         assert!(parse_lockfile("LeagueClient:1:2::https").is_none());
+    }
+
+    #[test]
+    fn reads_install_folder_from_riot_metadata() {
+        let text = "auto_patching_enabled_by_player: false\nproduct_install_full_path: \"D:/Riot Games/League of Legends\"\nproduct_install_root: \"D:/Riot Games\"\n";
+        assert_eq!(
+            install_folder(text),
+            Some(PathBuf::from("D:/Riot Games/League of Legends"))
+        );
+        assert_eq!(install_folder(""), None);
+        assert_eq!(install_folder("product_install_full_path: \"\"\r\n"), None);
     }
 
     #[test]
