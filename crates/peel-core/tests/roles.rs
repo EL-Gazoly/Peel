@@ -6,9 +6,10 @@ use peel_core::{
     ai::RuneAdvice,
     draft::Draft,
     engine::{Effect, Engine},
-    role::Role,
+    lane, picks,
+    role::{self, Role},
     settings::Settings,
-    stats::{Data, Query},
+    stats::{Data, Facts, Query, Row},
     traits::Traits,
 };
 
@@ -204,4 +205,33 @@ fn each_kit_answers_a_diver_with_its_own_item() {
     assert_eq!(kit(&role::SUPPORT, "Lulu"), Kit::Enchanter);
     assert_eq!(kit(&role::SUPPORT, "Leona"), Kit::Tank);
     assert_eq!(kit(&role::MID, "Nobody"), Kit::Unknown);
+}
+
+#[test]
+fn personal_win_rates_outside_the_bot_lane_say_they_count_every_role() {
+    let (catalog, traits, facts) = (catalog(), Traits::builtin(), Facts::default());
+    let groups = [vec![MORGANA], vec![ASHE], vec![]];
+    let mine = [("Morgana", 40), ("Ashe", 70)].map(|(champion, wins)| Row {
+        champion: champion.into(),
+        games: 100,
+        wins,
+    });
+    let why = |role: &'static Role| {
+        let draft = lobby(role.position, 0, &[]);
+        let ranked = picks::rank(&picks::Context {
+            catalog: &catalog,
+            traits: &traits,
+            groups: &groups,
+            draft: &draft,
+            lane: lane::Lane {
+                role,
+                ..Default::default()
+            },
+            facts: &facts,
+            personal: Some(&mine),
+        });
+        ranked[0].reasons[0].clone()
+    };
+    assert!(why(&role::MID).contains("all roles"));
+    assert!(!why(&role::ADC).contains("all roles"));
 }

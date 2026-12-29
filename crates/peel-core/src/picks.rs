@@ -8,7 +8,7 @@ use crate::{
     catalog::{Catalog, Champion},
     draft::Draft,
     lane::Lane,
-    role::Role,
+    role::{self, Role},
     settings::Groups,
     stats::{find, Facts, Row, ENOUGH_GAMES},
     traits::{Style, Trait, Traits},
@@ -100,10 +100,16 @@ fn promote(cx: &Context, ranked: &mut [Ranked]) {
         if let (Some(mine), Some(theirs)) = (personal(candidate.champion), top_record) {
             if mine.win_rate() - theirs >= PERSONAL_GAP {
                 let why = format!(
-                    "You win {:.0}% on this against {:.0}% on your {} choice.",
+                    "You win {:.0}% on this against {:.0}% on your {} choice{}.",
                     mine.win_rate(),
                     theirs,
-                    group_name(top_group)
+                    group_name(top_group),
+                    // The profile counts every role; only the bot lane pools are one-role in practice.
+                    if cx.lane.role == &role::ADC {
+                        ""
+                    } else {
+                        " (all roles)"
+                    }
                 );
                 choice = Some((i, why));
                 break;
