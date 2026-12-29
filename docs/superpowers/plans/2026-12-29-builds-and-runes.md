@@ -92,6 +92,43 @@ finished item outside the list just drops the last step.
 - Tests: fifth item's components before the third; an off-list item that replaces a planned
   one; one shared component that must change nothing.
 
+## Stage 8: buy the right component first (after stage 7)
+
+Today `alerts::worth_a_part` takes the first affordable part in Riot's recipe order. For
+The Collector that is Pickaxe before Serrated Dirk, and nothing weighs early strength.
+
+Peel should rank the parts of the next item for this moment, then time the recall to the
+best one ("wait for 1,000: Dirk") instead of the first affordable one. Recipes and prices
+below are from Data Dragon 16.24.1.
+
+| Item | Buy first | Why | How sure |
+|---|---|---|---|
+| The Collector | Serrated Dirk, then Pickaxe, Cloak last | Damage and lethality now; crit is weak alone | Owner; same order on Blitz.gg build pages |
+| Infinity Edge | B. F. Sword, Cloak last | Raw damage early | Owner's reasoning; old forum threads agree |
+| Mortal Reminder | Executioner's Calling, early if their healing already hurts | It cuts healing by itself | To verify |
+| Lord Dominik's | Last Whisper | Armour penetration against tanks | To verify |
+| Maw of Malmortius | Hexdrinker | The magic shield is in the part | To verify |
+| Luden's Echo | Lost Chapter | Mana to stay in lane | A guide says first recall |
+| Liandry's Torment | Haunting Guise | Damage now | To verify |
+| Sunfire Aegis | Bami's Cinder | Wave clear | To verify |
+| Blade of The Ruined King | Vampiric Scepter if poked, else Recurve Bow or Pickaxe | Sustain against damage | To verify |
+
+Rules that follow from the table:
+
+- Early, a part with damage, sustain or a working effect beats crit chance.
+- A part that answers the game (anti-heal, magic shield, armour) jumps the queue when that
+  threat is real, by the stage 1 rules.
+- If the best part is nearly affordable, say how much to wait for; if not, take the next
+  best so gold does not sit unused.
+
+Searching found build sequences but few stated reasons, so confirm each "to verify" row
+with purchase order in high-rank games (stage 4) before trusting it. Keep the preferences in
+a data file beside `traits.csv`, so a patch can change them without code.
+
+Sources: <https://blitz.gg/lol/champions/Samira/build/adc>,
+<http://forums.na.leagueoflegends.com/board/showthread.php?t=2421521>,
+<https://agatasmurf.com/lol-items/lost-chapter/>
+
 ## Done means
 
 Both reported games give sensible advice in tests, each changed screen is screenshotted at
