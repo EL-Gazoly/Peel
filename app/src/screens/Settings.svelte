@@ -85,7 +85,7 @@
   <section class="panel stack" aria-label="Position">
     <h2>Usual position</h2>
     <label class="tight">
-      Used when League assigns none, as in custom games
+      Used for Look up, and when League assigns none
       <select value={settings.role} onchange={(e) => save({ role: e.currentTarget.value })}>
         {#each ROLES as [name, label] (name)}<option value={name}>{label}</option>{/each}
       </select>

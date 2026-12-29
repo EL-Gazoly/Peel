@@ -9,14 +9,15 @@
     enemy = false,
     ask = null,
     abyss = false,
-  }: { seats: Seat[]; label: string; enemy?: boolean; ask?: Champ | null; abyss?: boolean } = $props();
+    jungle = false,
+  }: { seats: Seat[]; label: string; enemy?: boolean; ask?: Champ | null; abyss?: boolean; jungle?: boolean } = $props();
 
   function words(seat: Seat): { image: string; name: string; under: string } {
     const asked = seat.support && !seat.champion && ask;
     if (asked) return { image: ask.image, name: `Ask for ${ask.name}`, under: `${seat.role}, not picked` };
     const name = seat.champion?.name ?? "Not picked";
     // The Howling Abyss assigns no roles.
-    const under = seat.you ? (abyss ? "You" : `You, ${seat.role || "not assigned"}`) : seat.lane ? "Your lane" : seat.role;
+    const under = seat.you ? (abyss ? "You" : `You, ${seat.role || "not assigned"}`) : seat.lane ? (jungle ? "Their jungler" : "Your lane") : seat.role;
     return { image: seat.champion?.image ?? "", name, under };
   }
 </script>

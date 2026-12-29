@@ -22,7 +22,7 @@
     const name = ROLES.find((r) => r[0] === role)?.[1] ?? role;
     return role === "adc" ? name : name.toLowerCase();
   };
-  const theirs = $derived(duo ? "Their ADC" : `Their ${label(usual)}`);
+  const theirs = $derived(duo ? "Their ADC" : usual === "jungle" ? "Their jungler" : `Their ${label(usual)}`);
 
   async function lookUp(event: SubmitEvent) {
     event.preventDefault();

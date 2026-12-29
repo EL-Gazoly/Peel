@@ -34,7 +34,7 @@
           ["adc", "Their ADC", view.lane.enemy_adc],
           ["support", "Their support", view.lane.enemy_support],
         ] as const)
-      : ([["solo", `Their ${label.toLowerCase()}`, view.lane.opponent]] as const),
+      : ([["solo", view.role === "jungle" ? "Their jungler" : `Their ${label.toLowerCase()}`, view.lane.opponent]] as const),
   );
 </script>
 
@@ -50,7 +50,8 @@
   {/if}
   {#if view.lane.enemies.length}
     <div class="fix">
-      <p class="caption">{view.lane.guessed ? "Your lane is a guess. Change it:" : "Change your lane:"}</p>
+      {const what = $derived(view.role === "jungle" ? "their jungler" : "your lane")}
+      <p class="caption">{view.lane.guessed ? `${what[0].toUpperCase()}${what.slice(1)} is a guess. Change it:` : `Change ${what}:`}</p>
       {#each roles as [role, label, current] (role)}
         <select aria-label={label} value={String(current?.id ?? "")} onchange={(e) => correct(role, e.currentTarget.value)}>
           <option value="" disabled>{label}</option>

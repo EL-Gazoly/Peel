@@ -173,7 +173,7 @@ const select: View = {
   damage: { physical: 3, magic: 2, mixed: 0 },
 };
 
-const champions = [caitlyn, ezreal, jinx, kaisa, lulu, lux, missFortune, nautilus, thresh];
+const champions = [caitlyn, ezreal, jinx, kaisa, lulu, lux, missFortune, nautilus, thresh, champ(238, "Zed")];
 
 const base: Snapshot = {
   view: select,
@@ -375,10 +375,47 @@ const card = (champion: Champ, group: string, reason: string, rate: number, into
   against: into,
 });
 
+// Runes, spells, build and lane plan that belong to the champion on show.
+function playing(champion: Champ, second: Icon, items: [number, string, number][], plan: [string, string][], starter: [number, string, number]) {
+  return {
+    runes: select.runes && {
+      ...select.runes,
+      champion,
+      source: "data",
+      reason: null,
+      spells: [second, spell(4, "Flash")],
+      primary: select.runes.primary.map((i) => ({ ...i, changed: false })),
+      secondary: select.runes.secondary.map((i) => ({ ...i, changed: false })),
+    },
+    build: select.build && {
+      ...select.build,
+      champion,
+      starter: [bought(...starter)],
+      order: items.map((i) => bought(...i)),
+      notes: [],
+      max_order: ["Q", "E", "W"].map((key) => ({ key, name: `${champion.name} ${key}`, image: `ability/${champion.id}${key}` })),
+    },
+    plan: plan.map(([title, text]) => ({ title, text })),
+    watch_out: [],
+  };
+}
+
 // Playing support: the bot lane again, with the ADC to ask.
 const supportSelect: View = {
   ...select,
   role: "support",
+  ...playing(
+    thresh,
+    spell(14, "Ignite"),
+    [[3190, "Locket of the Iron Solari", 2200], [3111, "Mercury's Treads", 1250], [3109, "Knight's Vow", 2300]],
+    [
+      ["Early", "Play safe until you have your hook."],
+      ["Trading", "Hook when their poke is down."],
+      ["The wave", "Keep it near your tower and ward the river."],
+      ["Power spikes", "Level 2 and level 6 are the all-in moments."],
+    ],
+    [3865, "World Atlas", 400],
+  ),
   pick: {
     best: card(thresh, "main", "Can peel against Lux.", 52, "Lux", 9877),
     others: [card(lulu, "main", "Wins 54% with Jinx.", 49, "Lux", 6320), card(nautilus, "secondary", "Can jump on Lux.", 51, "Lux", 4410)],
@@ -404,6 +441,18 @@ const supportSelect: View = {
 const midSelect: View = {
   ...select,
   role: "mid",
+  ...playing(
+    lux,
+    spell(12, "Teleport"),
+    [[6655, "Luden's Companion", 2750], [3020, "Sorcerer's Shoes", 1100], [3089, "Rabadon's Deathcap", 3500]],
+    [
+      ["Early", "Hold the wave and keep away from their shurikens."],
+      ["Trading", "Bind them when they jump in."],
+      ["The wave", "Clear from range, then ward a side."],
+      ["Power spikes", "Level 6 is the first big moment: know whose ultimate wins."],
+    ],
+    [1056, "Doran's Ring", 400],
+  ),
   pick: {
     best: card(lux, "main", "Adds magic damage your team lacks.", 53, "Zed", 12480),
     others: [card(champ(103, "Ahri"), "secondary", "Can answer Zed.", 49, "Zed", 8011)],
@@ -419,12 +468,76 @@ const midSelect: View = {
   },
 };
 
+const vi = champ(254, "Vi");
+const leeSin = champ(64, "Lee Sin", "LeeSin");
+const darius = champ(122, "Darius");
+const ornn = champ(516, "Ornn");
+
+const jungleSelect: View = {
+  ...midSelect,
+  role: "jungle",
+  ...playing(
+    vi,
+    spell(11, "Smite"),
+    [[3071, "Black Cleaver", 3000], [3047, "Plated Steelcaps", 1200], [3053, "Sterak's Gage", 3200]],
+    [
+      ["Early", "Finish your first clear, then look for a gank."],
+      ["Ganks", "Gank early and often: you reach your targets."],
+      ["Objectives", "Be on the objective's side of the map before it appears."],
+      ["Their jungler", "Lee Sin ganks hard: ward their way in and be ready to countergank."],
+    ],
+    [1103, "Mosstomper Seedling", 450],
+  ),
+  pick: { best: card(vi, "main", "Can start fights your team cannot.", 51, "Lee Sin", 9120), others: [], source: "data", message: null, thinking: false },
+  support: { suggestions: [], message: "Ask your team for magic damage and a frontline.", note: null },
+  lane: { ...midSelect.lane, opponent: leeSin, note: null, enemies: [leeSin, zed, darius] },
+  team: {
+    mine: [seat(darius, "Top"), seat(vi, "Jungle", { you: true }), seat(lux, "Mid"), seat(kaisa, "Bot"), seat(thresh, "Support")],
+    theirs: [seat(ornn, ""), seat(leeSin, "", { lane: true }), seat(zed, ""), seat(caitlyn, ""), seat(nautilus, "")],
+  },
+};
+
+const topSelect: View = {
+  ...midSelect,
+  role: "top",
+  ...playing(
+    ornn,
+    spell(12, "Teleport"),
+    [[3068, "Sunfire Aegis", 2700], [3047, "Plated Steelcaps", 1200], [3075, "Thornmail", 2450]],
+    [
+      ["Early", "Play safe until you have two items' worth of armour."],
+      ["Trading", "Trade when their pull is down."],
+      ["The wave", "Keep it on your side and ward the river."],
+      ["Power spikes", "Level 6 is the first big moment: know whose ultimate wins."],
+    ],
+    [1054, "Doran's Shield", 450],
+  ),
+  pick: { best: card(ornn, "main", "Adds the frontline your team lacks.", 52, "Darius", 7430), others: [], source: "data", message: null, thinking: false },
+  support: { suggestions: [], message: "Ask your team for magic damage.", note: null },
+  lane: { ...midSelect.lane, opponent: darius, enemies: [darius, leeSin, zed] },
+  team: {
+    mine: [seat(ornn, "Top", { you: true }), seat(vi, "Jungle"), seat(lux, "Mid"), seat(kaisa, "Bot"), seat(thresh, "Support")],
+    theirs: [seat(darius, "", { lane: true }), seat(leeSin, ""), seat(zed, ""), seat(caitlyn, ""), seat(nautilus, "")],
+  },
+};
+
 export function scene(name: string | null): Snapshot {
   switch (name) {
     case "support":
       return { ...base, view: supportSelect };
     case "mid":
       return { ...base, view: midSelect };
+    case "jungle":
+      return { ...base, view: jungleSelect };
+    case "top":
+      return { ...base, view: topSelect };
+    case "midlookup":
+      return {
+        ...base,
+        settings: { ...settings, role: "mid" },
+        view: idle("waiting", "Waiting for champion select."),
+        lookup: { ...lookup, champion: lux, position: "mid", enemy_adc: 238, enemy_support: null, matchup: against(zed, 53, 12480), notes: [] },
+      };
     case "select":
       return base;
     case "problems":

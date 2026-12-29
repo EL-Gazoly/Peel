@@ -38,7 +38,7 @@
   </div>
   <div class="theirs">
     {#if !abyss}
-      <Team seats={view.team.theirs} label="Their team" enemy />
+      <Team seats={view.team.theirs} label="Their team" enemy jungle={view.role === "jungle"} />
       <TheirTeam {view} />
     {:else if view.augments.length}
       <Augments augments={view.augments} champion={view.pick.best?.champion.name ?? "your champion"} />

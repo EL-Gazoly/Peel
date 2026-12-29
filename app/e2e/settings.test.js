@@ -129,3 +129,15 @@ test("the look up boxes suggest too", async () => {
   assert.equal(await box.inputValue(), "Kai'Sa");
   await page.close();
 });
+
+test("another role's champions are saved under that role", async () => {
+  const page = await open();
+  await page.getByRole("radio", { name: "Support" }).check();
+  await main(page).fill("Jhin");
+  await main(page).press("Enter");
+  await page.getByRole("button", { name: "Remove Jhin from Main" }).waitFor({ timeout: 2000 });
+  const groups = await page.evaluate(() => window.__saved.role_groups);
+  assert.deepEqual(groups, { adc: [[], [], []], support: [[202], [], []] });
+  await page.getByRole("heading", { name: "Your ADC" }).waitFor({ timeout: 2000 });
+  await page.close();
+});

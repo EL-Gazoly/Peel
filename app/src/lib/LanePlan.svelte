@@ -5,8 +5,9 @@
 </script>
 
 {#if view.plan.length || view.lane.note}
-  <section class="panel info" aria-label="Lane plan">
-    <h2>Lane plan</h2>
+  {const title = $derived(view.role === "jungle" ? "Game plan" : "Lane plan")}
+  <section class="panel info" aria-label={title}>
+    <h2>{title}</h2>
     <!-- The lane note says in one line what the plan says in four: one or the other. -->
     {#if view.lane.note && !view.plan.length}<p>{view.lane.note}</p>{/if}
     <ol>
