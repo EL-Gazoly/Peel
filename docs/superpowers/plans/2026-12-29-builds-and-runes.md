@@ -113,6 +113,9 @@ below are from Data Dragon 16.24.1.
 | Sunfire Aegis | Bami's Cinder | Wave clear | To verify |
 | Blade of The Ruined King | Vampiric Scepter if poked, else Recurve Bow or Pickaxe | Sustain against damage | To verify |
 
+The owner's reference for first buys by gold is in `docs/superpowers/reference/ad-first-back.md`;
+it wins over this table where they differ.
+
 Rules that follow from the table:
 
 - Early, a part with damage, sustain or a working effect beats crit chance.
