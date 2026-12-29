@@ -91,6 +91,7 @@ export type Live = {
   augments: Augment[];
   players: { champion: Champ; enemy: boolean; score: string; note: string }[];
   alerts: { kind: string; text: string }[];
+  whereabouts: { role: string; champion: string; text: string }[];
   strip: { next: string | null; lines: string[] };
   notices: string[];
 };
@@ -128,6 +129,7 @@ export type Snapshot = {
   lookup: Lookup | null;
   helper: Helper | null;
   reviews: Review[];
+  goal: Goal | null;
 };
 
 export type Matchup = { champion: Champ; win_rate: number; games: number };
@@ -167,6 +169,8 @@ export type Helper = {
   down_games: number;
 };
 
+export type Goal = { habit: string; text: string; why: string };
+
 export type Review = {
   role: string;
   champion_id: number;
@@ -180,4 +184,5 @@ export type Review = {
   creeps: number;
   followed: string[];
   improve: string;
+  costs: string[];
 };

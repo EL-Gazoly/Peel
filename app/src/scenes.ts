@@ -185,6 +185,7 @@ const base: Snapshot = {
   lookup: null,
   helper: null,
   reviews: [],
+  goal: null,
 };
 
 const item = (id: number, name: string) => ({ id, name, image: `item/${id}` });
@@ -235,10 +236,15 @@ const live: Live = {
     { champion: missFortune, enemy: true, score: "7/1/3", note: "Do not trade with them alone." },
     { champion: kaisa, enemy: false, score: "5/0/2", note: "You are ahead: press it, but do not die." },
   ],
+  whereabouts: [
+    { role: "Jungle", champion: "Amumu", text: "probably bot side, seen 14:20" },
+    { role: "Mid", champion: "Syndra", text: "unknown" },
+    { role: "Support", champion: "Lux", text: "dead, back 14:40" },
+  ],
   alerts: [
     { kind: "objective", text: "Dragon at 15:00: push your wave, then move" },
     { kind: "recall", text: "Recall when the wave allows: gold for Runaan's Hurricane" },
-    { kind: "macro", text: "Move mid: a short lane is safer for you" },
+    { kind: "macro", text: "Their bot is down: push, take plates, recall" },
   ],
   strip: { next: null, lines: [] },
   notices: [],
@@ -307,6 +313,7 @@ const review = (started: number, champion: string, won: boolean | null): Review 
   creeps: 214,
   followed: ["Pick: Peel's suggestion.", "Runes: Peel's page was applied.", "Items: 3 of the first 4 on the list bought."],
   improve: "Die less: 9 deaths in 31 minutes. Stay further back until their engage is used.",
+  costs: ["3 deaths to their jungler before 14:00.", "2 deaths in the minute before they took an objective."],
 });
 
 // Longest names and texts, as OP.GG words them.
@@ -539,7 +546,7 @@ export function scene(name: string | null): Snapshot {
         lookup: { ...lookup, champion: lux, position: "mid", enemy_adc: 238, enemy_support: null, matchup: against(zed, 53, 12480), notes: [] },
       };
     case "select":
-      return base;
+      return { ...base, goal: { habit: "objective", text: "Stay alive when an objective is coming.", why: "You died just before they took an objective in 4 of your last 6 games." } };
     case "problems":
       // Everything that can go wrong at once.
       return {
@@ -599,6 +606,7 @@ export function scene(name: string | null): Snapshot {
         ...base,
         view: idle("waiting", "Waiting for champion select."),
         helper,
+        goal: { habit: "objective", text: "Stay alive when an objective is coming.", why: "You died just before they took an objective in 4 of your last 6 games." },
         reviews: [review(1798000000, "Miss Fortune", true), review(1797900000, "Jinx", false), review(1797800000, "Kai'Sa", null)],
       };
     case "twins":

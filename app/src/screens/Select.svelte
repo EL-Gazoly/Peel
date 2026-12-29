@@ -22,6 +22,9 @@
   <div class="answer">
     <Pick {view} />
     {#if !abyss}<Support {view} />{/if}
+    {#if !abyss && snapshot.goal}
+      <p class="panel"><strong>Your goal:</strong> {snapshot.goal.text} <span class="caption">{snapshot.goal.why}</span></p>
+    {/if}
     <Runes {snapshot} />
     {#if view.build}<Build build={view.build} spells={view.spells} {abyss} />{/if}
     {#if view.watch_out.length}<WatchOut list={view.watch_out.slice(0, 2)} patch={view.patch} compact />{/if}

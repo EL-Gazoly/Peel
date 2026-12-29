@@ -231,6 +231,10 @@ impl Session {
         }
     }
 
+    pub fn set_goal(&mut self, habit: Option<String>) {
+        self.watcher.goal = habit;
+    }
+
     pub fn set_switches(&mut self, switches: Switches, has_ai: bool) {
         self.switches = switches;
         self.has_ai = has_ai;

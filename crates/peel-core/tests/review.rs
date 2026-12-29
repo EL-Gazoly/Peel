@@ -147,3 +147,60 @@ fn keeps_a_limited_number_on_disk_and_sets_a_damaged_file_aside() {
     assert!(book.reviews.is_empty() && notice.is_some());
     assert!(path.with_extension("json.broken").exists());
 }
+
+#[test]
+fn records_what_cost_the_game_from_its_events() {
+    let mut g = played(1500.0, 1, 3, 2, 200);
+    champion_kill(&mut g, 300.0, "Enemy 1", "Ally 3", &[]);
+    champion_kill(&mut g, 500.0, "Enemy 3", "Ally 3", &["Enemy 1"]);
+    champion_kill(&mut g, 970.0, "Enemy 3", "Ally 3", &[]);
+    event(&mut g, "DragonKill", 1000.0, "Enemy 1", "Fire");
+    let review = of(&g, NOTHING).unwrap();
+    assert_eq!(
+        review.habits,
+        Some(vec!["ganked".into(), "objective".into()])
+    );
+    assert_eq!(
+        review.costs,
+        [
+            "2 deaths to their jungler before 14:00.",
+            "1 death in the minute before they took an objective."
+        ]
+    );
+}
+
+#[test]
+fn a_mistake_that_repeats_becomes_the_goal() {
+    let mut book = Book::default();
+    let mut add = |n: u64, habits: &[&str]| {
+        let mut r = of(&played(1500.0, 1, 1, 1, 200), NOTHING).unwrap();
+        r.started = n * 10_000;
+        r.habits = Some(habits.iter().map(|h| (*h).to_owned()).collect());
+        book.add(r);
+        book.goal("adc")
+    };
+    assert!(add(1, &["ganked"]).is_none(), "one game is not a pattern");
+    assert!(add(2, &["ganked"]).is_none(), "nor are two");
+    let goal = add(3, &[]).unwrap();
+    assert_eq!(goal.habit, "ganked");
+    assert_eq!(
+        goal.why,
+        "Their jungler caught you early in 2 of your last 3 games."
+    );
+    assert!(book.goal("mid").is_none());
+}
+
+#[test]
+fn reviews_saved_before_the_coach_still_load() {
+    let dir = temp_dir("old-reviews");
+    let path = dir.join("reviews.json");
+    std::fs::write(
+        &path,
+        r#"{"reviews":[{"role":"adc","champion_id":222,"champion":"Jinx","started":1,"minutes":20,
+        "won":null,"kills":1,"deaths":2,"assists":3,"creeps":100,"followed":[],"improve":"x"}]}"#,
+    )
+    .unwrap();
+    let (book, notice) = Book::load(&path);
+    assert_eq!((book.reviews.len(), notice), (1, None));
+    assert_eq!(book.reviews[0].habits, None);
+}

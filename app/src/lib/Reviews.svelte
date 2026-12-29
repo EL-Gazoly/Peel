@@ -1,13 +1,21 @@
 <script lang="ts">
-  import type { Review } from "../types";
+  import type { Goal, Review } from "../types";
 
-  let { reviews }: { reviews: Review[] } = $props();
+  let { reviews, goal }: { reviews: Review[]; goal: Goal | null } = $props();
   const last = $derived(reviews[0]);
   const result = (review: Review) => (review.won === null ? "Result not seen" : review.won ? "Won" : "Lost");
   const score = (review: Review) => `${review.kills}/${review.deaths}/${review.assists}`;
   const day = (review: Review) =>
     new Date(review.started * 1000).toLocaleDateString(undefined, { day: "numeric", month: "short" });
 </script>
+
+{#if goal}
+  <section class="panel stack" aria-label="Next game">
+    <h2>Next game</h2>
+    <p class="improve">{goal.text}</p>
+    <p class="caption">{goal.why}</p>
+  </section>
+{/if}
 
 <section class="panel stack" aria-label="Last game">
   <h2>Last game</h2>
@@ -16,6 +24,11 @@
   {#if last.followed.length}
     <ul class="tight">
       {#each last.followed as line (line)}<li>{line}</li>{/each}
+    </ul>
+  {/if}
+  {#if last.costs?.length}
+    <ul class="tight">
+      {#each last.costs as line (line)}<li>{line}</li>{/each}
     </ul>
   {/if}
   <p class="improve">{last.improve}</p>

@@ -40,7 +40,25 @@ pub struct Review {
     pub creeps: u32,
     pub followed: Vec<String>,
     pub improve: String,
+    /// What cost this game, in words.
+    #[serde(default)]
+    pub costs: Vec<String>,
+    /// The same as codes, to find what repeats. `None` in older reviews.
+    #[serde(default)]
+    pub habits: Option<Vec<String>>,
 }
+
+/// One thing to work on, from what repeats across games.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Goal {
+    pub habit: String,
+    pub text: String,
+    pub why: String,
+}
+
+/// Games the goal looks back over, and how many it needs.
+const LOOKED_AT: usize = 10;
+const ENOUGH: usize = 3;
 
 impl Review {
     /// `now` is the Unix time of this look at the game.
@@ -91,6 +109,7 @@ impl Review {
                 "Items: {bought} of the first {listed} on the list bought."
             ));
         }
+        let (habits, costs) = cost(game);
         Some(Review {
             role: role.to_owned(),
             champion_id,
@@ -104,28 +123,96 @@ impl Review {
             creeps: me.creeps,
             followed: lines,
             improve: improve(game, team_kills, followed.items),
+            costs,
+            habits: Some(habits),
         })
     }
 }
 
-/// The one thing, most important first.
-fn improve(game: &Game, team_kills: u32, items: Option<(u32, u32)>) -> String {
+fn many_deaths(game: &Game) -> bool {
+    let deaths = game.mine().deaths;
+    deaths >= 5 && f64::from(deaths) * 600.0 / game.time >= 2.5
+}
+
+fn little_farm(game: &Game) -> Option<f64> {
     let me = game.mine();
     let minutes = game.time / 60.0;
-    if me.deaths >= 5 && f64::from(me.deaths) * 10.0 / minutes >= 2.5 {
-        return format!(
-            "Die less: {} deaths in {} minutes. Stay further back until their engage is used.",
-            me.deaths, minutes as u32
-        );
-    }
-    let farm = f64::from(me.creeps) / minutes;
     // A support does not farm, and a jungler's camps count for less than waves.
     let enough = match me.position.as_deref() {
         Some("utility") => 0.0,
         Some("jungle") => 5.0,
         _ => 6.0,
     };
-    if minutes >= 10.0 && farm < enough {
+    (minutes >= 10.0 && f64::from(me.creeps) / minutes < enough).then_some(enough)
+}
+
+/// What cost this game, from the events alone.
+fn cost(game: &Game) -> (Vec<String>, Vec<String>) {
+    let me = game.mine();
+    let mine = |name: &str| game.by_name(name).is_some_and(|p| p.names == me.names);
+    let jungler = |name: &str| {
+        game.by_name(name).is_some_and(|p| {
+            p.team != me.team && (p.smite || p.position.as_deref() == Some("jungle"))
+        })
+    };
+    let deaths: Vec<_> = game
+        .events
+        .iter()
+        .filter(|e| e.name == "ChampionKill" && mine(&e.victim))
+        .collect();
+    let ganked = deaths
+        .iter()
+        .filter(|d| {
+            d.time < 840.0
+                && std::iter::once(&d.killer)
+                    .chain(&d.assisters)
+                    .any(|n| jungler(n))
+        })
+        .count();
+    let theirs = |at: f64| {
+        game.events.iter().any(|e| {
+            matches!(
+                e.name.as_str(),
+                "DragonKill" | "HordeKill" | "HeraldKill" | "BaronKill"
+            ) && (0.0..=60.0).contains(&(e.time - at))
+                && game.by_name(&e.killer).is_some_and(|p| p.team != me.team)
+        })
+    };
+    let before = deaths.iter().filter(|d| theirs(d.time)).count();
+    let plural = |n: usize| if n == 1 { "death" } else { "deaths" };
+    let (mut habits, mut costs) = (Vec::new(), Vec::new());
+    if ganked >= 2 {
+        habits.push("ganked".to_owned());
+        costs.push(format!("{ganked} deaths to their jungler before 14:00."));
+    }
+    if before >= 1 {
+        habits.push("objective".to_owned());
+        costs.push(format!(
+            "{before} {} in the minute before they took an objective.",
+            plural(before)
+        ));
+    }
+    if many_deaths(game) {
+        habits.push("deaths".to_owned());
+    }
+    if little_farm(game).is_some() {
+        habits.push("farm".to_owned());
+    }
+    (habits, costs)
+}
+
+/// The one thing, most important first.
+fn improve(game: &Game, team_kills: u32, items: Option<(u32, u32)>) -> String {
+    let me = game.mine();
+    let minutes = game.time / 60.0;
+    if many_deaths(game) {
+        return format!(
+            "Die less: {} deaths in {} minutes. Stay further back until their engage is used.",
+            me.deaths, minutes as u32
+        );
+    }
+    if let Some(enough) = little_farm(game) {
+        let farm = f64::from(me.creeps) / minutes;
         return format!(
             "Farm more: {farm:.1} minions a minute. Aim for {:.0}.",
             enough + 1.0
@@ -151,6 +238,59 @@ pub struct Book {
 }
 
 impl Book {
+    /// What repeats most in the recent games of one role: in at least half of them.
+    pub fn goal(&self, role: &str) -> Option<Goal> {
+        let recent: Vec<&Vec<String>> = self
+            .reviews
+            .iter()
+            .filter(|r| r.role == role)
+            .filter_map(|r| r.habits.as_ref())
+            .take(LOOKED_AT)
+            .collect();
+        let of = recent.len();
+        if of < ENOUGH {
+            return None;
+        }
+        // Ties go to the first: the order is how much a mistake costs.
+        let (habit, text, what, n) = [
+            (
+                "objective",
+                "Stay alive when an objective is coming.",
+                "You died just before they took an objective",
+            ),
+            (
+                "ganked",
+                "Ward against their jungler before you push.",
+                "Their jungler caught you early",
+            ),
+            (
+                "deaths",
+                "Stay further back until their engage is used.",
+                "You died too often",
+            ),
+            (
+                "farm",
+                "Keep farming after lane: catch the side waves.",
+                "Your farm fell behind",
+            ),
+        ]
+        .into_iter()
+        .map(|(habit, text, what)| {
+            let n = recent
+                .iter()
+                .filter(|h| h.iter().any(|x| x == habit))
+                .count();
+            (habit, text, what, n)
+        })
+        .rev()
+        .max_by_key(|g| g.3)?;
+        (n >= 2 && n * 2 >= of).then(|| Goal {
+            habit: habit.to_owned(),
+            text: text.to_owned(),
+            why: format!("{what} in {n} of your last {of} games."),
+        })
+    }
+
     /// A game seen twice (a reconnect, a restart) replaces itself.
     pub fn add(&mut self, review: Review) {
         self.reviews.retain(|r| {

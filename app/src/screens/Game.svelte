@@ -39,6 +39,17 @@
         </ul>
       </section>
     {/if}
+    {#if live.whereabouts?.length}
+      <section class="panel stack" aria-label="Where they might be">
+        <h2>Where they might be</h2>
+        <ul class="tight">
+          {#each live.whereabouts as at (at.role)}
+            <li><strong>{at.role}, {at.champion}:</strong> {at.text}</li>
+          {/each}
+        </ul>
+        <p class="caption">From kills, objectives and deaths. Peel cannot see the map.</p>
+      </section>
+    {/if}
     <div class="columns">
       {#if live.items}<Items items={live.items} patch={live.patch} abyss={live.abyss} />{/if}
       <div class="stack">

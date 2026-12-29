@@ -73,6 +73,8 @@ pub struct Fed {
 pub struct Watcher {
     /// The player's position.
     pub role: &'static Role,
+    /// The habit the coach asks for, from earlier games.
+    pub goal: Option<String>,
     time: f64,
     seen: bool,
     last_dead: Option<f64>,
@@ -180,6 +182,7 @@ impl Watcher {
         if game.time + 5.0 < self.time {
             *self = Watcher {
                 role: self.role,
+                goal: self.goal.take(),
                 ..Watcher::default()
             };
         }
@@ -426,6 +429,9 @@ impl Watcher {
             };
             say("recall", format!("{start}: {why}"));
         }
+        if let Some(text) = self.goal_reminder(game) {
+            say("goal", text);
+        }
         if switches.fed {
             let mut news = None;
             for player in self.fed(game, book, traits) {
@@ -470,6 +476,30 @@ impl Watcher {
             }
         }
         alerts
+    }
+
+    /// The coach's goal, at the moment it can still be met.
+    fn goal_reminder(&self, game: &Game) -> Option<String> {
+        let me = game.mine();
+        let text = match self.goal.as_deref()? {
+            "objective" => {
+                let o = next_objective(game)?;
+                let soon = !me.dead && (0.0..=EARLY).contains(&(o.at - game.time));
+                return soon
+                    .then(|| format!("Your goal: stay alive for {} at {}", o.name, clock(o.at)));
+            }
+            "ganked" if (150.0..210.0).contains(&game.time) => {
+                "Your goal: ward for their jungler now".into()
+            }
+            "farm" if (MID_GAME..MID_GAME + NEWS).contains(&game.time) => {
+                "Your goal: keep farming, take the side waves".into()
+            }
+            "deaths" if me.dead && me.deaths >= 3 => {
+                format!("Your goal: die less. That is {} deaths", me.deaths)
+            }
+            _ => return None,
+        };
+        Some(text)
     }
 
     /// What to do with the map, after what just happened.

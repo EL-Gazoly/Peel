@@ -27,7 +27,7 @@ use crate::{
     lookup::{self, Lookup, LookupView},
     mode::Mode,
     opgg::Opgg,
-    review::{Book, Followed, Review},
+    review::{Book, Followed, Goal, Review},
     role::Role,
     settings::Settings,
     stats::{Data, Query, Row},
@@ -131,6 +131,8 @@ pub struct Snapshot {
     pub helper: Option<HelperView>,
     /// Newest first.
     pub reviews: Vec<Review>,
+    /// What to work on, for the role being played.
+    pub goal: Option<Goal>,
     /// Where the images are.
     #[serde(skip)]
     pub assets: Option<Cache>,
@@ -411,6 +413,8 @@ impl Runner {
         };
         self.in_game = true;
         if let Some(session) = &mut self.session {
+            let goal = self.book.goal(session.role().name);
+            session.set_goal(goal.map(|g| g.habit));
             session.on_feed(Some(game));
             let effects = session.advance();
             self.perform_live(effects);
@@ -968,6 +972,13 @@ impl Runner {
             client_found: self.league.is_some(),
             lookup: self.lookup.as_ref().and_then(Lookup::view),
             helper: self.helper_view(),
+            goal: self.book.goal(
+                self.session
+                    .as_ref()
+                    .map(|s| s.role().name)
+                    .or_else(|| self.book.reviews.first().map(|r| r.role.as_str()))
+                    .unwrap_or_default(),
+            ),
             reviews: self
                 .book
                 .reviews

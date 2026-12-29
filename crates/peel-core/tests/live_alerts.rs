@@ -383,3 +383,27 @@ fn a_new_finished_item_between_you_and_your_opponent_is_news_once() {
     give(&mut old, ME, &[3031]);
     assert!(of(&once(&old, None), "spike").is_none());
 }
+
+#[test]
+fn your_goal_is_said_only_when_it_matters() {
+    let goal = |habit: &str, g: &Value| {
+        let mut watcher = Watcher::default();
+        watcher.goal = Some(habit.into());
+        of(&watch(&mut watcher, g, None, ALL), "goal")
+    };
+    assert_eq!(
+        goal("objective", &game(270.0)).unwrap(),
+        "Your goal: stay alive for Dragon at 5:00"
+    );
+    assert!(goal("objective", &game(100.0)).is_none());
+    assert!(goal("ganked", &game(180.0)).is_some());
+    assert!(goal("ganked", &game(600.0)).is_none());
+    let mut g = game(600.0);
+    score(&mut g, ME, 0, 3, 0);
+    assert!(goal("deaths", &g).is_none(), "only while you wait");
+    kill(&mut g, ME, 10.0);
+    assert_eq!(
+        goal("deaths", &g).unwrap(),
+        "Your goal: die less. That is 3 deaths"
+    );
+}

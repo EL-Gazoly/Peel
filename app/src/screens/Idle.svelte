@@ -23,7 +23,7 @@
     {/if}
   </section>
   {#if snapshot.helper}<Helper helper={snapshot.helper} />{/if}
-  {#if snapshot.reviews.length}<Reviews reviews={snapshot.reviews} />{/if}
+  {#if snapshot.reviews.length}<Reviews reviews={snapshot.reviews} goal={snapshot.goal} />{/if}
 </div>
 
 <style>
