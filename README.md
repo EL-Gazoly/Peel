@@ -116,6 +116,11 @@ a game for the items still to buy when an enemy gets ahead (if the items switch 
 their numbers. These are paid requests; their cost has not been measured. You can
 choose Sonnet (better judgement) or Haiku (much cheaper per token).
 
+Some champions can also be built as ability power (Kog'Maw). For them Claude is shown both rune pages and who
+on your team deals what damage, and your items and skill order follow the page it chooses. The ability power
+numbers come from mid lane games, and the screen says so. You can switch pages yourself. Without a key you get
+your lane's build.
+
 No statistics service needs a key: OP.GG, U.GG, Skill Capped and Data Dragon are free to read.
 
 ## Settings
