@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onWindows } from "../bridge";
   import Helper from "../lib/Helper.svelte";
   import Reviews from "../lib/Reviews.svelte";
   import { appear } from "../motion";
@@ -17,6 +18,7 @@
       <p><button class="primary wide" onclick={openSettings}>Choose your champions</button></p>
     {:else if view.status === "waiting"}
       <p>Picks, runes and advice appear here on their own.</p>
+      {#if onWindows}<p>If League is open and this stays, set its location in Settings.</p>{/if}
     {/if}
     {#if !snapshot.has_key}
       <p>Without an Anthropic key, advice comes from statistics and fixed rules. You can add one in Settings.</p>

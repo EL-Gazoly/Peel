@@ -15,6 +15,7 @@ tauri = { version = "2", features = ["macos-private-api", "tray-icon"] }
 peel-core = { path = "../../crates/peel-core" }
 tokio = { version = "1.55.1", features = ["sync"] }
 tauri-plugin-autostart = "2"
+tauri-plugin-dialog = "2"
 tauri-plugin-single-instance = "2"
 tauri-plugin-window-state = "2"
 

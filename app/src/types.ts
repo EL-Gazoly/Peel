@@ -137,6 +137,7 @@ export type Settings = {
   live: Switches;
   strip_at: [number, number] | null;
   open_with_league: boolean;
+  league_folder: string;
   declined: [number, number][];
 };
 

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { send } from "../bridge";
+  import { onWindows, pickLeague, send } from "../bridge";
   import { ROLES } from "../names.js";
   import type { Settings, Snapshot } from "../types";
   import ChampionList from "./ChampionList.svelte";
@@ -16,6 +16,7 @@
   const duo = $derived(role === "support" ? "ADC" : role === "adc" ? "support" : null);
   let failure = $state("");
   let key = $state("");
+  let notLeague = $state("");
 
   async function run(command: string, args?: Record<string, unknown>) {
     failure = await send(command, args);
@@ -30,6 +31,12 @@
   function saveGroup(index: number, ids: number[]) {
     const next = groups.map((g, i) => (i === index ? ids : g.filter((id) => !ids.includes(id))));
     save({ role_groups: { ...settings.role_groups, [role]: next } });
+  }
+
+  async function findLeague() {
+    const picked = await pickLeague();
+    notLeague = picked.failure;
+    if (picked.folder) await save({ league_folder: picked.folder });
   }
 
   async function saveKey() {
@@ -148,6 +155,19 @@
     </p>
   </section>
 
+  {#if onWindows}
+    <section class="panel stack" aria-label="League location">
+      <h2>League location</h2>
+      <p class="folder">{settings.league_folder || "Found automatically."}</p>
+      <div class="row">
+        <button class="wide" onclick={findLeague}>Find LeagueClient.exe</button>
+        {#if settings.league_folder}<button class="wide" onclick={() => save({ league_folder: "" })}>Find automatically</button>{/if}
+      </div>
+      {#if notLeague}<p class="warning" role="alert">{notLeague}</p>{/if}
+      <p class="caption">Only needed if Peel stays on “Waiting” while League is open.</p>
+    </section>
+  {/if}
+
   <section class="panel stack" aria-label="Screen">
     <h2>Screen</h2>
     <label class="tight">
@@ -198,6 +218,9 @@
   .flash,
   .keys {
     width: 120px;
+  }
+  .folder {
+    overflow-wrap: anywhere;
   }
   label.tight {
     align-items: flex-start;

@@ -5,11 +5,12 @@ mod window;
 
 use images::Images;
 use peel_core::{
-    ddragon, helper::Choice, lane::Correction, lcu, lockfile::default_lockfile_path, lookup, opgg,
+    ddragon, helper::Choice, lane::Correction, lcu, lockfile::league_folder_of, lookup, opgg,
     presence, runner, settings::Settings,
 };
 use runner::{Command, Config, LeagueSource, Snapshot};
-use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WindowEvent};
+use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WebviewWindow, WindowEvent};
+use tauri_plugin_dialog::DialogExt;
 use tokio::sync::{mpsc, watch};
 
 struct Engine {
@@ -34,6 +35,27 @@ fn get_snapshot(engine: State<'_, Engine>) -> Snapshot {
 #[tauri::command]
 async fn save_settings(engine: State<'_, Engine>, settings: Settings) -> Result<(), String> {
     engine.send(Command::SaveSettings(Box::new(settings))).await
+}
+
+/// Asks the player where League is. `None` if they closed the box.
+// Async, so that waiting for the box does not stop the window.
+#[tauri::command]
+async fn pick_league(window: WebviewWindow) -> Result<Option<String>, String> {
+    let Some(file) = window
+        .dialog()
+        .file()
+        .set_parent(&window)
+        .set_title("Find LeagueClient.exe")
+        .add_filter("League client", &["exe"])
+        .blocking_pick_file()
+    else {
+        return Ok(None);
+    };
+    let file = file.into_path().map_err(|e| e.to_string())?;
+    let folder = league_folder_of(&file).ok_or(
+        "That is not League. Pick LeagueClient.exe in the League of Legends folder, not the Riot Client.",
+    )?;
+    Ok(Some(folder))
 }
 
 #[tauri::command]
@@ -149,7 +171,7 @@ fn start(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
         sites: peel_core::sites::public(),
         ddragon_url: ddragon::URL.into(),
         anthropic_url: None,
-        league: LeagueSource::Lockfile(default_lockfile_path()),
+        league: LeagueSource::Installed,
         live_url: lcu::LIVE_URL.into(),
     };
     let (commands, inbox) = mpsc::channel(16);
@@ -211,6 +233,7 @@ pub fn run() {
             let _ = window::show(app, true);
         }))
         .plugin(window::login_plugin())
+        .plugin(tauri_plugin_dialog::init())
         // The window opens where it was left; the strip keeps its own place.
         .plugin(
             tauri_plugin_window_state::Builder::new()
@@ -237,6 +260,7 @@ pub fn run() {
             get_snapshot,
             images::skin_hues,
             save_settings,
+            pick_league,
             set_key,
             delete_key,
             apply_now,

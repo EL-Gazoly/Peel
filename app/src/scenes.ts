@@ -32,6 +32,7 @@ const settings: Settings = {
   ai_model: "claude-sonnet-5-6",
   overwrite_page: null,
   open_with_league: true,
+  league_folder: "",
   declined: [],
   live: { strip: false, items: false, plan: false, watch_out: false, fed: false, recall: false, timers: false, jungle: false, review: false },
   strip_at: null,

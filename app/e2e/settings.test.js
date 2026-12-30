@@ -28,8 +28,8 @@ const champions = [
   [222, "Jinx"],
 ].map(([id, name]) => ({ id, name, image: `champion/${id}` }));
 
-async function open() {
-  const page = await browser.newPage({ viewport: { width: 960, height: 700 } });
+async function open(options = {}) {
+  const page = await browser.newPage({ viewport: { width: 960, height: 700 }, ...options });
   await page.addInitScript((first) => {
     let snapshot = first;
     const callbacks = [];
@@ -39,6 +39,11 @@ async function open() {
       invoke: async (command, args) => {
         if (command === "plugin:event|listen") window.__emit = (s) => callbacks[args.handler]({ payload: s });
         if (command === "get_snapshot") return snapshot;
+        if (command === "pick_league") {
+          const next = window.__picks.shift();
+          if (next instanceof Object) throw next.failure;
+          return next;
+        }
         if (command === "save_settings") {
           snapshot = { ...snapshot, settings: JSON.parse(JSON.stringify(args.settings)) };
           window.__saved = snapshot.settings;
@@ -151,5 +156,26 @@ test("two switches ticked before the first save comes back are both kept", async
   });
   const live = await page.evaluate(() => window.__saved.live);
   assert.deepEqual([live.items, live.fed], [true, true]);
+  await page.close();
+});
+
+test("the player can say where League is, on Windows", async () => {
+  const page = await open({ userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64)" });
+  const panel = page.getByRole("region", { name: "League location" });
+  const find = panel.getByRole("button", { name: "Find LeagueClient.exe" });
+  const folder = "D:\\Games\\League of Legends";
+  await page.evaluate((f) => (window.__picks = [{ failure: "That is not League." }, f, null]), folder);
+  await find.click();
+  await panel.getByRole("alert").waitFor();
+  assert.equal(await page.evaluate(() => window.__saved), undefined);
+  await find.click();
+  await panel.getByText(folder).waitFor();
+  assert.equal(await panel.getByRole("alert").count(), 0);
+  // Closing the box changes nothing.
+  await find.click();
+  assert.equal(await page.evaluate(() => window.__saved.league_folder), folder);
+  await panel.getByRole("button", { name: "Find automatically" }).click();
+  await panel.getByText("Found automatically.").waitFor();
+  assert.equal(await page.evaluate(() => window.__saved.league_folder), "");
   await page.close();
 });
