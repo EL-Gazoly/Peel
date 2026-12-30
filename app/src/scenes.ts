@@ -667,6 +667,9 @@ export function scene(name: string | null): Snapshot {
           live: { ...live, players: [live.players[0], live.players[0]], watch_out: [live.watch_out[0], live.watch_out[0]] },
         },
       };
+    case "noitems":
+      // Live help on, item order off.
+      return { ...base, view: { ...idle("in_game", ""), message: null, live: { ...live, items: null, strip: { next: null, lines: [] } } } };
     case "off":
       return { ...base, view: { ...idle("in_game", ""), message: null } };
     case "first":

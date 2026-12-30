@@ -167,6 +167,15 @@ test("strip", async () => {
   }
 });
 
+test("a game with item order off says so instead of leaving the build out", async () => {
+  const page = await browser.newPage();
+  await page.goto(base + "?scene=noitems");
+  await page.getByRole("region", { name: "Items" }).getByText("Item order is off").waitFor({ timeout: 2000 });
+  await page.getByRole("button", { name: "Choose live help" }).click();
+  await page.getByRole("region", { name: "Live help" }).waitFor({ timeout: 2000 });
+  await page.close();
+});
+
 test("a strip with nothing to say draws nothing", async () => {
   const page = await browser.newPage({ viewport: { width: 520, height: 88 } });
   await page.goto(base + "?scene=game#strip");

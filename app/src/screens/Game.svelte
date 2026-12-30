@@ -51,7 +51,16 @@
       </section>
     {/if}
     <div class="columns">
-      {#if live.items}<Items items={live.items} patch={live.patch} abyss={live.abyss} />{/if}
+      {#if live.items}
+        <Items items={live.items} patch={live.patch} abyss={live.abyss} />
+      {:else if live.champion && !snapshot.settings.live.items}
+        <!-- Champion select shows a build whatever the switch says, so its absence here needs saying. -->
+        <section class="panel stack" aria-label="Items">
+          <h2>Items</h2>
+          <p>Item order is off in live help, so there is no build here or on the strip.</p>
+          <p><button class="wide" onclick={openSettings}>Choose live help</button></p>
+        </section>
+      {/if}
       <div class="stack">
         {#if live.watch_out.length}<WatchOut list={live.watch_out} patch={live.patch} />{/if}
         {#if live.players.length}<Players players={live.players} />{/if}
