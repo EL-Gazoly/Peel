@@ -158,7 +158,7 @@
   {#if onWindows}
     <section class="panel stack" aria-label="League location">
       <h2>League location</h2>
-      <p class="folder">{settings.league_folder || "Found automatically."}</p>
+      <p class="folder">{settings.league_folder || "Peel looks for it automatically."}</p>
       <div class="row">
         <button class="wide" onclick={findLeague}>Find LeagueClient.exe</button>
         {#if settings.league_folder}<button class="wide" onclick={() => save({ league_folder: "" })}>Find automatically</button>{/if}

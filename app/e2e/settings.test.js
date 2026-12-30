@@ -175,7 +175,7 @@ test("the player can say where League is, on Windows", async () => {
   await find.click();
   assert.equal(await page.evaluate(() => window.__saved.league_folder), folder);
   await panel.getByRole("button", { name: "Find automatically" }).click();
-  await panel.getByText("Found automatically.").waitFor();
+  await panel.getByText("Peel looks for it automatically.").waitFor();
   assert.equal(await page.evaluate(() => window.__saved.league_folder), "");
   await page.close();
 });
