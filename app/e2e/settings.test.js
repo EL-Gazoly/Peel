@@ -141,3 +141,15 @@ test("another role's champions are saved under that role", async () => {
   await page.getByRole("heading", { name: "Your ADC" }).waitFor({ timeout: 2000 });
   await page.close();
 });
+
+test("two switches ticked before the first save comes back are both kept", async () => {
+  const page = await open();
+  // In one task, so no snapshot can arrive between the two.
+  await page.evaluate(() => {
+    for (const name of ["Item order and power spikes", "Who is fed"])
+      [...document.querySelectorAll("label")].find((l) => l.textContent.trim() === name).click();
+  });
+  const live = await page.evaluate(() => window.__saved.live);
+  assert.deepEqual([live.items, live.fed], [true, true]);
+  await page.close();
+});

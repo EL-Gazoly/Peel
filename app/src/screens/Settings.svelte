@@ -6,7 +6,8 @@
   import LiveSettings from "./LiveSettings.svelte";
 
   let { snapshot }: { snapshot: Snapshot } = $props();
-  const settings = $derived(snapshot.settings);
+  // Assigned on save, so that a second change made before the next snapshot keeps the first.
+  let settings = $derived(snapshot.settings);
   // The role whose champions are on screen: the usual one until another is chosen.
   let chosen = $state("");
   const role = $derived(chosen || settings.role);
@@ -20,7 +21,11 @@
     failure = await send(command, args);
   }
 
-  const save = (change: Partial<Settings>) => run("save_settings", { settings: { ...settings, ...change } });
+  async function save(change: Partial<Settings>) {
+    settings = { ...settings, ...change };
+    await run("save_settings", { settings });
+    if (failure) settings = snapshot.settings;
+  }
 
   function saveGroup(index: number, ids: number[]) {
     const next = groups.map((g, i) => (i === index ? ids : g.filter((id) => !ids.includes(id))));
