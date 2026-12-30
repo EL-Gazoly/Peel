@@ -689,27 +689,34 @@ impl Engine {
         if ap * 2 <= core.len() {
             return None;
         }
-        self.facts
+        let page = self
+            .facts
             .pages(&Query::Build {
                 champion: name,
                 position: ALT_POSITION.into(),
             })?
             .first()
-            .cloned()
+            .filter(|p| p.games >= stats::ENOUGH_GAMES)?;
+        // The spells are the lane's: mid's are for mid.
+        let lane = self.base_page(champion)?.0;
+        Some(BuildPage {
+            spells: lane.spells,
+            ..page.clone()
+        })
     }
 
-    /// Whether the page on screen is the ability power one.
-    // shortcut: told apart by the runes alone, so a lane page with the very same runes
-    // counts as the usual build; keep the chosen label if that ever happens.
+    /// Whether the page on screen is the one offered as the ability power build.
     fn is_alt(&self, champion: u32) -> bool {
         if self.runes.champion != Some(champion) {
             return false;
         }
-        let (Some(alt), Some((shown, ..))) = (self.alt_page(champion), self.shown_page()) else {
+        let Some((shown, ..)) = self.shown_page() else {
             return false;
         };
-        let (wide, matchup) = self.pages_for(champion);
-        shown.same(&alt.page) && !wide.iter().chain(&matchup).any(|p| p.page.same(&shown))
+        // The lane's list may hold the same runes further down: what counts is what was offered.
+        self.rune_candidates(champion)
+            .iter()
+            .any(|(label, p, _)| label == AS_AP && p.page.same(&shown))
     }
 
     /// The champion, and whether they are being built as ability power.
@@ -1058,11 +1065,28 @@ impl Engine {
                 Query::SiteBuild { .. } | Query::MatchupItems { .. } | Query::TopBuilds { .. }
             )
         });
-        // Whether there is a second build, and so which one the items are for.
+        // Whether there is a second build, and so which one the items are for. Only
+        // my own side decides that, and it is not worth missing the deadline for.
+        let flex = self.flex().is_some();
         let alt_wait = self.has_ai
-            && waiting(|q| {
-                matches!(q, Query::Damage { .. })
-                    || matches!(q, Query::Items { position, .. } if position == ALT_POSITION)
+            && sites_in_time
+            && self.requested.iter().any(|q| {
+                let decides = match q {
+                    Query::Damage { champion } => {
+                        flex || self.my_champion().and_then(|id| self.name(id)).as_ref()
+                            == Some(champion)
+                    }
+                    Query::Items { position, .. } => position == ALT_POSITION,
+                    _ => false,
+                };
+                let mine = self.draft.iter().flat_map(|d| &d.mine);
+                let ours = match q {
+                    Query::Damage { champion } => mine
+                        .filter_map(|p| self.name(p.champion_id?))
+                        .any(|n| &n == champion),
+                    _ => true,
+                };
+                decides && ours && !self.facts.has(q)
             });
         let runes_wait = runes_wait || alt_wait;
         let items_wait = items_wait || alt_wait;
@@ -1902,6 +1926,10 @@ impl Engine {
 
     /// Finished items and keystones in at least a tenth of the best players' games.
     fn top_view(&self, champion: u32) -> Option<TopView> {
+        // Those games are the lane's build.
+        if self.is_alt(champion) {
+            return None;
+        }
         let top = self.facts.top(&self.top_query(champion)?)?;
         if top.games < TOP_GAMES {
             return None;
@@ -2334,6 +2362,7 @@ impl Engine {
                 .collect(),
             games: match &picked {
                 Some(c) => c.games,
+                None if self.is_alt(champion) => self.alt_page(champion)?.games,
                 None if from_ai => data.games,
                 None => base.games,
             },

@@ -478,6 +478,8 @@ impl Session {
         });
         let sites = self
             .name(Some(matchup.me))
+            // Those lists are the lane's build.
+            .filter(|_| self.alt != Some(matchup.me))
             .map(|me| self.facts.sites(me, self.role().stats_position))
             .unwrap_or_default();
         let later = order::options(&self.book, data, &sites, steps, &self.held());

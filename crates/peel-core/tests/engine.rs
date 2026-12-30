@@ -1128,7 +1128,11 @@ fn flex(has_ai: bool, own_damage: &str) -> (Engine, Vec<Effect>, Vec<Query>) {
                 Query::Build { position, .. } if position == "mid" => {
                     Data::Pages(vec![build(8005, [4, 14], 9_000)])
                 }
-                Query::Build { .. } => Data::Pages(vec![build(8008, [4, 21], 40_000)]),
+                // As on OP.GG, the lane's list has the ability power runes further down.
+                Query::Build { .. } => Data::Pages(vec![
+                    build(8008, [4, 21], 40_000),
+                    build(8005, [4, 21], 600),
+                ]),
                 Query::Items { position, .. } => {
                     let core = if position == "mid" {
                         AP_CORE.to_vec()
@@ -1147,6 +1151,13 @@ fn flex(has_ai: bool, own_damage: &str) -> (Engine, Vec<Effect>, Vec<Query>) {
                     Data::Skills(vec![first.into()])
                 }
                 Query::Matchups { .. } => Data::Rows(vec![row("Draven", 5000, 50.0)]),
+                // What the lane's best players hold.
+                Query::TopBuilds { .. } => Data::Top(TopBuilds {
+                    games: 40,
+                    wins: 22,
+                    items: vec![(6672, 30)],
+                    keystones: vec![],
+                }),
                 _ => Data::Missing("not found".into()),
             };
             let more = e.on_data(query, data, false, at(0));
@@ -1205,6 +1216,8 @@ fn claude_choosing_the_ap_page_brings_the_ap_items_and_skills() {
     assert_eq!(view.order[0].id, 6655);
     assert_eq!(view.max_order[0].key, "E");
     assert!(view.notes.iter().any(|n| n.contains("mid lane")));
+    assert!(view.top.is_none());
+    assert_eq!(e.view().runes.unwrap().games, 9_000);
 }
 
 #[test]
@@ -1230,4 +1243,12 @@ fn the_ap_build_is_only_looked_up_for_claude_and_a_champion_who_can_use_it() {
     let (e, _, asked) = flex(true, "AD");
     assert!(!mid(&asked));
     assert_eq!(e.alt_build(), Some((JINX, false)));
+}
+
+#[test]
+fn the_ap_page_keeps_the_lanes_summoner_spells() {
+    let (_, effects, _) = flex(true, "BOTH");
+    let (_, request) = rune_ask(&effects);
+    let ap = request.pages.iter().find(|p| p.page.primary[0] == 8005);
+    assert_eq!(ap.expect("the AP page").spells, [4, 21]);
 }
