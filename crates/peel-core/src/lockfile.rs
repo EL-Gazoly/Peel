@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 /// What is needed to call the League client's local interface.
 pub struct ClientAuth {
@@ -53,6 +53,25 @@ pub fn default_lockfile_path() -> PathBuf {
     }
 }
 
+/// The lockfile in the folder the player chose, or else the one found automatically.
+pub fn lockfile_path(chosen: &str) -> PathBuf {
+    if chosen.is_empty() {
+        default_lockfile_path()
+    } else {
+        Path::new(chosen).join("lockfile")
+    }
+}
+
+/// League's folder, from a program the player picked in it. The lockfile is not
+/// asked for: it exists only while the client runs.
+pub fn league_folder_of(file: &Path) -> Option<String> {
+    let name = file.file_name()?.to_str()?;
+    ["LeagueClient.exe", "LeagueClientUx.exe"]
+        .iter()
+        .any(|program| name.eq_ignore_ascii_case(program))
+        .then(|| file.parent()?.to_str().map(str::to_owned))?
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -85,6 +104,27 @@ mod tests {
         );
         assert_eq!(install_folder(""), None);
         assert_eq!(install_folder("product_install_full_path: \"\"\r\n"), None);
+    }
+
+    #[test]
+    fn a_chosen_folder_beats_the_automatic_one() {
+        assert_eq!(
+            lockfile_path("/games/League"),
+            PathBuf::from("/games/League/lockfile")
+        );
+        assert!(lockfile_path("").ends_with("lockfile"));
+    }
+
+    #[test]
+    fn only_league_programs_name_its_folder() {
+        for name in ["LeagueClient.exe", "leagueclientux.EXE"] {
+            let file = Path::new("/games/League").join(name);
+            assert_eq!(league_folder_of(&file).as_deref(), Some("/games/League"));
+        }
+        assert_eq!(
+            league_folder_of(Path::new("/g/RiotClientServices.exe")),
+            None
+        );
     }
 
     #[test]

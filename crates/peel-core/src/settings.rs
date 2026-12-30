@@ -71,6 +71,8 @@ pub struct Settings {
     pub strip_at: Option<(f64, f64)>,
     /// Wait in the background from login and show at champion select.
     pub open_with_league: bool,
+    /// Where the player said League is. Empty: find it automatically.
+    pub league_folder: String,
     /// Group moves the player said no to, as (up, down).
     pub declined: Vec<(u32, u32)>,
 }
@@ -95,6 +97,7 @@ impl Default for Settings {
             live: Switches::default(),
             strip_at: None,
             open_with_league: true,
+            league_folder: String::new(),
             declined: Vec::new(),
         }
     }

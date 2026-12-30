@@ -23,7 +23,7 @@ use crate::{
     lane::Correction,
     lcu,
     live::{self, abilities, abilities::Ability, feed, Session},
-    lockfile::parse_lockfile,
+    lockfile::{lockfile_path, parse_lockfile},
     lookup::{self, Lookup, LookupView},
     mode::Mode,
     opgg::Opgg,
@@ -37,12 +37,11 @@ use crate::{
 
 #[derive(Debug, Clone)]
 pub enum LeagueSource {
-    Lockfile(PathBuf),
+    /// The League on this machine: where the player said, or else found on each look,
+    /// so that one installed or moved while Peel waits is still seen.
+    Installed,
     /// For tests.
-    Fixed {
-        url: String,
-        password: String,
-    },
+    Fixed { url: String, password: String },
 }
 
 #[derive(Debug, Clone)]
@@ -294,7 +293,8 @@ impl Runner {
     fn connect(&mut self) -> Option<League> {
         match &self.config.league {
             LeagueSource::Fixed { url, password } => Some(League::at(url, password)),
-            LeagueSource::Lockfile(path) => {
+            LeagueSource::Installed => {
+                let path = lockfile_path(&self.settings.league_folder);
                 let text = std::fs::read_to_string(path).ok()?;
                 self.connection.open(&text)
             }
