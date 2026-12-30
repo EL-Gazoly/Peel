@@ -632,3 +632,24 @@ fn a_restart_in_the_middle_of_a_game_does_not_pay_again() {
     session.on_feed(Some(parsed(&g)));
     assert!(asked_items(serve(&mut session)).is_none());
 }
+
+#[test]
+fn a_champion_built_as_ability_power_looks_up_the_mid_lane_items() {
+    let mut session = session(ALL, false);
+    session.on_draft(
+        &draft(JINX, THRESH, &[CAITLYN, LUX]),
+        &Correction::default(),
+        Mode::Rift,
+    );
+    session.set_alt(Some(JINX));
+    let asked = session.advance();
+    let positions: Vec<&str> = asked
+        .iter()
+        .filter_map(|e| match e {
+            Effect::Fetch(Query::Items { position, .. }) => Some(position.as_str()),
+            Effect::Fetch(Query::MatchupItems { .. }) => Some("lane"),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(positions, ["mid"]);
+}

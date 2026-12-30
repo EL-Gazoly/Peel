@@ -22,6 +22,7 @@ use crate::{
     catalog::Catalog,
     draft::{Draft, Player},
     engine::matchups_query,
+    engine::ALT_POSITION,
     lane::{self, Correction},
     mode::{Mode, ARAM_POSITION},
     role::{Role, ADC},
@@ -213,6 +214,7 @@ pub struct Session {
     alerts: Vec<Alert>,
     /// Claude's item order from champion select, and whose it is.
     chosen: Option<(u32, Vec<(u32, String)>)>,
+    alt: Option<u32>,
     /// The kind of game champion select was for.
     drafted_mode: Mode,
     drafted_role: &'static Role,
@@ -251,6 +253,7 @@ impl Session {
             seen_boots: false,
             joined_late: false,
             chosen: None,
+            alt: None,
             drafted_mode: Mode::Rift,
             drafted_role: &ADC,
             usual_role: ADC.name.into(),
@@ -306,6 +309,7 @@ impl Session {
         self.stale = false;
         self.seen_boots = false;
         self.chosen = None;
+        self.alt = None;
     }
 
     /// Remembers champion select, for the loading screen. Nothing is kept of a
@@ -373,6 +377,11 @@ impl Session {
         }
         self.game = Some(game);
         self.refresh();
+    }
+
+    /// The champion being built as ability power this game, if any.
+    pub fn set_alt(&mut self, champion: Option<u32>) {
+        self.alt = champion;
     }
 
     pub fn set_chosen(&mut self, champion: u32, order: Vec<(u32, String)>) {
@@ -677,6 +686,8 @@ impl Session {
     fn items_query(&self, matchup: &Matchup) -> Option<Query> {
         let position = if self.mode().abyss() {
             ARAM_POSITION
+        } else if self.alt == Some(matchup.me) {
+            ALT_POSITION
         } else {
             self.role().stats_position
         };
@@ -689,7 +700,9 @@ impl Session {
     fn first_items_query(&self, matchup: &Matchup) -> Option<Query> {
         let me = self.name(Some(matchup.me))?;
         let opponent = self.name(self.opponent(matchup))?;
-        (!self.mode().abyss() && me != opponent).then(|| Query::MatchupItems {
+        // The lane's first items are not the ability power build's.
+        let lane = !self.mode().abyss() && self.alt != Some(matchup.me);
+        (lane && me != opponent).then(|| Query::MatchupItems {
             champion: me.to_owned(),
             opponent: opponent.to_owned(),
             position: self.role().stats_position.into(),
@@ -936,7 +949,11 @@ impl Session {
             };
         }
         let me = self.traits.get(&english(game.mine()));
-        threats.kit = order::Kit::of(self.role(), me);
+        threats.kit = if self.alt.is_some() {
+            order::Kit::Mage
+        } else {
+            order::Kit::of(self.role(), me)
+        };
         threats
     }
 

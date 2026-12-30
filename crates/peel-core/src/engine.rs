@@ -78,6 +78,10 @@ pub enum Effect {
     },
 }
 
+/// Where OP.GG keeps the ability power build of a champion who also has another.
+pub(crate) const ALT_POSITION: &str = "mid";
+const AS_AP: &str = "Ability power build (mid lane games)";
+
 /// What an AI question was about. A change means a new question.
 #[derive(Debug, Clone, Default, PartialEq)]
 struct Subject {
@@ -85,6 +89,7 @@ struct Subject {
     allies: Vec<u32>,
     enemies: Vec<u32>,
     lane: (Option<u32>, Option<u32>),
+    alt: bool,
 }
 
 #[derive(Debug)]
@@ -391,7 +396,7 @@ impl Engine {
     fn item_stats(&self, champion: u32) -> Option<&ItemBuild> {
         self.facts.items(&Query::Items {
             champion: self.name(champion)?,
-            position: self.position().into(),
+            position: self.build_position(champion).into(),
         })
     }
 
@@ -433,6 +438,10 @@ impl Engine {
         let Some(name) = self.name(champion).filter(|_| !self.mode.abyss()) else {
             return Vec::new();
         };
+        // The lane's lists are not this build's.
+        if self.is_alt(champion) {
+            return order::options(&self.items, data, &[], steps, &[]);
+        }
         let opponent = self.lane().opponent().and_then(|id| self.name(id));
         let first = opponent.and_then(|opponent| {
             let listed = self.facts.choices(&Query::MatchupItems {
@@ -461,6 +470,9 @@ impl Engine {
 
     fn kit(&self) -> order::Kit {
         let champion = self.runes.champion.or_else(|| self.focus());
+        if champion.is_some_and(|c| self.is_alt(c)) {
+            return order::Kit::Mage;
+        }
         let known = champion.and_then(|id| self.traits.get(&self.champion(id)?.name));
         order::Kit::of(self.role(), known)
     }
@@ -471,12 +483,19 @@ impl Engine {
         if !self.has_ai || self.runes.last_lock.is_none() {
             return None;
         }
+        // With two builds on offer, the runes say which one the items are for.
+        let decided = self.rune.answer.is_some() || self.runes.frozen;
+        if self.alt_page(champion).is_some() && !decided {
+            return None;
+        }
         // Neither the order they are listed in nor the lane guess is worth paying again.
         let mut enemies = self.enemies();
         enemies.sort_unstable();
+        let alt = self.is_alt(champion);
         self.build.turn_to(Subject {
             champions: vec![champion],
             enemies,
+            alt,
             ..Subject::default()
         });
         let items = self.allowed_items();
@@ -511,6 +530,9 @@ impl Engine {
             )
         });
         let mut context = self.describe_draft();
+        if alt {
+            context.push_str("\nThis game I am building ability power, with mid lane numbers.");
+        }
         context.push_str(&format!(
             "\nI am playing {}. The usual order with the fixed rules' changes: {}.\n{answers}\
              Candidates, with the games behind each. A win rate only compares within its place.\n{}{top}\
@@ -635,6 +657,72 @@ impl Engine {
             ARAM_POSITION
         } else {
             self.role().stats_position
+        }
+    }
+
+    /// The player's champion, if it deals both kinds of damage and Claude can be
+    /// asked whether to build it as ability power this game.
+    fn flex(&self) -> Option<String> {
+        if !self.has_ai || self.mode.abyss() || self.position() == ALT_POSITION {
+            return None;
+        }
+        let name = self.name(self.my_champion()?)?;
+        (self.facts.damage(&name)? == "BOTH").then_some(name)
+    }
+
+    /// The first rune page of the champion's ability power build, if there is one.
+    fn alt_page(&self, champion: u32) -> Option<BuildPage> {
+        let name = self
+            .flex()
+            .filter(|n| self.name(champion).as_ref() == Some(n))?;
+        let items = self.facts.items(&Query::Items {
+            champion: name.clone(),
+            position: ALT_POSITION.into(),
+        })?;
+        let core: Vec<_> = items
+            .core
+            .iter()
+            .filter(|&&id| !self.items.is_boots(id))
+            .filter_map(|&id| self.items.get(id))
+            .collect();
+        let ap = core.iter().filter(|i| i.has_tag("SpellDamage")).count();
+        if ap * 2 <= core.len() {
+            return None;
+        }
+        self.facts
+            .pages(&Query::Build {
+                champion: name,
+                position: ALT_POSITION.into(),
+            })?
+            .first()
+            .cloned()
+    }
+
+    /// Whether the page on screen is the ability power one.
+    // shortcut: told apart by the runes alone, so a lane page with the very same runes
+    // counts as the usual build; keep the chosen label if that ever happens.
+    fn is_alt(&self, champion: u32) -> bool {
+        if self.runes.champion != Some(champion) {
+            return false;
+        }
+        let (Some(alt), Some((shown, ..))) = (self.alt_page(champion), self.shown_page()) else {
+            return false;
+        };
+        let (wide, matchup) = self.pages_for(champion);
+        shown.same(&alt.page) && !wide.iter().chain(&matchup).any(|p| p.page.same(&shown))
+    }
+
+    /// The champion, and whether they are being built as ability power.
+    pub fn alt_build(&self) -> Option<(u32, bool)> {
+        self.runes.champion.map(|c| (c, self.is_alt(c)))
+    }
+
+    /// Which statistics the champion's items and skills come from.
+    fn build_position(&self, champion: u32) -> &'static str {
+        if self.is_alt(champion) {
+            ALT_POSITION
+        } else {
+            self.position()
         }
     }
 
@@ -811,6 +899,24 @@ impl Engine {
         for champion in self.enemies().into_iter().filter_map(|id| self.name(id)) {
             wanted.push(Query::Damage { champion });
         }
+        if self.has_ai {
+            let mine = self.draft.iter().flat_map(|d| &d.mine);
+            for champion in mine.filter_map(|p| self.name(p.champion_id?)) {
+                wanted.push(Query::Damage { champion });
+            }
+        }
+        if let Some(champion) = self.flex() {
+            let position = ALT_POSITION.to_owned();
+            wanted.push(Query::Build {
+                champion: champion.clone(),
+                position: position.clone(),
+            });
+            wanted.push(Query::Items {
+                champion: champion.clone(),
+                position: position.clone(),
+            });
+            wanted.push(Query::Skills { champion, position });
+        }
         wanted
     }
 
@@ -952,6 +1058,14 @@ impl Engine {
                 Query::SiteBuild { .. } | Query::MatchupItems { .. } | Query::TopBuilds { .. }
             )
         });
+        // Whether there is a second build, and so which one the items are for.
+        let alt_wait = self.has_ai
+            && waiting(|q| {
+                matches!(q, Query::Damage { .. })
+                    || matches!(q, Query::Items { position, .. } if position == ALT_POSITION)
+            });
+        let runes_wait = runes_wait || alt_wait;
+        let items_wait = items_wait || alt_wait;
         effects.extend(self.advance_runes(now, runes_wait));
         // It needs the item numbers too, which `ask_build` checks for itself.
         effects.extend(self.ask_build(items_wait));
@@ -984,6 +1098,7 @@ impl Engine {
             allies,
             enemies,
             lane: (lane.adc.or(lane.solo), lane.support),
+            ..Subject::default()
         });
         if waiting_for_numbers || self.pick.waiting || self.pick.answer.is_some() {
             return None;
@@ -1073,6 +1188,7 @@ impl Engine {
                 allies,
                 enemies,
                 lane: (lane.adc.or(lane.solo), lane.support),
+                ..Subject::default()
             });
             let ready = !waiting_for_numbers && !candidates.is_empty();
             // Nothing to decide is nothing to pay for.
@@ -1165,6 +1281,7 @@ impl Engine {
         // Without the champion-wide page there is no default to fall back on.
         if !wide.is_empty() {
             wide.extend(matchup);
+            wide.extend(self.alt_page(champion));
         }
         wide
     }
@@ -1237,6 +1354,11 @@ impl Engine {
                     }
                 }
                 None => found.push((vec![label], page, wide)),
+            }
+        }
+        if let Some(page) = self.alt_page(champion) {
+            if !found.iter().any(|(_, p, _)| p.page.same(&page.page)) {
+                found.push((vec![AS_AP], page, true));
             }
         }
         if found.len() < 2 {
@@ -1395,6 +1517,28 @@ impl Engine {
         let usual = base.and_then(|(b, _)| pages.iter().position(|p| p.1.page.same(&b.page)));
         if let Some(i) = usual {
             context.push_str(&format!("Page {} is the usual one for this game.\n", i + 1));
+        }
+        if self.alt_page(champion).is_some() {
+            let dealt: Vec<String> = self
+                .draft
+                .iter()
+                .flat_map(|d| d.mine.iter().filter(|p| p.cell_id != d.my_cell))
+                .filter_map(|p| {
+                    let name = self.name(p.champion_id?)?;
+                    let kind = match self.facts.damage(&name)? {
+                        "AD" => "physical",
+                        "AP" => "magic",
+                        _ => "both kinds of",
+                    };
+                    Some(format!("{name} deals {kind} damage"))
+                })
+                .collect();
+            context.push_str(&format!(
+                "The page marked \"{AS_AP}\" builds my champion for ability power instead; my \
+                 items follow the page you choose. My teammates: {}. Choose it only if this game \
+                 needs my magic damage.\n",
+                dealt.join(", ")
+            ));
         }
         context.push_str(&format!(
             "Choose one page by its number and two summoner spells by id from {}. Leave the usual \
@@ -1801,7 +1945,7 @@ impl Engine {
     fn build_view(&self) -> Option<BuildView> {
         let id = self.focus()?;
         let champion = self.champion(id)?;
-        let query = |name: &str| (name.to_owned(), self.position().to_owned());
+        let query = |name: &str| (name.to_owned(), self.build_position(id).to_owned());
         let (name, position) = query(&champion.name);
         let items = self.facts.items(&Query::Items {
             champion: name.clone(),
@@ -1836,10 +1980,13 @@ impl Engine {
             .take(SHOWN_ITEMS)
             .filter_map(|s| item(s.id))
             .collect();
-        let notes: Vec<String> = steps
+        let mut notes: Vec<String> = steps
             .iter()
             .filter_map(|s| Some(format!("{}: {}", item(s.id)?.name, s.reason.as_ref()?)))
             .collect();
+        if self.is_alt(id) {
+            notes.insert(0, "Built for ability power, from mid lane games.".into());
+        }
         let games = items.map_or(0, |data| data.games);
         let source = if chosen.is_some() { "ai" } else { "data" };
         // Aphelios levels stats, not abilities, so no ability icon stands for them.

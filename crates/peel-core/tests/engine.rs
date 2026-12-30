@@ -1102,3 +1102,132 @@ fn a_rune_page_the_player_picks_is_shown_and_applied_and_can_be_undone() {
     e.choose_runes("Wins this matchup most", at(101));
     assert_eq!(shown(&e), before);
 }
+
+// A champion who can be built as magic damage: Claude is offered both, and chooses.
+
+const AP_CORE: [u32; 3] = [6655, 3107, 2065];
+
+/// Jinx stands in for a champion dealing both kinds of damage, with an AP build in mid.
+fn flex(has_ai: bool, own_damage: &str) -> (Engine, Vec<Effect>, Vec<Query>) {
+    fn serve(
+        e: &mut Engine,
+        effects: Vec<Effect>,
+        own: &str,
+        asked: &mut Vec<Query>,
+    ) -> Vec<Effect> {
+        let mut rest = Vec::new();
+        for effect in effects {
+            let Effect::Fetch(query) = effect else {
+                rest.push(effect);
+                continue;
+            };
+            asked.push(query.clone());
+            let data = match &query {
+                Query::Damage { champion } if champion == "Jinx" => Data::Damage(own.into()),
+                Query::Damage { .. } => Data::Damage("AD".into()),
+                Query::Build { position, .. } if position == "mid" => {
+                    Data::Pages(vec![build(8005, [4, 14], 9_000)])
+                }
+                Query::Build { .. } => Data::Pages(vec![build(8008, [4, 21], 40_000)]),
+                Query::Items { position, .. } => {
+                    let core = if position == "mid" {
+                        AP_CORE.to_vec()
+                    } else {
+                        vec![6672, 3085, 3031]
+                    };
+                    Data::Items(ItemBuild {
+                        core,
+                        boots: vec![3006],
+                        games: 900,
+                        ..ItemBuild::default()
+                    })
+                }
+                Query::Skills { position, .. } => {
+                    let first = if position == "mid" { "E" } else { "Q" };
+                    Data::Skills(vec![first.into()])
+                }
+                Query::Matchups { .. } => Data::Rows(vec![row("Draven", 5000, 50.0)]),
+                _ => Data::Missing("not found".into()),
+            };
+            let more = e.on_data(query, data, false, at(0));
+            rest.extend(serve(e, more, own, asked));
+        }
+        rest
+    }
+    let mut e = engine(has_ai, false);
+    let book = ItemBook::parse(include_str!("fixtures/item.json")).unwrap();
+    e.set_items(Arc::new(book));
+    let mut asked = Vec::new();
+    let effects = e.on_draft(Some(final_draft(JINX)), at(0));
+    let rest = serve(&mut e, effects, own_damage, &mut asked);
+    (e, rest, asked)
+}
+
+fn rune_ask(effects: &[Effect]) -> (u64, RuneRequest) {
+    effects
+        .iter()
+        .find_map(|e| match e {
+            Effect::AskRunes { version, request } => Some((*version, request.clone())),
+            _ => None,
+        })
+        .expect("asked for runes")
+}
+
+fn choose(e: &mut Engine, request: &RuneRequest, version: u64, keystone: u32) -> Vec<Effect> {
+    let chosen = request.pages.iter().find(|p| p.page.primary[0] == keystone);
+    let chosen = chosen.expect("a page with that keystone");
+    e.on_rune_advice(
+        version,
+        Ok(RuneAdvice {
+            page: chosen.page,
+            spells: chosen.spells,
+            reason: "Your team has no magic damage.".into(),
+        }),
+        at(2),
+    )
+}
+
+#[test]
+fn claude_choosing_the_ap_page_brings_the_ap_items_and_skills() {
+    let (mut e, effects, _) = flex(true, "BOTH");
+    let (version, request) = rune_ask(&effects);
+    assert!(request.context.contains("ability power"));
+    assert!(request.context.contains("Lulu deals physical"));
+    // The items are not asked for until it is known which build they are for.
+    assert!(build_ask(&effects).is_none());
+    assert_eq!(e.alt_build(), Some((JINX, false)));
+
+    let effects = choose(&mut e, &request, version, 8005);
+    let (_, allowed) = build_ask(&effects).expect("asked for the AP items");
+    assert!(allowed.contains(&6655) && !allowed.contains(&6672));
+    assert_eq!(e.alt_build(), Some((JINX, true)));
+    let view = e.view().build.unwrap();
+    assert_eq!(view.order[0].id, 6655);
+    assert_eq!(view.max_order[0].key, "E");
+    assert!(view.notes.iter().any(|n| n.contains("mid lane")));
+}
+
+#[test]
+fn claude_keeping_the_usual_page_keeps_the_usual_items() {
+    let (mut e, effects, _) = flex(true, "BOTH");
+    let (version, request) = rune_ask(&effects);
+    let effects = choose(&mut e, &request, version, 8008);
+    let (_, allowed) = build_ask(&effects).expect("asked for items");
+    assert!(allowed.contains(&6672) && !allowed.contains(&6655));
+    assert_eq!(e.alt_build(), Some((JINX, false)));
+    assert_eq!(e.view().build.unwrap().order[0].id, 6672);
+}
+
+#[test]
+fn the_ap_build_is_only_looked_up_for_claude_and_a_champion_who_can_use_it() {
+    let mid = |asked: &[Query]| {
+        asked
+            .iter()
+            .any(|q| matches!(q, Query::Items { position, .. } if position == "mid"))
+    };
+    let (_, _, asked) = flex(false, "BOTH");
+    assert!(!mid(&asked));
+    let (e, _, asked) = flex(true, "AD");
+    assert!(!mid(&asked));
+    assert_eq!(e.alt_build(), Some((JINX, false)));
+}

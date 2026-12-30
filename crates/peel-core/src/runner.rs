@@ -369,6 +369,10 @@ impl Runner {
         self.drafting = draft.is_some();
         if let (Some(session), Some(draft)) = (&mut self.session, &draft) {
             session.on_draft(draft, &self.fix, mode);
+            // Kept once the select is over: the game still needs to know.
+            if let Some((champion, alt)) = self.engine.as_ref().and_then(|e| e.alt_build()) {
+                session.set_alt(alt.then_some(champion));
+            }
             let effects = session.advance();
             self.perform_live(effects);
         }
