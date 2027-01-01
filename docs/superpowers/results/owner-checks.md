@@ -59,6 +59,9 @@ Everything in this part is off until you switch it on, and **using it could get 
 **7. Live help.** Switch on what you want, then play in Practice Tool.
 - [ ] With every switch off, Peel says live help is off.
 - [ ] On the loading screen the game plan and watch-out card are already there.
+- [ ] After 14:00, or once your lane takes a turret, the plan becomes a "Mid game plan", later a "Late game plan".
+      Say if the turret does not move it: only turrets a laner kills or helps with are seen.
+- [ ] On a champion select card, both numbers ("into" and "with") match OP.GG.
 - [ ] The next item and its price match the shop, and bought items are ticked off.
 - [ ] The strip shows only when there is something to say, and closes after the game.
 - [ ] Recall advice never shows while you are dead or in base, and does not nag.
@@ -98,6 +101,7 @@ and strip open. In Activity Monitor add up "Peel" and its web content processes.
 - [ ] Within 8 s of the last lock the runes say "Claude's page", or stay on the most played page.
       Changed slots glow white.
 - [ ] With the game plan switch on, "Claude's plan" appears a few seconds after the game starts.
+- [ ] It changes about every 5 minutes of game time, and again when laning ends.
 - [ ] **Ask Claude to explain** in Look up answers sensibly.
 - [ ] Check what these cost in your Anthropic console; it has not been measured.
 - [ ] **Remove key**: the keychain entry is gone and Peel says advice comes from data and rules.
