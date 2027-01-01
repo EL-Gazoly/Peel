@@ -27,7 +27,7 @@ use crate::{
     support,
     traits::{Style, Traits},
     view::{
-        BuildView, Card, Champ, DamageSplit, Icon, Item, LaneView, PickView, PlanLine,
+        BuildView, Card, Champ, DamageSplit, Icon, Item, LaneView, PickView, PlanLine, Record,
         RuneCandidate, RunesView, Seat, Share, Skill, Slot, SupportView, TeamView, TopView,
         Verdict, View,
     },
@@ -734,7 +734,8 @@ impl Engine {
     }
 
     fn my_champion(&self) -> Option<u32> {
-        self.my_player()?.champion_id
+        let me = self.my_player()?;
+        me.champion_id.or(me.hover)
     }
 
     fn lane(&self) -> Lane {
@@ -820,7 +821,14 @@ impl Engine {
         let role = self.role();
         let position = role.stats_position;
         let groups = self.settings.groups_for(role.name);
-        for name in groups.iter().flatten().filter_map(|&id| self.name(id)) {
+        // The champion in hand is asked about too, whether or not it is in a group.
+        let listed: Vec<u32> = groups.iter().flatten().copied().collect();
+        let other = self.my_champion().filter(|id| !listed.contains(id));
+        for name in listed
+            .into_iter()
+            .chain(other)
+            .filter_map(|id| self.name(id))
+        {
             wanted.push(matchups_query(&name, position));
             for ally in role.allies.iter().filter_map(|at| Role::at(at)) {
                 wanted.push(Query::Synergies {
@@ -1585,9 +1593,18 @@ fn numbers(page: &BuildPage, opponent: Option<&str>) -> String {
 }
 
 /// Whether to take something off the bench; nothing without both numbers.
+fn record(rows: Option<&[stats::Row]>, other: String) -> Record {
+    let row = rows.and_then(|rows| stats::find(rows, &other));
+    Record {
+        win_rate: row.filter(|r| r.games > 0).map(stats::Row::win_rate),
+        games: row.map_or(0, |r| r.games),
+        name: other,
+    }
+}
+
 fn bench_verdict(pick: &PickView) -> Option<Verdict> {
     let (mine, top) = (pick.best.as_ref()?, pick.others.first()?);
-    let (have, offered) = (mine.win_rate?, top.win_rate?);
+    let (have, offered) = (mine.abyss_rate?, top.abyss_rate?);
     // The source rounds to whole percents.
     Some(if offered >= have + 0.5 {
         Verdict {
@@ -1782,21 +1799,43 @@ impl Engine {
             Some(p) => (p.stats_position, lane.support),
             None => (role.stats_position, lane.opponent()),
         };
-        let against = opponent.and_then(|o| self.name(o));
-        let win_rate = against
-            .as_deref()
-            .and_then(|o| self.win_rate(id, position, o));
+        let name = self.name(id).unwrap_or_default();
+        let vs = opponent.and_then(|o| self.name(o)).map(|other| {
+            let rows = self.facts.matchups(&name, position);
+            record(rows, other)
+        });
+        // Beside a suggestion for the partner stands the player's own champion.
+        let (beside, beside_position) = match partner {
+            Some(_) => (self.my_champion(), role.stats_position),
+            None => {
+                let mine = role.allies.iter().filter_map(|at| Role::at(at));
+                let shown = mine.into_iter().find_map(|ally| {
+                    let players = &self.draft.as_ref()?.mine;
+                    let there = players
+                        .iter()
+                        .find(|p| p.position.as_deref() == Some(ally.position))?;
+                    Some((there.champion_id.or(there.hover)?, ally.stats_position))
+                });
+                (shown.map(|s| s.0), shown.map_or("", |s| s.1))
+            }
+        };
+        let with = beside.and_then(|o| self.name(o)).map(|other| {
+            let rows = self.facts.synergies(&name, beside_position);
+            record(rows, other)
+        });
         Card {
             champion: self.champ(id),
             group: group.into(),
             reasons,
             thin,
             games,
-            against: win_rate.and(against),
-            win_rate,
+            vs,
+            with,
+            abyss_rate: None,
         }
     }
 
+    /// The matchup number the plan may lean on: only with enough games.
     fn win_rate(&self, champion: u32, position: &str, opponent: &str) -> Option<f32> {
         let rows = self.facts.matchups(&self.name(champion)?, position)?;
         let row = stats::find(rows, opponent)?;
@@ -2137,8 +2176,9 @@ impl Engine {
                     .collect(),
                 thin: games < stats::ENOUGH_GAMES,
                 games,
-                win_rate: record.map(|r| r.0),
-                against: None,
+                vs: None,
+                with: None,
+                abyss_rate: record.map(|r| r.0),
             }
         };
         let mut others: Vec<Card> = self
@@ -2148,7 +2188,7 @@ impl Engine {
             .map(|&id| card(id))
             .collect();
         others.sort_by(|a, b| {
-            let rate = |c: &Card| c.win_rate.unwrap_or(0.0);
+            let rate = |c: &Card| c.abyss_rate.unwrap_or(0.0);
             rate(b).total_cmp(&rate(a))
         });
         let best = self.my_champion().map(card);

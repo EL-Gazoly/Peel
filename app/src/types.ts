@@ -7,9 +7,10 @@ export type Card = {
   reasons: string[];
   thin: boolean;
   games: number;
-  win_rate: number | null;
-  against: string | null;
+  vs: Rate | null;
+  with: Rate | null;
 };
+export type Rate = { name: string; win_rate: number | null; games: number };
 export type Seat = { champion: Champ | null; role: string; you: boolean; support: boolean; lane: boolean };
 export type ItemCost = { id: number; name: string; image: string; cost: number };
 export type Slot = {

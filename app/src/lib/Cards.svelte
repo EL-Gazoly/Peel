@@ -1,11 +1,16 @@
 <script lang="ts">
   // A row of small champion cards: the other picks, or what to tell the support.
-  import { shortReason } from "../matchup.js";
+  import { others, rates } from "../matchup.js";
   import { appear } from "../motion";
   import type { Card } from "../types";
   import Picture from "./Picture.svelte";
 
-  let { title, cards, support = false }: { title: string; cards: Card[]; support?: boolean } = $props();
+  let {
+    title,
+    cards,
+    support = false,
+    abyss = false,
+  }: { title: string; cards: Card[]; support?: boolean; abyss?: boolean } = $props();
 
   // The same line as `stats::ENOUGH_GAMES` in Rust.
   function behind(games: number): { text: string; low: boolean } {
@@ -28,7 +33,13 @@
             <h3>{card.champion.name}</h3>
             <p class={["caption", { low: count.low }]}>{count.text}</p>
           </div>
-          {#if shortReason(card)}<p class="reason">{shortReason(card)}</p>{/if}
+          {#if !abyss}
+            <ul class="rates">
+              {#each rates(card) as rate (rate.text)}<li class={{ low: rate.low }}>{rate.text}</li>{/each}
+            </ul>
+          {/if}
+          <!-- ARAM has no lanes; without a matchup number the reason is what there is. -->
+          {#if (abyss || card.vs?.win_rate == null) && others(card)[0]}<p class="reason">{others(card)[0]}</p>{/if}
           {#if support && card.thin}<p class="caption reasoning">Reasoning, not statistics</p>{/if}
         </div>
       </li>
@@ -94,6 +105,13 @@
   }
   .top p {
     padding-top: var(--space-half);
+  }
+  .rates {
+    display: flex;
+    flex-direction: column;
+  }
+  :global(.app) .rates .low {
+    color: var(--warn);
   }
   :global(.app) .reasoning {
     color: var(--warn);

@@ -473,10 +473,60 @@ fn both_teams_are_listed_with_who_is_you_and_who_is_in_your_lane() {
 }
 
 #[test]
-fn a_card_says_how_it_does_against_their_adc() {
-    let best = shown().view().pick.best.unwrap();
-    assert_eq!(best.against.as_deref(), Some("Draven"));
-    assert!((best.win_rate.unwrap() - 49.0).abs() < 0.1);
+fn a_card_says_how_it_does_against_their_adc_and_with_the_support() {
+    let mut e = engine(false, false);
+    let effects = e.on_draft(Some(draft(JINX, THRESH, &[DRAVEN, LEONA])), at(0));
+    serve_all(&mut e, effects);
+    let synergies = Query::Synergies {
+        champion: "Jinx".into(),
+        position: "adc".into(),
+        partner: "support".into(),
+    };
+    // Too few games to rank by, but still said, with how few.
+    e.on_data(
+        synergies,
+        Data::Rows(vec![row("Thresh", 40, 55.0)]),
+        false,
+        at(0),
+    );
+    let view = e.view();
+    let cards = view.pick.best.iter().chain(&view.pick.others);
+    let jinx = cards.clone().find(|c| c.champion.name == "Jinx").unwrap();
+    let vs = jinx.vs.as_ref().unwrap();
+    assert_eq!((vs.name.as_str(), vs.games), ("Draven", 5000));
+    assert!((vs.win_rate.unwrap() - 49.0).abs() < 0.1);
+    let with = jinx.with.as_ref().unwrap();
+    assert_eq!((with.name.as_str(), with.games), ("Thresh", 40));
+    assert!((with.win_rate.unwrap() - 55.0).abs() < 0.1);
+    // Nothing known about the pair is said as such, not left out.
+    let caitlyn = cards
+        .clone()
+        .find(|c| c.champion.name == "Caitlyn")
+        .unwrap();
+    let unknown = caitlyn.with.as_ref().unwrap();
+    assert_eq!((unknown.win_rate, unknown.games), (None, 0));
+}
+
+#[test]
+fn a_champion_outside_the_groups_still_gets_both_numbers() {
+    let mut e = engine(false, false);
+    // Ashe is in no group.
+    let effects = e.on_draft(Some(draft(ASHE, THRESH, &[DRAVEN])), at(0));
+    let asked: Vec<_> = effects
+        .iter()
+        .filter_map(|effect| match effect {
+            Effect::Fetch(query) => Some(format!("{query:?}")),
+            _ => None,
+        })
+        .collect();
+    for kind in ["Matchups", "Synergies"] {
+        assert!(
+            asked
+                .iter()
+                .any(|q| q.starts_with(kind) && q.contains("Ashe")),
+            "{asked:?}"
+        );
+    }
 }
 
 #[test]

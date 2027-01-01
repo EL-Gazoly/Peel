@@ -101,13 +101,13 @@ const select: View = {
       ],
       thin: true,
       games: 12480,
-      win_rate: 51,
-      against: "Caitlyn",
+      vs: { name: "Caitlyn", win_rate: 51, games: 12480 },
+      with: { name: "Thresh", win_rate: 54, games: 3120 },
     },
     others: [
-      { champion: jinx, group: "main", reasons: ["Wins 52% of 19,241 games against Caitlyn."], thin: true, games: 19241, win_rate: null, against: null },
-      { champion: missFortune, group: "secondary", reasons: ["Heavy crowd control in lane and little way to dodge it."], thin: true, games: 8011, win_rate: null, against: null },
-      { champion: ezreal, group: "third", reasons: ["Can get away when Lux goes in."], thin: true, games: 15230, win_rate: null, against: null },
+      { champion: jinx, group: "main", reasons: ["Wins 52% of 19,241 games against Caitlyn."], thin: true, games: 19241, vs: { name: "Caitlyn", win_rate: 52, games: 19241 }, with: { name: "Thresh", win_rate: 53, games: 4210 } },
+      { champion: missFortune, group: "secondary", reasons: ["Heavy crowd control in lane and little way to dodge it."], thin: true, games: 8011, vs: { name: "Caitlyn", win_rate: 49, games: 8011 }, with: { name: "Thresh", win_rate: 48, games: 120 } },
+      { champion: ezreal, group: "third", reasons: ["Can get away when Lux goes in."], thin: true, games: 15230, vs: { name: "Caitlyn", win_rate: 48, games: 15230 }, with: { name: "Thresh", win_rate: null, games: 0 } },
     ],
     source: "ai",
     message: null,
@@ -115,9 +115,9 @@ const select: View = {
   },
   support: {
     suggestions: [
-      { champion: thresh, group: "", reasons: ["Wins 52% of 9,877 games against Lux.", "Wins 54% with your Jinx."], thin: false, games: 9877, win_rate: null, against: null },
-      { champion: nautilus, group: "", reasons: ["Can jump on Lux."], thin: true, games: 0, win_rate: null, against: null },
-      { champion: lulu, group: "", reasons: ["Comfort, all roles: 63 games, 49% won."], thin: false, games: 9156, win_rate: null, against: null },
+      { champion: thresh, group: "", reasons: ["Wins 52% of 9,877 games against Lux.", "Wins 54% with your Jinx."], thin: false, games: 9877, vs: { name: "Lux", win_rate: 52, games: 9877 }, with: { name: "Jinx", win_rate: 54, games: 4210 } },
+      { champion: nautilus, group: "", reasons: ["Can jump on Lux."], thin: true, games: 0, vs: { name: "Lux", win_rate: null, games: 0 }, with: { name: "Jinx", win_rate: 51, games: 2890 } },
+      { champion: lulu, group: "", reasons: ["Comfort, all roles: 63 games, 49% won."], thin: false, games: 9156, vs: { name: "Lux", win_rate: 50, games: 9156 }, with: { name: "Jinx", win_rate: 53, games: 6044 } },
     ],
     message: null,
     note: "From your saved support's profile (their name is hidden here).",
@@ -373,8 +373,8 @@ const onBench = (champion: Champ, rate: number, games: number) => ({
   reasons: [`${rate}% of ARAM games won`],
   thin: false,
   games,
-  win_rate: rate,
-  against: null,
+  vs: null,
+  with: null,
 });
 
 const aram: View = {
@@ -423,8 +423,8 @@ const card = (champion: Champ, group: string, reason: string, rate: number, into
   reasons: [reason],
   thin: false,
   games,
-  win_rate: rate,
-  against: into,
+  vs: { name: into, win_rate: rate, games },
+  with: { name: "Vi", win_rate: rate - 1, games: 1840 },
 });
 
 // Runes, spells, build and lane plan that belong to the champion on show.
@@ -481,8 +481,8 @@ const supportSelect: View = {
   },
   support: {
     suggestions: [
-      { champion: jinx, group: "", reasons: ["Wins 51% of 19,241 games against Caitlyn."], thin: false, games: 19241, win_rate: 51, against: "Caitlyn" },
-      { champion: ezreal, group: "", reasons: ["Wins 54% with your Thresh."], thin: false, games: 15230, win_rate: 50, against: "Caitlyn" },
+      { champion: jinx, group: "", reasons: ["Wins 51% of 19,241 games against Caitlyn."], thin: false, games: 19241, vs: { name: "Caitlyn", win_rate: 51, games: 15230 }, with: { name: "Thresh", win_rate: 54, games: 2210 } },
+      { champion: ezreal, group: "", reasons: ["Wins 54% with your Thresh."], thin: false, games: 15230, vs: { name: "Caitlyn", win_rate: 50, games: 15230 }, with: { name: "Thresh", win_rate: 54, games: 2210 } },
     ],
     message: null,
     note: "From the champions saved in Settings.",

@@ -146,7 +146,10 @@ fn a_solo_lane_guesses_its_opponent_and_asks_the_team_for_what_it_lacks() {
     assert!(v.lane.guessed);
     assert!(v.support.suggestions.is_empty());
     assert!(v.support.message.unwrap().contains("magic damage"));
-    assert_eq!(v.pick.best.unwrap().against.as_deref(), Some("Zed"));
+    assert_eq!(
+        v.pick.best.unwrap().vs.as_ref().map(|r| r.name.as_str()),
+        Some("Zed")
+    );
 }
 
 #[test]

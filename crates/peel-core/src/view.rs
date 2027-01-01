@@ -18,9 +18,22 @@ pub struct Card {
     pub reasons: Vec<String>,
     pub thin: bool,
     pub games: u32,
-    /// Percent of games won against `against`, when there are enough of them.
+    /// The record against the opponent in lane, once they show a champion.
+    pub vs: Option<Record>,
+    /// The record beside the lane partner, once they show a champion.
+    pub with: Option<Record>,
+    /// ARAM: the champion's own record there, to weigh the bench by.
+    #[serde(skip)]
+    pub abyss_rate: Option<f32>,
+}
+
+/// The champion's record with or against one other, across all players.
+#[derive(Debug, Clone, Serialize)]
+pub struct Record {
+    pub name: String,
+    /// `None` when the statistics have no such pair.
     pub win_rate: Option<f32>,
-    pub against: Option<String>,
+    pub games: u32,
 }
 
 /// One place in a team, top to bottom as the client lists them.

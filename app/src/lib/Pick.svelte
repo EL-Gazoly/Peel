@@ -1,7 +1,7 @@
 <script lang="ts">
   // The answer: the pick on the splash art, the verdict beside it, then the other choices.
   import { freshness } from "../freshness.js";
-  import { others } from "../matchup.js";
+  import { others, rates } from "../matchup.js";
   import { appear } from "../motion";
   import type { View } from "../types";
   import Cards from "./Cards.svelte";
@@ -19,8 +19,8 @@
       {#key best.champion.id}<h2 class="name" {@attach appear}>{best.champion.name}</h2>{/key}
       {#each others(best).slice(0, 1) as reason (reason)}<p class="why">{reason}</p>{/each}
       <ul class="chips">
-        {#if best.win_rate !== null && best.against}
-          <li><b>{Math.round(best.win_rate)}%</b> into {best.against}</li>
+        {#if pick.source !== "aram" && view.mode !== "aram" && view.mode !== "mayhem"}
+          {#each rates(best) as rate (rate.text)}<li class={{ low: rate.low }}>{rate.text}</li>{/each}
         {/if}
         {#if best.group}<li>Your <b>{best.group}</b> pick</li>{/if}
         <li class={{ low: fresh.low }}>{fresh.text}{fresh.low ? " Low data." : ""}</li>
@@ -44,7 +44,11 @@
 </section>
 
 {#if pick.others.length}
-  <Cards title={pick.source === "aram" ? "On the bench" : "Or pick"} cards={pick.others} />
+  <Cards
+    title={pick.source === "aram" ? "On the bench" : "Or pick"}
+    cards={pick.others}
+    abyss={view.mode === "aram" || view.mode === "mayhem"}
+  />
 {/if}
 
 <style>
@@ -102,10 +106,6 @@
     border-radius: var(--space-2);
     box-shadow: inset 0 0 0 1px var(--line);
     background: var(--card);
-  }
-  .chips b {
-    font: var(--type-label);
-    color: var(--accent);
   }
   .chips li.low {
     color: var(--warn);
