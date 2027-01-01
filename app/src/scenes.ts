@@ -261,6 +261,7 @@ const live: Live = {
     source: "ai",
   },
   plan: {
+    phase: "early",
     lines: [
       "Play safe early (47% of games won against Caitlyn).",
       "Trade just after their poke misses, and keep your health up.",

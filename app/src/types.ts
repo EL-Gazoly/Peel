@@ -107,7 +107,7 @@ export type Live = {
     games: number;
     source: string;
   } | null;
-  plan: { lines: string[]; source: string; games: number | null } | null;
+  plan: { phase: "early" | "mid" | "late"; lines: string[]; source: string; games: number | null } | null;
   watch_out: WatchOut[];
   abyss: boolean;
   augments: Augment[];

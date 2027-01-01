@@ -70,7 +70,7 @@ Screens ──commands──► runner                  runner ──► League 
 | `live/feed` | Parse the game's Live Client Data reply |
 | `live/items`, `live/order` | Prices, recipes, items that clash and what each is for; the item order, how it follows what was bought, the next buy and its best part (`data/components.csv`) |
 | `live/alerts` | Objectives, recall, fed players, jungle, level 6 |
-| `live/abilities`, `live/plan` | Watch-out abilities; game plan and verdict from champion styles |
+| `live/abilities`, `live/plan`, `live/phase` | Watch-out abilities; lane plan and verdict from champion styles; the plan after laning |
 | `lookup` | Any matchup on request |
 | `review`, `helper` | After-game review and its file; the group helper |
 | `presence` | When the window appears and whether closing it quits |
@@ -100,7 +100,11 @@ every higher choice has a lane win rate of 47% or less. Matchup numbers need 200
 that champion's data; anything else is rejected and the data answer stays. Effort is low, the timeout 8 s,
 no retries. After the last lock it has 8 s before the most played page is final. For Sonnet the server-side
 fallback is on. A settings save asks again only if it changes the question or the last request failed.
-The game plan is asked once, after the game feed first reports, and only before 5:00.
+The game plan is asked after the game feed first reports (only before 5:00), then 5 minutes of game time after
+the last question and when the phase changes. A game first seen later waits one interval.
+
+**Phase** (`live/phase.rs`): early until 14:00 or a turret falls to the player's lane, late from 25:00. Mid and
+late plans come from item value and kills, fed players, the role and the next objective.
 
 **Live** (`live/alerts.rs`): "fed" is 3 kills and 2 more than deaths, or 2 kills and 1500 gold of items over
 the median. Recall needs low health or mana, or gold for a component worth a trip; it gives way to an

@@ -110,7 +110,7 @@ it in the macOS Keychain or Windows Credential Manager. It is never written to a
 build. **Remove key** deletes it.
 
 With a key, Claude is asked for the pick (again when the draft changes in a way that matters), for the rune
-page and the item order after you lock, for one game plan at the start of a game if that switch is on, once in
+page and the item order after you lock, for the game plan if that switch is on (at the start, then every 5 minutes of game time and when laning ends), once in
 a game for the items still to buy when an enemy gets ahead (if the items switch is on), and when you press
 **Ask Claude to explain** in Look up. For runes and items Claude only chooses between candidates Peel lists with
 their numbers. These are paid requests; their cost has not been measured. You can
@@ -148,7 +148,7 @@ menu bar (macOS) or tray (Windows). With it off, closing the window quits.
 | Switch | What you get |
 |---|---|
 | Item order that follows the game | Next item, with changes against healing, armour or a fed enemy |
-| Game plan and level warnings | How to play the lane; a warning when an enemy bot laner reaches 6 |
+| Game plan and level warnings | How to play the lane, then the mid and late game from who is ahead; a warning when an enemy bot laner reaches 6 |
 | Enemy abilities to watch out for | Two or three, from the game's own descriptions |
 | Who is fed | On both teams, from the scoreboard |
 | Recall advice | When going home would help |
