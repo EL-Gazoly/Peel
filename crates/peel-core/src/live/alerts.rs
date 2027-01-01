@@ -2,6 +2,7 @@
 //! levels. Lines name fixed times, not countdowns, so they change only when the
 //! game does.
 
+use super::phase::{self, Phase};
 use std::collections::HashMap;
 
 use serde::Serialize;
@@ -43,12 +44,12 @@ const EARLY: f64 = 60.0;
 const LATE: f64 = 30.0;
 /// How long news stays on the strip.
 const NEWS: f64 = 30.0;
-const MID_GAME: f64 = 840.0;
-const LATE_GAME: f64 = 1200.0;
+pub(super) const MID_GAME: f64 = 840.0;
+pub(super) const LATE_GAME: f64 = 1200.0;
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Alert {
-    /// "death", "back", "spike", "objective", "recall", "threat", "jungle", "level" or "macro".
+    /// "death", "back", "spike", "objective", "recall", "threat", "jungle", "level", "phase" or "macro".
     pub kind: &'static str,
     pub text: String,
 }
@@ -87,6 +88,9 @@ pub struct Watcher {
     lead_since: Option<f64>,
     /// When each player became fed.
     fed: HashMap<String, f64>,
+    phase: Option<Phase>,
+    /// When the phase was last seen to change.
+    turned: Option<f64>,
 }
 
 fn line(text: String) -> String {
@@ -96,7 +100,7 @@ fn line(text: String) -> String {
     text.chars().take(LINE - 1).chain(['…']).collect()
 }
 
-fn clock(seconds: f64) -> String {
+pub(super) fn clock(seconds: f64) -> String {
     let s = seconds as u64;
     format!("{}:{:02}", s / 60, s % 60)
 }
@@ -105,9 +109,9 @@ fn name_of(p: &Player) -> String {
     p.names.first().cloned().unwrap_or_default()
 }
 
-struct Objective {
-    name: &'static str,
-    at: f64,
+pub(super) struct Objective {
+    pub name: &'static str,
+    pub at: f64,
 }
 
 /// The next dragon or elder, going by who has taken what.
@@ -143,7 +147,7 @@ fn dragon(game: &Game) -> Objective {
 }
 
 /// The soonest objective that has not been taken.
-fn next_objective(game: &Game) -> Option<Objective> {
+pub(super) fn next_objective(game: &Game) -> Option<Objective> {
     // Other modes on the same map, Swiftplay for one, run on other times.
     if !matches!(game.mode.as_str(), "" | "CLASSIC" | "PRACTICETOOL") {
         return None;
@@ -222,6 +226,11 @@ impl Watcher {
             }
             self.lead = lead;
         }
+        let phase = phase::of(game, role);
+        if self.phase.is_some_and(|was| was != phase) {
+            self.turned = Some(game.time);
+        }
+        self.phase = Some(phase);
         self.seen = true;
     }
 
@@ -526,6 +535,13 @@ impl Watcher {
                     format!("{} has level 6: respect the ultimate", p.champion),
                 );
             }
+        }
+        if switches.plan && self.turned.is_some_and(|t| game.time - t < NEWS) {
+            let turned = match self.phase {
+                Some(Phase::Late) => "Late game: Peel has a new plan",
+                _ => "Laning is over: Peel has a new plan",
+            };
+            say("phase", turned.into());
         }
         // Last: it gives way on the strip to anything more pressing.
         if switches.plan {

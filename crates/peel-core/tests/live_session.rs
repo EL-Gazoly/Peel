@@ -5,7 +5,7 @@ mod live;
 use std::sync::Arc;
 
 use common::*;
-use live::{game, give, parsed, score, ME, THEIR_ADC, THEIR_SUPPORT};
+use live::{event, game, give, parsed, score, ME, THEIR_ADC, THEIR_SUPPORT};
 use peel_core::{
     ai::{BuildAdvice, BuildRequest},
     lane::Correction,
@@ -652,4 +652,144 @@ fn a_champion_built_as_ability_power_looks_up_the_mid_lane_items() {
         })
         .collect();
     assert_eq!(positions, ["mid"]);
+}
+
+fn plan_of(session: &Session) -> (&'static str, Vec<String>) {
+    let plan = session.view().unwrap().plan.unwrap();
+    (plan.phase, plan.lines)
+}
+
+fn see(session: &mut Session, state: &serde_json::Value) -> Vec<Effect> {
+    session.on_feed(Some(parsed(state)));
+    serve(session)
+}
+
+#[test]
+fn the_plan_moves_on_from_the_lane_as_the_game_does() {
+    let mut s = session(ALL, false);
+    see(&mut s, &game(600.0));
+    let (phase, early) = plan_of(&s);
+    assert_eq!(phase, "early");
+
+    see(&mut s, &game(900.0));
+    let (phase, mid) = plan_of(&s);
+    assert_eq!(phase, "mid");
+    assert_ne!(early, mid);
+    assert!(mid.iter().any(|l| l.contains("Herald")), "{mid:?}");
+    let games = s.view().unwrap().plan.unwrap().games;
+    assert_eq!(games, None, "the lane's numbers say nothing any more");
+
+    see(&mut s, &game(1600.0));
+    let (phase, late) = plan_of(&s);
+    assert_eq!(phase, "late");
+    assert_ne!(mid, late);
+}
+
+#[test]
+fn a_turret_taken_by_your_lane_ends_the_laning() {
+    let mut s = session(ALL, false);
+    let mut state = game(600.0);
+    event(&mut state, "TurretKilled", 590.0, "Enemy 0", "");
+    see(&mut s, &state);
+    assert_eq!(
+        plan_of(&s).0,
+        "early",
+        "their top tower run says nothing of bot"
+    );
+    event(&mut state, "TurretKilled", 595.0, "Enemy 3", "");
+    see(&mut s, &state);
+    assert_eq!(plan_of(&s).0, "mid");
+}
+
+#[test]
+fn the_plan_follows_who_is_ahead() {
+    let mut s = session(ALL, false);
+    let mut state = game(900.0);
+    score(&mut state, THEIR_ADC, 8, 0, 0);
+    see(&mut s, &state);
+    let behind = plan_of(&s).1;
+    assert!(behind[0].starts_with("You are behind"), "{behind:?}");
+    assert!(
+        behind.iter().any(|l| l.contains("Caitlyn is fed (8/0)")),
+        "{behind:?}"
+    );
+
+    score(&mut state, THEIR_ADC, 0, 0, 0);
+    score(&mut state, ME, 8, 0, 0);
+    see(&mut s, &state);
+    let ahead = plan_of(&s).1;
+    assert!(ahead[0].starts_with("You are ahead"), "{ahead:?}");
+    let unique: std::collections::HashSet<_> = ahead.iter().collect();
+    assert_eq!(unique.len(), ahead.len());
+}
+
+#[test]
+fn a_change_of_phase_is_said_once_it_is_seen_happening() {
+    let said = |s: &Session| s.view().unwrap().alerts.iter().any(|a| a.kind == "phase");
+    let mut s = session(ALL, false);
+    see(&mut s, &game(900.0));
+    assert!(!said(&s), "first seen after laning: nothing changed");
+
+    let mut s = session(ALL, false);
+    see(&mut s, &game(830.0));
+    see(&mut s, &game(845.0));
+    assert!(said(&s));
+    see(&mut s, &game(900.0));
+    assert!(!said(&s));
+}
+
+fn asked(effects: &[Effect]) -> Option<(u64, String)> {
+    effects.iter().find_map(|e| match e {
+        Effect::AskPlan { version, context } => Some((*version, context.clone())),
+        _ => None,
+    })
+}
+
+#[test]
+fn claude_is_asked_again_every_five_minutes_and_when_laning_ends() {
+    let mut s = session(ALL, true);
+    let (first, _) = asked(&see(&mut s, &game(100.0))).expect("at the start");
+    s.on_plan_advice(first, Ok(vec!["Opening plan.".into()]));
+    assert_eq!(asked(&see(&mut s, &game(399.0))), None);
+
+    let (second, context) = asked(&see(&mut s, &game(400.0))).expect("five minutes on");
+    assert!(context.contains("6 minutes old"), "{context}");
+    assert!(
+        !context.contains("Enemy 3"),
+        "no player's name is sent: {context}"
+    );
+    // The last answer stands while the next is on its way, and a late one is dropped.
+    assert_eq!(plan_of(&s).1, ["Opening plan."]);
+    s.on_plan_advice(first, Ok(vec!["Stale.".into()]));
+    assert_eq!(plan_of(&s).1, ["Opening plan."]);
+    s.on_plan_advice(second, Ok(vec!["Lane plan.".into()]));
+    assert_eq!(plan_of(&s).1, ["Lane plan."]);
+
+    assert!(asked(&see(&mut s, &game(700.0))).is_some());
+    // Laning ends at 14:00, before the next five minutes are up.
+    let (mid, _) = asked(&see(&mut s, &game(841.0))).expect("when laning ends");
+    let view = s.view().unwrap().plan.unwrap();
+    assert_eq!((view.source.as_str(), view.phase), ("rules", "mid"));
+    s.on_plan_advice(mid, Ok(vec!["Take mid.".into()]));
+    assert_eq!(plan_of(&s).1, ["Take mid."]);
+}
+
+#[test]
+fn a_game_first_seen_late_waits_before_asking_claude() {
+    let mut s = session(ALL, true);
+    assert_eq!(asked(&see(&mut s, &game(900.0))), None);
+    assert_eq!(asked(&see(&mut s, &game(1100.0))), None);
+    assert!(asked(&see(&mut s, &game(1200.0))).is_some());
+}
+
+#[test]
+fn a_failed_update_keeps_the_last_plan_and_says_which_it_is() {
+    let mut s = session(ALL, true);
+    let (first, _) = asked(&see(&mut s, &game(100.0))).unwrap();
+    s.on_plan_advice(first, Ok(vec!["Opening plan.".into()]));
+    let (second, _) = asked(&see(&mut s, &game(400.0))).unwrap();
+    s.on_plan_advice(second, Err("timed out".into()));
+    assert_eq!(plan_of(&s).1, ["Opening plan."]);
+    let notices = s.view().unwrap().notices;
+    assert!(notices[0].contains("its last plan"), "{notices:?}");
 }

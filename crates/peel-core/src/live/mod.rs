@@ -6,9 +6,11 @@ pub mod alerts;
 pub mod feed;
 pub mod items;
 pub mod order;
+pub mod phase;
 pub mod plan;
 pub mod whereabouts;
 
+use self::phase::Phase;
 use std::{
     cmp::Ordering,
     collections::{HashMap, HashSet},
@@ -38,8 +40,10 @@ use feed::Game;
 use items::ItemBook;
 use order::{Build, Threats};
 
-/// Claude is only asked for a plan this early: later it is not worth a request.
+/// Claude's first plan is asked for only this early, once the picks are certain.
 const PLAN_UNTIL: f64 = 300.0;
+/// And again this long after the last question, by the game clock.
+const PLAN_EVERY: f64 = 300.0;
 /// By about now the bot quest is done for someone in lane, and boots that are nowhere
 /// to be seen are taken to be in its slot.
 const QUEST_DONE: f64 = 840.0;
@@ -101,6 +105,8 @@ pub struct ItemsView {
 
 #[derive(Debug, Clone, Serialize)]
 pub struct PlanView {
+    /// "early", "mid" or "late".
+    pub phase: &'static str,
     pub lines: Vec<String>,
     /// "rules" or "ai".
     pub source: String,
@@ -171,7 +177,9 @@ struct Matchup {
 #[derive(Debug, Default)]
 struct PlanAsk {
     version: u64,
-    asked: bool,
+    /// The game time and phase of the last question, or of the first look at a game
+    /// that was already too far on to ask about at once.
+    asked: Option<(f64, Phase)>,
     answer: Option<Vec<String>>,
     failed: Option<String>,
 }
@@ -526,31 +534,15 @@ impl Session {
                 list.join(", ")
             }
         };
-        let champion = |p: &feed::Player| {
-            let known = self.catalog.by_key(&p.key);
-            known.map_or_else(|| p.champion.clone(), |c| c.name.clone())
-        };
-        // By champion: a player's name is nobody else's business.
-        let player = |p: &feed::Player| {
-            format!(
-                "- {} {}/{}/{}, level {}: {}\n",
-                champion(p),
-                p.kills,
-                p.deaths,
-                p.assists,
-                p.level,
-                named(&mut p.items.iter().map(|i| i.id))
-            )
-        };
         let fed = self.enemies_ahead(game);
         let ahead: Vec<String> = game
             .enemies()
             .filter(|p| p.names.iter().any(|n| fed.contains(n)))
-            .map(champion)
+            .map(|p| self.english(p))
             .collect();
         let context = format!(
             "Patch {}. The game is {} minutes old and I play {} ({}).\n\
-             My team, with kills, deaths and assists:\n{}Their team:\n{}Ahead: {}.\n\
+             {}Ahead: {}.\n\
              I have: {}.\nThe order the fixed rules give from here: {}.\n\
              Candidates, with the games behind each. A win rate only compares within its place.\n{}\
              Items you may use: {}.\n\
@@ -562,8 +554,7 @@ impl Session {
             (game.time / 60.0) as u32,
             me.name,
             self.role().label,
-            game.allies().map(player).collect::<String>(),
-            game.enemies().map(player).collect::<String>(),
+            self.scoreboard(game),
             ahead.join(", "),
             named(&mut held.iter().copied()),
             named(&mut to_buy.clone()),
@@ -775,24 +766,108 @@ impl Session {
                 }
             }
         }
-        // Asked once the game has started: in champion select the picks still change.
-        let early = self.game.as_ref().is_some_and(|g| g.time < PLAN_UNTIL);
-        // Wait for the numbers, so that the one request has them.
+        // Wait for the numbers, so that the first request has them.
         let numbers = lane.as_ref().is_some_and(|q| self.facts.has(q));
-        if self.has_ai
-            && !self.ai_plan.asked
-            && early
-            && numbers
-            && self.opponent(&matchup).is_some()
-        {
-            self.ai_plan.asked = true;
-            effects.push(Effect::AskPlan {
-                version: self.ai_plan.version,
-                context: self.describe(&matchup),
-            });
-        }
+        effects.extend(self.ask_plan(&matchup, numbers));
         effects.extend(self.ask_items());
         effects
+    }
+
+    /// A paid question for each stretch of the game: at the start, then every few
+    /// minutes and when the phase changes.
+    fn ask_plan(&mut self, matchup: &Matchup, numbers: bool) -> Option<Effect> {
+        if !self.has_ai || !self.switches().plan {
+            return None;
+        }
+        let time = self.game.as_ref()?.time;
+        let phase = self.phase();
+        let context = match self.ai_plan.asked {
+            None if time >= PLAN_UNTIL => {
+                self.ai_plan.asked = Some((time, phase));
+                return None;
+            }
+            None => {
+                if !numbers {
+                    return None;
+                }
+                self.opponent(matchup)?;
+                self.describe(matchup)
+            }
+            Some((at, was)) if was != phase || time >= at + PLAN_EVERY => {
+                if was != phase {
+                    self.ai_plan.answer = None;
+                }
+                self.describe_now(matchup)?
+            }
+            Some(_) => return None,
+        };
+        self.ai_plan.asked = Some((time, phase));
+        self.ai_plan.failed = None;
+        self.ai_plan.version += 1;
+        Some(Effect::AskPlan {
+            version: self.ai_plan.version,
+            context,
+        })
+    }
+
+    fn phase(&self) -> Phase {
+        self.game
+            .as_ref()
+            .map_or(Phase::Early, |g| phase::of(g, self.role()))
+    }
+
+    fn english(&self, p: &feed::Player) -> String {
+        let known = self.catalog.by_key(&p.key);
+        known.map_or_else(|| p.champion.clone(), |c| c.name.clone())
+    }
+
+    /// Both teams by champion: a player's name is nobody else's business.
+    fn scoreboard(&self, game: &Game) -> String {
+        let line = |p: &feed::Player| {
+            let items: Vec<&str> = p
+                .items
+                .iter()
+                .filter_map(|i| Some(self.book.get(i.id)?.name.as_str()))
+                .collect();
+            format!(
+                "- {} {}/{}/{}, level {}: {}\n",
+                self.english(p),
+                p.kills,
+                p.deaths,
+                p.assists,
+                p.level,
+                items.join(", ")
+            )
+        };
+        format!(
+            "My team, with kills, deaths and assists:\n{}Their team:\n{}",
+            game.allies().map(line).collect::<String>(),
+            game.enemies().map(line).collect::<String>(),
+        )
+    }
+
+    fn describe_now(&self, matchup: &Matchup) -> Option<String> {
+        let game = self.game.as_ref()?;
+        Some(format!(
+            "Patch {}. The game is {} minutes old ({} game) and I play {} ({}).\n{}\
+             The fixed rules say:\n{}\n\
+             Give up to five short lines, each under 90 characters: what to do in the next few \
+             minutes, given who is ahead, what to group for, where to be and what to avoid.",
+            self.catalog.patch,
+            (game.time / 60.0) as u32,
+            self.phase().name(),
+            self.name(Some(matchup.me))?,
+            self.role().label,
+            self.scoreboard(game),
+            self.later_lines(game).join("\n"),
+        ))
+    }
+
+    fn later_lines(&self, game: &Game) -> Vec<String> {
+        let fed = self.watcher.fed(game, &self.book, &self.traits);
+        phase::lines(game, self.phase(), self.role(), &self.book, &fed, |p| {
+            self.english(p)
+        })
     }
 
     /// The matchup against their ADC, if it has enough games to be used.
@@ -1098,12 +1173,31 @@ impl Session {
     }
 
     fn plan_view(&self, matchup: &Matchup) -> Option<PlanView> {
-        let games = self.lane_record(matchup).map(|row| row.games);
-        if let Some(lines) = &self.ai_plan.answer {
+        let phase = self.phase();
+        // The lane's numbers say nothing once it is over.
+        let games = self
+            .lane_record(matchup)
+            .filter(|_| phase == Phase::Early)
+            .map(|row| row.games);
+        let answer = self
+            .ai_plan
+            .answer
+            .as_ref()
+            .filter(|_| self.ai_plan.asked.is_some_and(|a| a.1 == phase));
+        if let Some(lines) = answer {
             return Some(PlanView {
+                phase: phase.name(),
                 games,
                 lines: lines.clone(),
                 source: "ai".into(),
+            });
+        }
+        if let Some(game) = self.game.as_ref().filter(|_| phase != Phase::Early) {
+            return Some(PlanView {
+                phase: phase.name(),
+                lines: self.later_lines(game),
+                source: "rules".into(),
+                games,
             });
         }
         let role = self.role();
@@ -1125,6 +1219,7 @@ impl Session {
                 .collect()
         };
         Some(PlanView {
+            phase: phase.name(),
             lines,
             source: "rules".into(),
             games,
@@ -1216,12 +1311,16 @@ impl Session {
             ));
         }
         if switches.plan {
-            if let Some(why) = &self.ai_plan.failed {
-                view.notices.push(format!(
-                    "Claude's game plan failed ({why}). These are the usual rules."
-                ));
-            }
             view.plan = self.plan_view(&matchup);
+            if let Some(why) = &self.ai_plan.failed {
+                let shown = if view.plan.as_ref().is_some_and(|p| p.source == "ai") {
+                    "This is its last plan."
+                } else {
+                    "These are the usual rules."
+                };
+                view.notices
+                    .push(format!("Claude's game plan failed ({why}). {shown}"));
+            }
         }
         if switches.watch_out {
             view.watch_out = self.watch_view(&matchup);
