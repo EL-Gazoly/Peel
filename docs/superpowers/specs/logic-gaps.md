@@ -65,7 +65,7 @@ Every stage adds the gaps it finds here, before fixing them.
 | 58 | Peel is opened after someone is already level 6 | Do not announce old news (`tests/live_alerts.rs`) |
 | 59 | A player has been fed for a while | Say it on the strip once, not forever; the window keeps listing it (`tests/live_alerts.rs`) |
 | 60 | Recall advice is on but the item list is off | Still know the item being saved for (`tests/live_session.rs`) |
-| 61 | Peel is opened late in a game with an AI key | No plan request: only near the start (`tests/live_session.rs`) |
+| 61 | Peel is opened late in a game with an AI key | No plan request at once: the first one waits an interval (`tests/live_session.rs`) |
 | 62 | A long champion or item name | Shorten the strip line rather than clip it (`tests/live_alerts.rs`) |
 | 63 | The saved strip position is on a screen that is gone | Use the default place (`strip.rs`, not tested) |
 | 64 | An ability's first sentence is about damage and the second takes control | Show the sentence that matters; skip ones about allies or recoil (`tests/live_plan.rs`) |
@@ -84,7 +84,7 @@ Every stage adds the gaps it finds here, before fixing them.
 | 77 | Champion select starts while the lookup box is open | Go to champion select (`App.svelte`, not tested) |
 | 78 | The saved reviews file is damaged | Keep it as `reviews.json.broken`, start afresh and say so (`tests/review.rs`) |
 | 79 | Linux draws a fixed-size window at least 200 high | Give the strip both size limits so it is 88 high (`strip.rs`, measured) |
-| 80 | Claude is set up and champion select is still going, or Peel is quiet for this game | No game plan request: it is asked once, when the game starts (`tests/live_session.rs`) |
+| 80 | Claude is set up and champion select is still going, or Peel is quiet for this game | No game plan request: the first is when the game starts, then every 5 minutes and when laning ends (`tests/live_session.rs`) |
 | 81 | A setting that changes no question is saved in champion select (auto-apply, text size) | Do not ask Claude again; a final rune page stays as shown (`tests/engine.rs`) |
 | 82 | The page on screen changes after an apply (Claude answered after "Apply") | Stop saying "Applied to League" (`tests/engine.rs`) |
 | 83 | The player sets their ADC to the champion shown as their support, or the reverse | Swap the two (`src/matchup.test.js`) |

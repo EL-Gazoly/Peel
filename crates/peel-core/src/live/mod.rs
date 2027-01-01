@@ -200,6 +200,11 @@ struct ItemsAsk {
     failed: Option<String>,
 }
 
+/// Whether the lane is over now and was not then, or the other way about.
+fn lane_ended(then: Phase, now: Phase) -> bool {
+    (then == Phase::Early) != (now == Phase::Early)
+}
+
 pub struct Session {
     switches: Switches,
     joined_late: bool,
@@ -793,8 +798,8 @@ impl Session {
                 self.opponent(matchup)?;
                 self.describe(matchup)
             }
-            Some((at, was)) if was != phase || time >= at + PLAN_EVERY => {
-                if was != phase {
+            Some((at, was)) if lane_ended(was, phase) || time >= at + PLAN_EVERY => {
+                if lane_ended(was, phase) {
                     self.ai_plan.answer = None;
                 }
                 self.describe_now(matchup)?
@@ -848,14 +853,25 @@ impl Session {
 
     fn describe_now(&self, matchup: &Matchup) -> Option<String> {
         let game = self.game.as_ref()?;
+        let minutes = (game.time / 60.0) as u32;
+        let phase = self.phase();
+        // Still the lane: the opening question again, with how the game stands.
+        if phase == Phase::Early {
+            let now = format!("The game is {minutes} minutes old (early game).");
+            return Some(format!(
+                "{}\n{}",
+                self.describe(matchup)
+                    .replace("The game is starting.", &now),
+                self.scoreboard(game),
+            ));
+        }
         Some(format!(
-            "Patch {}. The game is {} minutes old ({} game) and I play {} ({}).\n{}\
+            "Patch {}. The game is {minutes} minutes old ({} game) and I play {} ({}).\n{}\
              The fixed rules say:\n{}\n\
              Give up to five short lines, each under 90 characters: what to do in the next few \
              minutes, given who is ahead, what to group for, where to be and what to avoid.",
             self.catalog.patch,
-            (game.time / 60.0) as u32,
-            self.phase().name(),
+            phase.name(),
             self.name(Some(matchup.me))?,
             self.role().label,
             self.scoreboard(game),
@@ -1183,7 +1199,7 @@ impl Session {
             .ai_plan
             .answer
             .as_ref()
-            .filter(|_| self.ai_plan.asked.is_some_and(|a| a.1 == phase));
+            .filter(|_| self.ai_plan.asked.is_some_and(|a| !lane_ended(a.1, phase)));
         if let Some(lines) = answer {
             return Some(PlanView {
                 phase: phase.name(),

@@ -47,7 +47,7 @@
     {/each}
   </ul>
   {#if hasKey && settings.live.plan}
-    <p class="caption">With a key, the game plan makes a paid request to Anthropic at the start of each game, then every 5 minutes and when laning ends.</p>
+    <p class="caption">With a key, the game plan makes a paid request to Anthropic at the start of each game, then every 5 minutes of game time and when laning ends.</p>
   {/if}
   <div class="row">
     <button onclick={() => run("show_strip", { moving: false })}>Test strip</button>

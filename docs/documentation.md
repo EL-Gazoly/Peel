@@ -101,7 +101,7 @@ that champion's data; anything else is rejected and the data answer stays. Effor
 no retries. After the last lock it has 8 s before the most played page is final. For Sonnet the server-side
 fallback is on. A settings save asks again only if it changes the question or the last request failed.
 The game plan is asked after the game feed first reports (only before 5:00), then 5 minutes of game time after
-the last question and when the phase changes. A game first seen later waits one interval.
+the last question and when laning ends. A game first seen later waits one interval.
 
 **Phase** (`live/phase.rs`): early until 14:00 or a turret falls to the player's lane, late from 25:00. Mid and
 late plans come from item value and kills, fed players, the role and the next objective.

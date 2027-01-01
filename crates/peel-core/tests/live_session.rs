@@ -675,14 +675,17 @@ fn the_plan_moves_on_from_the_lane_as_the_game_does() {
     let (phase, mid) = plan_of(&s);
     assert_eq!(phase, "mid");
     assert_ne!(early, mid);
-    assert!(mid.iter().any(|l| l.contains("Herald")), "{mid:?}");
+    assert!(mid.iter().any(|l| l.starts_with("Dragon is up")), "{mid:?}");
     let games = s.view().unwrap().plan.unwrap().games;
     assert_eq!(games, None, "the lane's numbers say nothing any more");
 
     see(&mut s, &game(1600.0));
     let (phase, late) = plan_of(&s);
     assert_eq!(phase, "late");
-    assert_ne!(mid, late);
+    assert!(
+        late.iter().any(|l| l.starts_with("Baron is up")),
+        "{late:?}"
+    );
 }
 
 #[test]
@@ -758,6 +761,12 @@ fn claude_is_asked_again_every_five_minutes_and_when_laning_ends() {
         !context.contains("Enemy 3"),
         "no player's name is sent: {context}"
     );
+    // Still the lane: its opponents are named, and no mid game advice is handed over.
+    assert!(
+        context.contains("Enemy bot lane: Caitlyn and Lux"),
+        "{context}"
+    );
+    assert!(!context.contains("Take mid lane"), "{context}");
     // The last answer stands while the next is on its way, and a late one is dropped.
     assert_eq!(plan_of(&s).1, ["Opening plan."]);
     s.on_plan_advice(first, Ok(vec!["Stale.".into()]));
@@ -792,4 +801,15 @@ fn a_failed_update_keeps_the_last_plan_and_says_which_it_is() {
     assert_eq!(plan_of(&s).1, ["Opening plan."]);
     let notices = s.view().unwrap().notices;
     assert!(notices[0].contains("its last plan"), "{notices:?}");
+}
+
+#[test]
+fn the_late_game_alone_is_not_another_paid_question() {
+    let mut s = session(ALL, true);
+    see(&mut s, &game(100.0));
+    let (mid, context) = asked(&see(&mut s, &game(1400.0))).unwrap();
+    assert!(context.contains("mid game"), "{context}");
+    s.on_plan_advice(mid, Ok(vec!["Take mid.".into()]));
+    assert_eq!(asked(&see(&mut s, &game(1500.0))), None);
+    assert_eq!(plan_of(&s), ("late", vec!["Take mid.".to_owned()]));
 }

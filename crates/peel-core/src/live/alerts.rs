@@ -146,11 +146,11 @@ fn dragon(game: &Game) -> Objective {
     }
 }
 
-/// The soonest objective that has not been taken.
-pub(super) fn next_objective(game: &Game) -> Option<Objective> {
+/// The next of each objective still to be had, whether or not it has appeared.
+pub(super) fn objectives(game: &Game) -> Vec<Objective> {
     // Other modes on the same map, Swiftplay for one, run on other times.
     if !matches!(game.mode.as_str(), "" | "CLASSIC" | "PRACTICETOOL") {
-        return None;
+        return Vec::new();
     }
     let last = |name: &str| {
         game.events
@@ -172,7 +172,13 @@ pub(super) fn next_objective(game: &Game) -> Option<Objective> {
         name: "Baron",
         at: last("BaronKill").map_or(BARON, |t| t + BARON_RETURNS),
     });
-    all.into_iter()
+    all
+}
+
+/// The soonest one that is still news: long since appeared is not.
+fn next_objective(game: &Game) -> Option<Objective> {
+    objectives(game)
+        .into_iter()
         .filter(|o| game.time < o.at + LATE)
         .min_by(|a, b| a.at.total_cmp(&b.at))
 }

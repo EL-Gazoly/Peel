@@ -1,7 +1,7 @@
 //! Where the game is, and the plan once the lane is over.
 
 use super::{
-    alerts::{clock, next_objective, Fed, LATE_GAME, MID_GAME},
+    alerts::{clock, objectives, Fed, LATE_GAME, MID_GAME},
     feed::{Game, Player},
     items::ItemBook,
 };
@@ -134,7 +134,12 @@ pub fn lines(
         .to_owned(),
     );
 
-    if let Some(o) = next_objective(game) {
+    // One that has been up for a while still matters here; late on, only the big two.
+    let next = objectives(game)
+        .into_iter()
+        .filter(|o| !late || matches!(o.name, "Baron" | "Elder"))
+        .min_by(|a, b| a.at.total_cmp(&b.at));
+    if let Some(o) = next {
         lines.push(if game.time < o.at {
             format!(
                 "{} at {}: push the nearest wave, then get there first.",

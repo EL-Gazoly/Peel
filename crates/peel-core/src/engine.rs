@@ -734,6 +734,11 @@ impl Engine {
     }
 
     fn my_champion(&self) -> Option<u32> {
+        self.my_player()?.champion_id
+    }
+
+    /// The champion picked or merely shown: for looking up numbers, never for acting.
+    fn my_shown(&self) -> Option<u32> {
         let me = self.my_player()?;
         me.champion_id.or(me.hover)
     }
@@ -823,7 +828,7 @@ impl Engine {
         let groups = self.settings.groups_for(role.name);
         // The champion in hand is asked about too, whether or not it is in a group.
         let listed: Vec<u32> = groups.iter().flatten().copied().collect();
-        let other = self.my_champion().filter(|id| !listed.contains(id));
+        let other = self.my_shown().filter(|id| !listed.contains(id));
         for name in listed
             .into_iter()
             .chain(other)
@@ -1806,7 +1811,7 @@ impl Engine {
         });
         // Beside a suggestion for the partner stands the player's own champion.
         let (beside, beside_position) = match partner {
-            Some(_) => (self.my_champion(), role.stats_position),
+            Some(_) => (self.my_shown(), role.stats_position),
             None => {
                 let mine = role.allies.iter().filter_map(|at| Role::at(at));
                 let shown = mine.into_iter().find_map(|ally| {

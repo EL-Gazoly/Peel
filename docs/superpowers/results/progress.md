@@ -276,3 +276,9 @@ B. F. Sword rows for Hexoptics C44 and Yun Tal Wildarrows. "First trip" means no
 held. A recall for low health or mana names the row too.
 
 **Not verified:** no real game.
+
+## Live plan and card numbers (2027-01-02)
+- Done: both win rates on champion select cards; the game plan has early, mid and late phases; Claude is
+  asked again every 5 minutes of game time and when laning ends (spec `2027-01-02-live-plan-...`).
+- Not verified: no real game, no real Claude call, no real OP.GG synergy data; cost of the extra requests.
+- Next: the turret check in `live/phase.rs` only sees turrets a laner kills or helps with.

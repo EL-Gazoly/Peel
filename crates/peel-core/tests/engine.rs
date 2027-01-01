@@ -1302,3 +1302,24 @@ fn the_ap_page_keeps_the_lanes_summoner_spells() {
     let ap = request.pages.iter().find(|p| p.page.primary[0] == 8005);
     assert_eq!(ap.expect("the AP page").spells, [4, 21]);
 }
+
+#[test]
+fn a_hovered_champion_is_looked_up_but_not_taken_as_the_pick() {
+    let mut e = engine(false, false);
+    let mut hovering = draft(0, THRESH, &[DRAVEN]);
+    hovering.mine[0].hover = Some(ASHE);
+    let effects = e.on_draft(Some(hovering), at(0));
+    let asked: Vec<_> = effects
+        .iter()
+        .filter_map(|effect| match effect {
+            Effect::Fetch(query) => Some(format!("{query:?}")),
+            _ => None,
+        })
+        .filter(|q| q.contains("Ashe"))
+        .collect();
+    assert_eq!(
+        asked.len(),
+        2,
+        "its two numbers and nothing else: {asked:?}"
+    );
+}

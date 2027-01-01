@@ -25,6 +25,6 @@ Approved by the owner on 2027-01-02.
   player's role and the next objective. Tower counts are not used.
 - A short alert says when the phase changes.
 - Claude: asked at the start as before, then again 5 minutes of game time after the last question, and when
-  the phase changes. Its last answer stands until the next one, except across a phase change, where the
+  laning ends. Its last answer stands until the next one, except across the end of laning, where the
   rules stand in until the answer arrives. A game first seen late waits one interval before asking.
 - ARAM and Mayhem: unchanged, they have no plan.
