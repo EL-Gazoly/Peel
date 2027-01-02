@@ -61,6 +61,14 @@ pub struct BuildAdvice {
 
 const PLAN_LINES: usize = 5;
 
+/// How to choose items, for both questions about them.
+pub(crate) const BUILD_ADVICE: &str = "Build for this enemy team, not for the most games: the candidates \
+and the usual order show what is popular, and every item you may use is open to you, with numbers or \
+without. Look at what all five enemies are and what they buy. Against champions who stack health or \
+armour, take damage by share of health or armour penetration; against assassins or burst that can kill \
+me at once, take an item that keeps me alive. Take at most one armour penetration item, and at most \
+one of Immortal Shieldbow and Maw of Malmortius.";
+
 const SYSTEM: &str = "You advise a League of Legends player during champion select. \
 Use the numbers given; they are newer than what you remember. Where numbers are missing, reason from \
 what the champions do (range, poke, all-in, crowd control, escapes, power spikes) and say how the lane \

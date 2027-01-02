@@ -191,9 +191,13 @@ const ASKED_BY: f64 = 180.0;
 #[derive(Debug, Default)]
 struct ItemsAsk {
     version: u64,
-    asked: bool,
+    /// Asked because an enemy was ahead, and because the lane was over.
+    asked_ahead: bool,
+    asked_later: bool,
     /// The enemies who were ahead when Claude was asked.
     told: Vec<String>,
+    /// The same for the question still out; `told` only once it is answered.
+    asking: Vec<String>,
     /// What Claude could choose from.
     offered: Vec<u32>,
     answered: bool,
@@ -436,11 +440,9 @@ impl Session {
         let kept = advice.and_then(|advice| {
             let held = self.held();
             let ids: Vec<u32> = advice.items.iter().map(|i| i.0).collect();
-            let holds = |(i, &id): (usize, &u32)| {
-                let before = &ids[..i];
-                self.ai_items.offered.contains(&id)
-                    && !before.contains(&id)
-                    && !self.book.conflicts(id, before)
+            // A clashing item is only left out of the plan, by `plan` below.
+            let holds = |(i, id): (usize, &u32)| {
+                self.ai_items.offered.contains(id) && !ids[..i].contains(id)
             };
             let usable = (1..=6).contains(&ids.len()) && ids.iter().enumerate().all(holds);
             let me = self.matchup().map(|m| m.me).filter(|_| usable);
@@ -465,6 +467,7 @@ impl Session {
         match kept {
             Ok((me, order)) => {
                 self.ai_items.answered = true;
+                self.ai_items.told = std::mem::take(&mut self.ai_items.asking);
                 self.set_chosen(me, order);
             }
             Err(why) => self.ai_items.failed = Some(why),
@@ -513,9 +516,6 @@ impl Session {
         let data = self.facts.items(&self.items_query(&matchup)?)?;
         let steps = self.build()?.steps;
         let slots = self.slots(&matchup, data, &steps);
-        if !slots.iter().any(|s| s.options.len() > 1) {
-            return None;
-        }
         let held = self.held();
         let me = self.catalog.champion(matchup.me)?;
         let kit = order::Kit::of(self.role(), self.traits.get(&me.name));
@@ -529,6 +529,9 @@ impl Session {
             .collect();
         items.sort_unstable();
         items.dedup();
+        if items.len() < 2 {
+            return None;
+        }
         let named = |ids: &mut dyn Iterator<Item = u32>| {
             let list: Vec<String> = ids
                 .filter_map(|id| Some(format!("{id} {}", self.book.get(id)?.name)))
@@ -551,8 +554,7 @@ impl Session {
              I have: {}.\nThe order the fixed rules give from here: {}.\n\
              Candidates, with the games behind each. A win rate only compares within its place.\n{}\
              Items you may use: {}.\n\
-             Give the items I should still buy, in order, one to six by id, with at most one armour \
-             penetration item. Decide between the candidates for who is ahead and what they bought. \
+             Give the items I should still buy, in order, one to six by id. {} \
              For each item that changes the order give one short reason in plain English; leave the \
              reason empty for the others.",
             self.catalog.patch,
@@ -560,32 +562,46 @@ impl Session {
             me.name,
             self.role().label,
             self.scoreboard(game),
-            ahead.join(", "),
+            if ahead.is_empty() {
+                "nobody".to_owned()
+            } else {
+                ahead.join(", ")
+            },
             named(&mut held.iter().copied()),
             named(&mut to_buy.clone()),
             order::describe(&slots),
             named(&mut items.iter().copied()),
+            crate::ai::BUILD_ADVICE,
         );
         Some(BuildRequest { context, items })
     }
 
-    /// One paid question a game: what to buy, the first time an enemy is ahead.
+    /// At most two paid questions a game on what to buy: the first time an enemy is ahead,
+    /// and once the lane is over, when their items show.
     fn ask_items(&mut self) -> Option<Effect> {
         let wanted = self.has_ai && self.switches().items && !self.mode().abyss();
         if !wanted
             || self.joined_late
-            || self.ai_items.asked
+            // One at a time, or the first answer is paid for and thrown away.
+            || ((self.ai_items.asked_ahead || self.ai_items.asked_later)
+                && !self.ai_items.answered
+                && self.ai_items.failed.is_none())
             || self.requested.iter().any(|q| !self.facts.has(q))
         {
             return None;
         }
         let told = self.enemies_ahead(self.game.as_ref()?);
-        if told.is_empty() {
+        let ahead = !told.is_empty() && !self.ai_items.asked_ahead;
+        let later = self.phase() != Phase::Early && !self.ai_items.asked_later;
+        if !ahead && !later {
             return None;
         }
         let request = self.items_request()?;
-        self.ai_items.asked = true;
-        self.ai_items.told = told;
+        self.ai_items.asked_ahead |= !told.is_empty();
+        self.ai_items.asked_later |= self.phase() != Phase::Early;
+        self.ai_items.version += 1;
+        self.ai_items.failed = None;
+        self.ai_items.asking = told;
         self.ai_items.offered.clone_from(&request.items);
         Some(Effect::AskItems {
             version: self.ai_items.version,

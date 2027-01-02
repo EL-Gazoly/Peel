@@ -547,7 +547,7 @@ fn asked_items(effects: Vec<Effect>) -> Option<(u64, BuildRequest)> {
 fn caitlyn_ahead(has_ai: bool) -> (Session, Option<(u64, BuildRequest)>) {
     let mut session = session(ALL, has_ai);
     session.on_feed(Some(parsed(&game(60.0))));
-    let mut game = game(900.0);
+    let mut game = game(600.0);
     session.on_feed(Some(parsed(&game)));
     assert!(
         asked_items(serve(&mut session)).is_none(),
@@ -835,4 +835,92 @@ fn the_games_positions_replace_the_players_guess_of_the_lane() {
     };
     assert!(lane_of(true).contains("Enemy bot lane: Caitlyn and Lux"));
     assert!(lane_of(false).contains("Enemy bot lane: Lux and Caitlyn"));
+}
+
+#[test]
+fn claude_may_answer_with_items_the_statistics_do_not_list() {
+    let (mut session, asked) = caitlyn_ahead(true);
+    let (version, request) = asked.unwrap();
+    for id in [3153, 6673] {
+        assert!(request.items.contains(&id), "{id}");
+    }
+    assert!(request
+        .context
+        .contains("at most one of Immortal Shieldbow"));
+    let items = [3153, 3036, 6673].map(|id| (id, "Why.".to_owned()));
+    session.on_items_advice(
+        version,
+        Ok(BuildAdvice {
+            items: items.into(),
+        }),
+    );
+    let view = session.view().unwrap().items.unwrap();
+    assert_eq!(view.source, "ai");
+    let steps: Vec<u32> = view.steps.iter().map(|s| s.item.id).collect();
+    assert!(
+        [3153, 3036, 6673].iter().all(|id| steps.contains(id)),
+        "{steps:?}"
+    );
+}
+
+#[test]
+fn claude_is_asked_about_items_again_when_laning_ends_and_no_more() {
+    let (mut s, asked) = caitlyn_ahead(true);
+    let (first, _) = asked.unwrap();
+    let mut later = game(900.0);
+    give(&mut later, THEIR_ADC, &[6672, 3031]);
+    // Not while the first answer is still on its way.
+    assert!(asked_items(see(&mut s, &later)).is_none());
+    s.on_items_advice(first, Err("Claude took too long".into()));
+    let (second, _) = asked_items(see(&mut s, &later)).expect("laning is over");
+    assert_ne!(first, second);
+    s.on_items_advice(second, Err("Claude took too long".into()));
+    score(&mut later, THEIR_SUPPORT, 9, 0, 0);
+    assert!(asked_items(see(&mut s, &later)).is_none(), "two a game");
+}
+
+#[test]
+fn laning_ending_asks_about_items_with_nobody_ahead() {
+    let mut s = session(ALL, true);
+    see(&mut s, &game(100.0));
+    assert!(asked_items(see(&mut s, &game(600.0))).is_none());
+    assert!(asked_items(see(&mut s, &game(900.0))).is_some());
+    assert!(asked_items(see(&mut s, &game(1000.0))).is_none());
+}
+
+#[test]
+fn a_second_question_that_fails_leaves_the_rules_answering_the_new_threat() {
+    let (mut s, asked) = caitlyn_ahead(true);
+    let items = vec![(3153, "Why.".to_owned())];
+    s.on_items_advice(asked.unwrap().0, Ok(BuildAdvice { items }));
+    let mut later = game(900.0);
+    give(&mut later, THEIR_ADC, &[6672, 3031]);
+    score(&mut later, THEIR_SUPPORT, 9, 0, 0);
+    give(&mut later, THEIR_SUPPORT, &[6655]);
+    give(&mut later, ME, &[6672]);
+    let (second, _) = asked_items(see(&mut s, &later)).expect("laning is over");
+    let has = |s: &Session, id: u32| {
+        let steps = s.view().unwrap().items.unwrap().steps;
+        steps.iter().any(|step| step.item.id == id)
+    };
+    assert!(has(&s, 3156), "while it is on its way");
+    s.on_items_advice(second, Err("Claude took too long".into()));
+    assert!(has(&s, 3156) && has(&s, 3153));
+}
+
+#[test]
+fn a_clashing_pair_costs_one_item_and_not_the_answer() {
+    let (mut s, asked) = caitlyn_ahead(true);
+    let items = [3153, 6673, 3156].map(|id| (id, "Why.".to_owned()));
+    s.on_items_advice(
+        asked.unwrap().0,
+        Ok(BuildAdvice {
+            items: items.into(),
+        }),
+    );
+    let view = s.view().unwrap().items.unwrap();
+    assert_eq!(view.source, "ai");
+    let steps: Vec<u32> = view.steps.iter().map(|s| s.item.id).collect();
+    assert!(steps.contains(&3153) && steps.contains(&6673));
+    assert!(!steps.contains(&3156), "{steps:?}");
 }

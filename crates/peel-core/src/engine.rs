@@ -8,7 +8,9 @@ use std::{
 };
 
 use crate::{
-    ai::{BuildAdvice, BuildRequest, PickAdvice, PickRequest, RuneAdvice, RuneRequest},
+    ai::{
+        BuildAdvice, BuildRequest, PickAdvice, PickRequest, RuneAdvice, RuneRequest, BUILD_ADVICE,
+    },
     catalog::{Catalog, Champion},
     draft::{Draft, Player},
     lane::{self, Correction, Lane},
@@ -381,13 +383,12 @@ impl Engine {
         Some((self.runes.champion?, answer.items.clone()))
     }
 
-    /// Listed items, three to six of them with one pair of boots, none clashing.
+    /// Listed items, three to six of them with one pair of boots. A clashing one is left out
+    /// of the order shown, not held against the rest.
     fn usable(&self, advice: &BuildAdvice) -> bool {
         let allowed = self.allowed_items();
         let ids: Vec<u32> = advice.items.iter().map(|i| i.0).collect();
-        let clash = |(i, &id): (usize, &u32)| {
-            !allowed.contains(&id) || ids[..i].contains(&id) || self.items.conflicts(id, &ids[..i])
-        };
+        let clash = |(i, &id): (usize, &u32)| !allowed.contains(&id) || ids[..i].contains(&id);
         (3..=6).contains(&ids.len())
             && ids.iter().filter(|&&id| self.items.is_boots(id)).count() == 1
             && !ids.iter().enumerate().any(clash)
@@ -538,8 +539,7 @@ impl Engine {
              Candidates, with the games behind each. A win rate only compares within its place.\n{}{top}\
              Items you may use: {}.\n\
              Give the order to buy in for this game, three to six items by id, with exactly one \
-             pair of boots and at most one armour penetration item. Decide between the candidates \
-             for this enemy team; keep the usual order where nothing calls for a change. Where they \
+             pair of boots. {BUILD_ADVICE} Where they \
              stack armour and the champion can use magic damage items that are listed, take them. \
              For each changed item give one short reason in plain English; leave the reason empty \
              for the others.",

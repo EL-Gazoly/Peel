@@ -749,12 +749,8 @@ fn claude_picks_the_item_order_from_the_listed_items_only() {
             items: ids.iter().map(|&id| (id, "Why.".to_owned())).collect(),
         })
     };
-    // Two armour penetration items, no boots, or an unlisted item: not usable.
-    for bad in [
-        &[6672, 3006, 3036, 3033][..],
-        &[6672, 3085, 3031],
-        &[6672, 3006, 1055],
-    ] {
+    // No boots, or an unlisted item: not usable.
+    for bad in [&[6672, 3085, 3031][..], &[6672, 3006, 1055]] {
         e.on_build_advice(version, advice(bad));
         assert!(e.chosen_build().is_none(), "{bad:?}");
     }

@@ -70,6 +70,8 @@ impl Kit {
     pub(crate) fn counters(self) -> Vec<u32> {
         let mut ids: Vec<u32> = self.answers().into_iter().flatten().collect();
         if self == Kit::Marksman {
+            // Against health, against burst, and to heal: for Claude to choose from.
+            ids.extend([BLADE_OF_THE_RUINED_KING, SHIELDBOW, BLOODTHIRSTER]);
             ids.push(LORD_DOMINIKS);
         }
         ids
@@ -88,6 +90,9 @@ const THORNMAIL: u32 = 3075;
 const RANDUINS: u32 = 3143;
 const FORCE_OF_NATURE: u32 = 4401;
 const MIKAELS: u32 = 3222;
+const BLADE_OF_THE_RUINED_KING: u32 = 3153;
+const SHIELDBOW: u32 = 6673;
+const BLOODTHIRSTER: u32 = 3072;
 
 /// Who in the enemy team calls for a change, by name.
 #[derive(Debug, Clone, Default, PartialEq)]

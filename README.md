@@ -110,10 +110,12 @@ it in the macOS Keychain or Windows Credential Manager. It is never written to a
 build. **Remove key** deletes it.
 
 With a key, Claude is asked for the pick (again when the draft changes in a way that matters), for the rune
-page and the item order after you lock, for the game plan if that switch is on (at the start, then every 5 minutes of game time and when laning ends), once in
-a game for the items still to buy when an enemy gets ahead (if the items switch is on), and when you press
-**Ask Claude to explain** in Look up. For runes and items Claude only chooses between candidates Peel lists with
-their numbers. These are paid requests; their cost has not been measured. You can
+page and the item order after you lock, for the game plan if that switch is on (at the start, then every 5 minutes of game time and when laning ends), up to
+twice a game for the items still to buy (if the items switch is on: when an enemy gets ahead, and when laning
+ends), and when you press
+**Ask Claude to explain** in Look up. For runes and items Claude only chooses between candidates Peel lists, with
+numbers where there are any; for a marksman these include answers to health and burst that the statistics
+may not list. These are paid requests; their cost has not been measured. You can
 choose Sonnet (better judgement) or Haiku (much cheaper per token).
 
 Some champions can also be built as ability power (Kog'Maw). For them Claude is shown both rune pages and who
