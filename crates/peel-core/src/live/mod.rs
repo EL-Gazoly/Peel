@@ -651,7 +651,14 @@ impl Session {
             })
             .collect();
         let role = self.role();
-        let lane = self.lane(&theirs, role, &self.fix);
+        // Where the game says who is where, the champion select guess is over.
+        let labelled = theirs.iter().any(|p| p.position.is_some());
+        let fix = if labelled {
+            Correction::default()
+        } else {
+            self.fix
+        };
+        let lane = self.lane(&theirs, role, &fix);
         Some(Matchup {
             me: id(&game.mine().key)?,
             support: game

@@ -813,3 +813,26 @@ fn the_late_game_alone_is_not_another_paid_question() {
     assert_eq!(asked(&see(&mut s, &game(1500.0))), None);
     assert_eq!(plan_of(&s), ("late", vec!["Take mid.".to_owned()]));
 }
+
+#[test]
+fn the_games_positions_replace_the_players_guess_of_the_lane() {
+    // The player had them the wrong way round in champion select.
+    let guess = Correction {
+        adc: Some(LUX),
+        support: Some(CAITLYN),
+        solo: None,
+    };
+    let lane_of = |labelled: bool| {
+        let mut s = session(ALL, true);
+        s.on_draft(&draft(JINX, THRESH, &[CAITLYN, LUX]), &guess, Mode::Rift);
+        let mut g = game(100.0);
+        if !labelled {
+            for i in 5..10 {
+                g["allPlayers"][i]["position"] = json!("");
+            }
+        }
+        asked(&see(&mut s, &g)).unwrap().1
+    };
+    assert!(lane_of(true).contains("Enemy bot lane: Caitlyn and Lux"));
+    assert!(lane_of(false).contains("Enemy bot lane: Lux and Caitlyn"));
+}
